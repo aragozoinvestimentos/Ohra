@@ -57,6 +57,36 @@ function paiDaLinha(p) {
   if (it.id.startsWith("v:") && it.produtoId) return `p:${it.produtoId}`;
   return it.id;
 }
+// Por ANÚNCIO (28/11/2026, pedido do Gustavo: "o Ads é do anúncio, as opções são
+// do mesmo anúncio"): produto + variações, kit com anúncio próprio, ou anúncio com
+// vários itens com todas as opções juntas. anuncioDoPedido = useCrescimento().
+// Somado entre canais (chave igual à antiga: p:/k:/g:), com a quebra por canal
+// e por opção. Sem anuncioDoPedido = por produto (como antes).
+const PRE_AN = { produto: "p", kit: "k", grupo: "g" };
+export function porAnuncio(pedidos, de, ate, { nomeDe = () => null, anuncioDoPedido = null } = {}) {
+  const m = new Map();
+  for (const p of pedidos || []) {
+    if (!p.valido) continue;
+    const d = String(p.data).slice(0, 10);
+    if (d < de || d > ate) continue;
+    const an = anuncioDoPedido ? anuncioDoPedido(p) : null;
+    const k = an ? `${PRE_AN[an.tipo] || "p"}:${an.id}` : paiDaLinha(p);
+    if (!k) continue;
+    const g = m.get(k) || { chave: k, tipo: an?.tipo || (k.startsWith("k:") ? "kit" : "produto"), id: k.slice(2), nome: nomeDe(k) || (an ? null : p.item?.nome) || p.item?.nome || p.sku, unidades: 0, vendas: 0, lucro: 0, porCanal: new Map(), porOpcao: new Map(), pecas: new Set() };
+    g.unidades += num(p.q);
+    g.vendas += num(p.pago);
+    g.lucro += num(p.lucro);
+    if (p.canal_id) g.porCanal.set(p.canal_id, (g.porCanal.get(p.canal_id) || 0) + num(p.q));
+    const op = p.item?.nome || p.sku;
+    if (op) g.porOpcao.set(op, (g.porOpcao.get(op) || 0) + num(p.q));
+    const it = p.item;
+    if (it?.id?.startsWith("p:")) g.pecas.add(it.id.slice(2));
+    else if (it?.id?.startsWith("v:") && it.produtoId) g.pecas.add(it.produtoId);
+    else for (const c of it?.componentes || []) if (c.produtoId) g.pecas.add(c.produtoId);
+    m.set(k, g);
+  }
+  return [...m.values()];
+}
 function porProduto(pedidos, de, ate, nomeDe) {
   const m = new Map();
   for (const p of pedidos || []) {
@@ -263,40 +293,129 @@ const REGRAS = {
   lancarAntes: 45, // produto novo: lançar até N dias antes da data da época
 };
 
+/**
+ * Ads por anúncio nos últimos 30 dias (28/11/2026, proposta "Ads levando X% do lucro"):
+ * gasto e vendas via Ads (só as pagas — linhasAds já vem ajustado), lucro real por venda
+ * (média dos pedidos pagos do período, senão o de hoje), o que sobrou depois do Ads e o
+ * retorno. Etiquetas: de época · limitado. GMV Max da Loja pelo lucro médio da loja.
+ */
+export function adsPorAnuncio({ linhasAds, de, ate, produtos = [], kitProdutos = [], lucroMedio = null }) {
+  const out = [];
+  const epocaDe = (l) => {
+    if (l.sazonal) return true;
+    const ids = l.tipo === "produto" ? [l.id] : l.tipo === "kit" ? kitProdutos.filter((kp) => kp.kit_id === l.id).map((kp) => kp.produto_id) : (l.ops || []).flatMap((o) => { const it = o.item || {}; if (String(it.id || "").startsWith("p:")) return [it.id.slice(2)]; if (it.produtoId) return [it.produtoId]; return (it.componentes || []).map((c) => c.produtoId); }).filter(Boolean);
+    return ids.some((id) => quandoVendeDe(produtos.find((p) => p.id === id))?.tipo === "epoca");
+  };
+  for (const l of linhasAds?.linhas || []) {
+    const a = adsNaJanela(l.periodos || [], l.semanas || [], de, ate);
+    if (!(num(a?.gasto) > 0)) continue;
+    const lucro = num(l.lucroAds ?? l.lucro);
+    const vendas = Math.round(num(a.vendas));
+    const ganho = vendas * lucro;
+    const epoca = epocaDe(l);
+    const lim = l.limitado?.ativo;
+    out.push({
+      chave: l.chave,
+      nome: String(l.item?.nome || "").replace(/^Anúncio:\s*/, "anúncio "),
+      canal: l.canal?.nome || null,
+      gasto: Math.round(num(a.gasto) * 100) / 100,
+      vendas,
+      sobrou: Math.round((ganho - num(a.gasto)) * 100) / 100,
+      retorno: num(a.gasto) > 0 ? ganho / num(a.gasto) : null,
+      epoca,
+      limitado: !!lim,
+      etiqueta: [epoca ? "de época — você decidiu segurar até perto da data" : null, lim ? `limitado desde ${dm(lim.desde)} — o Ads quase não gasta` : null].filter(Boolean).join(" · ") || null,
+    });
+  }
+  const lj = linhasAds?.lojaLinha;
+  if (lj) {
+    const a = adsNaJanela(lj.periodos || [], [], de, ate);
+    if (num(a?.gasto) > 0) {
+      const vendas = Math.round(num(a.vendas));
+      out.push({ chave: lj.chave, nome: "GMV Max da Loja", canal: lj.canal?.nome || null, loja: true, gasto: Math.round(num(a.gasto) * 100) / 100, vendas, sobrou: lucroMedio != null ? Math.round((vendas * lucroMedio - num(a.gasto)) * 100) / 100 : null, retorno: lucroMedio != null && num(a.gasto) > 0 ? (vendas * lucroMedio) / num(a.gasto) : null });
+    }
+  }
+  return out.sort((x, y) => (x.sobrou ?? 0) - (y.sobrou ?? 0));
+}
+
 export function sugerirConsultorias(ctx) {
-  const { pedidos, linhasAds, hoje, pendencias = [], produtos = [], kits = [], kitProdutos = [], impressoras = [], farmConfig = null, cal = null } = ctx;
+  const { pedidos, linhasAds, hoje, pendencias = [], produtos = [], kits = [], kitProdutos = [], impressoras = [], farmConfig = null, cal = null, anuncioDoPedido = null } = ctx;
   const out = [];
   const nomeDe = (k) => (k.startsWith("p:") ? produtos.find((p) => p.id === k.slice(2))?.nome : kits.find((x) => x.id === k.slice(2))?.nome);
   const d14 = somarDias(hoje, -13), d28 = somarDias(hoje, -27), d30 = somarDias(hoje, -29);
 
-  // 1) vendas de um produto caindo
-  const atual = new Map(porProduto(pedidos, d14, hoje, nomeDe).map((g) => [g.chave, g]));
-  for (const ant of porProduto(pedidos, d28, somarDias(d14, -1), nomeDe)) {
+  // 1) vendas de um ANÚNCIO caindo (28/11/2026: por anúncio; anúncio limitado
+  // pela plataforma não vira proposta — o Início já tem o aviso — e, se o app só
+  // desconfia, vira PERGUNTA "a plataforma limitou?" com os botões do limitado).
+  const linhasA = linhasAds?.linhas || [];
+  const nomeAn = (k) => {
+    const tipo = { p: "produto", k: "kit", g: "grupo" }[k[0]];
+    const l = linhasA.find((x) => x.tipo === tipo && x.id === k.slice(2));
+    return l ? String(l.item?.nome || "").replace(/^Anúncio:\s*/, "anúncio ") : nomeDe(k);
+  };
+  const linhasDoAn = (g) => linhasA.filter((l) => l.tipo === g.tipo && l.id === g.id);
+  const atual = new Map(porAnuncio(pedidos, d14, hoje, { nomeDe: nomeAn, anuncioDoPedido }).map((g) => [g.chave, g]));
+  for (const ant of porAnuncio(pedidos, d28, somarDias(d14, -1), { nomeDe: nomeAn, anuncioDoPedido })) {
     if (ant.unidades < REGRAS.quedaMinAntes) continue;
-    const at = atual.get(ant.chave) || { unidades: 0, lucro: 0 };
+    const at = atual.get(ant.chave) || { unidades: 0, lucro: 0, porCanal: new Map(), porOpcao: new Map() };
     if (at.unidades > ant.unidades * REGRAS.quedaPct) continue;
     const queda = 1 - at.unidades / ant.unidades;
     // Queda que veio do Ads pausado/reduzido (26/10/2026, Chaveiro Ore e
     // Confie): as vendas via Ads que sumiram explicam ≥ metade da queda →
-    // é esperado, não vira proposta de análise (o Ads e o relatório de Ads
-    // já mostram se ele se pagava).
-    const doItem = (linhasAds?.linhas || []).filter((l) => `${l.tipo === "kit" ? "k" : "p"}:${l.id}` === ant.chave);
+    // é esperado, não vira proposta. Ads do anúncio inteiro (todas as opções).
+    const doItem = linhasDoAn(ant);
     const viaAds = (de, ate) => doItem.reduce((s, l) => s + num(adsNaJanela(l.periodos || [], l.semanas || [], de, ate)?.vendas), 0);
     const perdaAds = viaAds(d28, somarDias(d14, -1)) - viaAds(d14, hoje);
     if (perdaAds > 0 && perdaAds >= (ant.unidades - at.unidades) / 2) continue;
+    // o canal onde mais caiu decide o "limitado"
+    let canalQueda = null;
+    let maior = -Infinity;
+    for (const [c, u] of ant.porCanal) {
+      const dif = u - (at.porCanal.get(c) || 0);
+      if (dif > maior) (maior = dif), (canalQueda = c);
+    }
+    const linhaQ = doItem.find((l) => l.canal?.id === canalQueda) || doItem[0] || null;
+    const lim = linhaQ?.limitado || null;
+    const canalNome = ant.porCanal.size > 1 && linhaQ?.canal?.nome ? ` (${linhaQ.canal.nome})` : "";
+    const opcoes = [...new Set([...ant.porOpcao.keys(), ...at.porOpcao.keys()])];
+    const quebra = opcoes.length > 1 ? ` · por opção: ${opcoes.sort((a, b) => (ant.porOpcao.get(b) || 0) - (ant.porOpcao.get(a) || 0)).slice(0, 4).map((o) => `${o} ${ant.porOpcao.get(o) || 0} → ${at.porOpcao.get(o) || 0}`).join(" · ")}` : "";
+    const viu = `Vendeu ${at.unidades} un. nos últimos 14 dias contra ${ant.unidades} nos 14 dias antes${quebra}.`;
+    // as propostas antigas, por opção (antes de 28/11/2026), saem do pacote com o motivo
+    const antigas = ant.tipo === "grupo" ? [...new Set((pedidos || []).filter((p) => p.valido && anuncioDoPedido?.(p)?.tipo === "grupo" && anuncioDoPedido(p).id === ant.id).map(paiDaLinha).filter(Boolean))] : [];
+    if (lim?.ativo) {
+      const motivo = `anúncio limitado pela plataforma desde ${dm(lim.ativo.desde)} — a queda é da visibilidade, não do preço`;
+      for (const k of [ant.chave, ...antigas]) out.push({ chave: `queda|${k}`, oculta: true, motivoFora: motivo, viu });
+      continue;
+    }
+    for (const k of antigas) out.push({ chave: `queda|${k}`, oculta: true, motivoFora: `agora vem numa proposta só, do ${ant.nome}`, viu });
+    if (lim?.suspeita) {
+      out.push({
+        chave: `limitado?|${ant.chave}|${lim.suspeita.desde || ""}`,
+        sala: "comercial",
+        tipo: "pergunta",
+        titulo: `O ${ant.nome}${canalNome} parou de aparecer — a plataforma limitou o anúncio?`,
+        viu: `${viu} E ${lim.suspeita.texto}.`,
+        porque: "Se foi a plataforma, mexer no preço ou no Ads não resolve — e o app para de sugerir isso enquanto estiver limitado.",
+        responderia: "Responda Sim (marca como limitado) ou Não (aí vira a análise de causa: preço, anúncio, Ads, concorrente, avaliação ou época).",
+        ganho: "Não perder margem baixando preço por um problema que não é de preço.",
+        limitado: lim,
+        limitadoNome: linhaQ?.item?.nome || ant.nome,
+      });
+      continue;
+    }
     out.push({
       chave: `queda|${ant.chave}`,
       sala: "comercial",
       tipo: "analise",
-      titulo: `Vendas do ${ant.nome} caíram ${pct(queda)}`,
-      viu: `Vendeu ${at.unidades} un. nos últimos 14 dias contra ${ant.unidades} nos 14 dias antes.`,
+      titulo: `Vendas do ${ant.nome}${canalNome} caíram ${pct(queda)}`,
+      viu,
       porque: "São duas semanas seguidas abaixo — quanto antes achar a causa, menos venda se perde.",
       responderia: "Se a causa é preço, anúncio (foto/título), Ads, concorrente, avaliação ou só a época.",
       ganho: ant.lucro > at.lucro ? `Voltar ao ritmo de antes ≈ ${BRL((ant.lucro - at.lucro) / 2)} de lucro por semana.` : "Recuperar o volume de antes.",
     });
   }
   // 2) loja dependendo de um produto só
-  const g30 = porProduto(pedidos, d30, hoje, nomeDe);
+  const g30 = porAnuncio(pedidos, d30, hoje, { nomeDe: nomeAn, anuncioDoPedido });
   const lucro30 = g30.reduce((s, g) => s + Math.max(0, g.lucro), 0);
   const top = g30.sort((a, b) => b.lucro - a.lucro)[0];
   if (top && lucro30 >= REGRAS.concentracaoMinLucro && top.lucro / lucro30 >= REGRAS.concentracao) {
@@ -315,7 +434,7 @@ export function sugerirConsultorias(ctx) {
   // validado com o Gustavo: uma regra só — ≥ 50% do lucro de 30 dias e "só na
   // época de…"; o lucro dele cai com data marcada). Prazo = 45 dias antes da data.
   if (top && lucro30 >= REGRAS.concentracaoMinLucro && top.lucro / lucro30 >= REGRAS.concentracao) {
-    const pecas = top.chave.startsWith("k:") ? kitProdutos.filter((kp) => kp.kit_id === top.chave.slice(2)).map((kp) => produtos.find((p) => p.id === kp.produto_id)) : [produtos.find((p) => p.id === top.chave.slice(2))];
+    const pecas = top.chave.startsWith("k:") ? kitProdutos.filter((kp) => kp.kit_id === top.chave.slice(2)).map((kp) => produtos.find((p) => p.id === kp.produto_id)) : top.chave.startsWith("g:") ? [...(top.pecas || [])].map((id) => produtos.find((p) => p.id === id)) : [produtos.find((p) => p.id === top.chave.slice(2))];
     const epoca = pecas.map((p) => quandoVendeDe(p)).find((q) => q?.tipo === "epoca");
     const inf = epoca ? infoSazonal(epoca, cal, hoje) : null;
     if (inf && inf.fase !== "entressafra" && inf.fase !== "aguardando") {
@@ -336,15 +455,26 @@ export function sugerirConsultorias(ctx) {
   const s30 = somaPedidos(pedidos, d30, hoje);
   const ads30 = adsNoPeriodo(linhasAds, d30, hoje);
   if (ads30 >= REGRAS.adsMin && s30.lucro > 0 && ads30 / s30.lucro >= REGRAS.adsPesado) {
+    const lista = adsPorAnuncio({ linhasAds, de: d30, ate: hoje, produtos, kitProdutos, lucroMedio: s30.unidades > 0 ? s30.lucro / s30.unidades : null });
+    const prej = lista.filter((x) => !x.loja && x.sobrou < 0);
+    const pagam = lista.filter((x) => !x.loja && x.sobrou >= 0);
+    const loja = lista.find((x) => x.loja);
+    const linhaTxt = (x) => `${x.nome}${x.canal ? ` (${x.canal})` : ""}: gastou ${BRL(x.gasto)}, ${x.vendas} venda${x.vendas === 1 ? "" : "s"} via Ads, ${x.sobrou < 0 ? "−" : "+"}${BRL(Math.abs(x.sobrou))} depois do Ads${x.retorno != null ? ` (retorno ${x.retorno.toFixed(1).replace(".", ",")}×)` : ""}${x.etiqueta ? ` — ${x.etiqueta}` : ""}`;
+    const partes = [];
+    if (prej.length) partes.push(`No prejuízo: ${prej.slice(0, 5).map(linhaTxt).join("; ")}${prej.length > 5 ? `; e mais ${prej.length - 5}` : ""}.`);
+    if (pagam.length) partes.push(`Pagam o próprio Ads: ${pagam.slice(0, 3).map((x) => `${x.nome} (+${BRL(x.sobrou)})`).join(", ")}${pagam.length > 3 ? ` e mais ${pagam.length - 3}` : ""}.`);
+    if (loja) partes.push(`GMV Max da Loja: gastou ${BRL(loja.gasto)}, ${loja.vendas} vendas${loja.sobrou != null ? ` (${loja.sobrou < 0 ? "−" : "+"}${BRL(Math.abs(loja.sobrou))} pelo lucro médio da loja)` : ""}.`);
     out.push({
+      lista,
+      viuCurto: `Nos últimos 30 dias o Ads custou ${BRL(ads30)} pra ${BRL(s30.lucro)} de lucro antes do Ads. Por anúncio (vendas via Ads só as pagas, lucro real dos pedidos):`,
       chave: `ads-pesado|${hoje.slice(0, 7)}`,
       sala: "comercial",
       tipo: "analise",
       titulo: `O Ads está levando ${pct(ads30 / s30.lucro)} do lucro`,
-      viu: `Nos últimos 30 dias o Ads custou ${BRL(ads30)} pra ${BRL(s30.lucro)} de lucro antes do Ads.`,
+      viu: `Nos últimos 30 dias o Ads custou ${BRL(ads30)} pra ${BRL(s30.lucro)} de lucro antes do Ads. ${partes.join(" ")}`.trim(),
       porque: "Acima de 40%, o Ads fica com a maior parte do que sobra das vendas.",
-      responderia: "Quais anúncios pagam o próprio Ads e quais só gastam.",
-      ganho: `Cortar o que não se paga pode devolver parte desses ${BRL(ads30)} por mês.`,
+      responderia: prej.length ? "Os anúncios no prejuízo estão listados acima (vendas via Ads só as pagas, lucro real dos pedidos). Os de época você pode segurar até perto da data; os outros, pause ou revise." : "Nenhum anúncio está no prejuízo sozinho — o peso vem da soma. Confira se dá pra reduzir os que mal se pagam.",
+      ganho: prej.length ? `Pausar os que não são de época devolve ~${BRL(prej.filter((x) => !x.epoca).reduce((t, x) => t - x.sobrou, 0))} por mês.` : `Cortar o que não se paga pode devolver parte desses ${BRL(ads30)} por mês.`,
     });
   }
   // 4) avisos acumulados
@@ -469,7 +599,8 @@ export function montarPacote({ nomeLoja, hoje, perguntas, consultorias, erros, u
         const agora = atuais.find((x) => x.chave === c.chave);
         // Ideias guardam o "o que vi" em `porque` (29/10/2026: saía "— undefined").
         const viuAgora = agora ? agora.viu ?? agora.porque : null;
-        if (agora && viuAgora && viuAgora !== c.dados?.viu) l.push(`  hoje (${dm(hoje)}): ${viuAgora}`);
+        if (agora?.oculta) l.push(`  hoje (${dm(hoje)}): não aparece mais — ${agora.motivoFora}`);
+        else if (agora && viuAgora && viuAgora !== c.dados?.viu) l.push(`  hoje (${dm(hoje)}): ${viuAgora}`);
         else if (agora) l.push(`  hoje (${dm(hoje)}): continua igual`);
         else if (!agora && !/\|\d{4}-\d{2}$/.test(c.chave)) l.push(`  hoje (${dm(hoje)}): não aparece mais — ${String(c.chave).startsWith("lancar|") ? "o nº 1 ficou abaixo de 50% do lucro (não quer dizer que um produto novo foi lançado)" : "o que gerou essa sugestão sumiu"}`);
       }

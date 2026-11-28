@@ -85,8 +85,8 @@ export default function Sede({ onIrPara, onToast, ativo = true, tela = null, onS
   const cons = useConsultor();
   const calLoja = useMemo(() => configCalendario(lojas.find((l) => l.id === lojaId)?.config_escada), [lojas, lojaId]);
   const ctxConsultor = useMemo(
-    () => ({ pedidos: cres?.pedidosValidos || [], linhasAds: cres?.linhasAds, hoje, kpis: sede.kpis, pendencias: sede.pendencias, produtos: cat.produtos || [], kits: cat.kits || [], kitProdutos: cat.kitProdutos || [], impressoras: cat.impressoras || [], farmConfig: cat.farmConfig, cal: calLoja }),
-    [calLoja, cres?.pedidosValidos, cres?.linhasAds, hoje, sede.kpis, sede.pendencias, cat.produtos, cat.kits, cat.kitProdutos, cat.impressoras, cat.farmConfig]
+    () => ({ pedidos: cres?.pedidosValidos || [], linhasAds: cres?.linhasAds, hoje, kpis: sede.kpis, pendencias: sede.pendencias, produtos: cat.produtos || [], kits: cat.kits || [], kitProdutos: cat.kitProdutos || [], impressoras: cat.impressoras || [], farmConfig: cat.farmConfig, cal: calLoja, anuncioDoPedido: cres?.anuncioDoPedido || null }),
+    [calLoja, cres?.anuncioDoPedido, cres?.pedidosValidos, cres?.linhasAds, hoje, sede.kpis, sede.pendencias, cat.produtos, cat.kits, cat.kitProdutos, cat.impressoras, cat.farmConfig]
   );
   const decisao = useMemo(() => new Map(cons.registros.filter((r) => r.tipo === "consultoria").map((r) => [r.chave, r])), [cons.registros]);
   const consultoriasTodas = useMemo(() => sugerirConsultorias(ctxConsultor), [ctxConsultor]);
@@ -94,7 +94,8 @@ export default function Sede({ onIrPara, onToast, ativo = true, tela = null, onS
   const perfil = useMemo(() => perfilDecisoes(cons.registros), [cons.registros]);
   const visivel = (c) => consultoriaVisivel(c, decisao.get(c.chave), hoje, esperaAgoraNao(perfil[assuntoDe(c.chave)]));
   const propostasTodas = useMemo(() => propostasDaEquipe(ctxConsultor), [ctxConsultor]);
-  const consultorias = ordenarPeloPerfil(consultoriasTodas.filter(visivel), perfil);
+  // `oculta` (28/11/2026): proposta que saiu (anúncio limitado, virou proposta do anúncio) — só explica no pacote.
+  const consultorias = ordenarPeloPerfil(consultoriasTodas.filter((c) => !c.oculta && visivel(c)), perfil);
   const propostas = ordenarPeloPerfil(propostasTodas.filter(visivel), perfil);
   // ideias da equipe (com crédito): no máximo IDEIAS_MAX por vez, as que você mais aprova primeiro
   const ideiasTodas = useMemo(() => ideiasDaEquipe(ctxConsultor), [ctxConsultor]);

@@ -1,3 +1,4 @@
+import AnuncioLimitado from "./AnuncioLimitado.jsx";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EXEMPLOS_PERGUNTA, ROTULOS_ABA, conferirSenhaApp, montarPacote, responderPergunta, resumoUso } from "../lib/consultor.js";
@@ -45,6 +46,39 @@ const ABAS = [
   { k: "aprendi", r: "📚 Aprendi" },
   { k: "app", r: "🔒 App" },
 ];
+
+// Ads por anúncio (28/11/2026) — lib/consultor.js → adsPorAnuncio.
+function TabelaAdsConsultor({ lista }) {
+  const BRLc = (v) => (v == null ? "—" : `${v < 0 ? "−" : ""}R$ ${Math.abs(v).toFixed(2).replace(".", ",")}`);
+  return (
+    <table className="consultor-ads-tab">
+      <thead>
+        <tr>
+          <th>Anúncio</th>
+          <th className="num">Gasto (30 dias)</th>
+          <th className="num">Vendas via Ads</th>
+          <th className="num">Depois do Ads</th>
+          <th className="num">Retorno</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lista.map((x) => (
+          <tr key={x.chave}>
+            <td>
+              {x.nome}
+              {x.canal ? <span className="faint"> · {x.canal}</span> : null}
+              {x.etiqueta ? <div className="faint">{x.etiqueta}</div> : null}
+            </td>
+            <td className="num">{BRLc(x.gasto)}</td>
+            <td className="num">{x.vendas}</td>
+            <td className={`num${x.sobrou != null && x.sobrou < 0 ? " neg" : ""}`}>{BRLc(x.sobrou)}</td>
+            <td className="num">{x.retorno != null ? `${x.retorno.toFixed(1).replace(".", ",")}×` : "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 export default function ConsultorPainel({ nome, lojaId, nomeLoja, ctx, registros, disponivel, consultorias, propostas, ideias = [], atuais = null, backup, relatorios, nomes, abrir, onToast, telaAtual }) {
   const [aba, setAba] = useState("perguntar");
@@ -329,11 +363,14 @@ function Propostas({ relatorios, ideias = [], backup, lojaId, disponivel, regist
       {cartoesIdeias}
       {consultorias.map((c) => (
         <div key={c.chave} className="consultor-cartao">
-          <Estado tipo={c.tipo === "expansao" ? "atencao" : "decisao"}>{c.tipo === "expansao" ? "expansão" : "consultoria"}</Estado>
+          <Estado tipo={c.tipo === "expansao" || c.tipo === "pergunta" ? "atencao" : "decisao"}>{c.tipo === "expansao" ? "expansão" : c.tipo === "pergunta" ? "pergunta" : "consultoria"}</Estado>
           <b>{c.titulo}</b>
           <dl>
             <dt>O que eu vi</dt>
-            <dd>{c.viu}</dd>
+            <dd>
+              {c.lista ? c.viuCurto || c.viu : c.viu}
+              {c.lista?.length > 0 && <TabelaAdsConsultor lista={c.lista} />}
+            </dd>
             <dt>Por que agora</dt>
             <dd>{c.porque}</dd>
             <dt>A análise responderia</dt>
@@ -343,9 +380,13 @@ function Propostas({ relatorios, ideias = [], backup, lojaId, disponivel, regist
           </dl>
           <Aprendeu chave={c.chave} />
           <span className="consultor-acoes">
-            <button type="button" className="btn primary btn-sm" onClick={() => decidir(c, "quero")}>
-              Quero a consultoria
-            </button>
+            {c.limitado ? (
+              <AnuncioLimitado lim={c.limitado} nome={c.limitadoNome} compacto onToast={onToast} />
+            ) : (
+              <button type="button" className="btn primary btn-sm" onClick={() => decidir(c, "quero")}>
+                Quero a consultoria
+              </button>
+            )}
             <button type="button" className="btn btn-sm" onClick={() => decidir(c, "agora-nao")}>
               Agora não
             </button>

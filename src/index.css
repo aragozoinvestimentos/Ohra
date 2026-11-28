@@ -3100,3 +3100,7 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .ticket-meta-degraus { display: flex; flex-wrap: wrap; gap: 6px; }
 .ticket-meta-degraus span { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--ink-soft); }
 .ticket-meta-degraus span.on { border-color: var(--st-oportunidade); color: var(--st-oportunidade); }
+/* Consultor: Ads por anúncio (28/11/2026) */
+.consultor-ads-tab { width: 100%; margin-top: 6px; font-size: 12px; border-collapse: collapse; }
+.consultor-ads-tab th, .consultor-ads-tab td { padding: 3px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+.consultor-ads-tab .num { text-align: right; font-variant-numeric: tabular-nums; }

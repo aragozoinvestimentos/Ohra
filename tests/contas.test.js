@@ -1552,3 +1552,45 @@ describe("meta de ticket do mês", () => {
     expect(g.congelar).toBeNull();
   });
 });
+
+import { porAnuncio, adsPorAnuncio, sugerirConsultorias } from "../src/lib/consultor.js";
+describe("consultor por anúncio (28/11/2026)", () => {
+  const an = (p) => (p.item?.id === "k:a" || p.item?.id === "k:b" ? { tipo: "grupo", id: "G" } : null);
+  const linha = (id, data, q = 1) => ({ valido: true, pedido: `${id}${data}${q}`, data, q, pago: 30, lucro: 5, canal_id: "c1", item: { id, nome: id === "k:a" ? "Letreiro + Suporte" : "Letreiro + Tigela" } });
+  const pedidos = [];
+  for (let i = 0; i < 6; i++) pedidos.push(linha("k:a", "2026-11-05"));
+  for (let i = 0; i < 7; i++) pedidos.push(linha("k:b", "2026-11-06"));
+  pedidos.push(linha("k:a", "2026-11-20"), linha("k:a", "2026-11-21"));
+  it("soma as opções num anúncio só, com a quebra por opção", () => {
+    const g = porAnuncio(pedidos, "2026-11-01", "2026-11-14", { anuncioDoPedido: an });
+    expect(g).toHaveLength(1);
+    expect(g[0].chave).toBe("g:G");
+    expect(g[0].unidades).toBe(13);
+  });
+  const base = { pedidos, hoje: "2026-11-28", anuncioDoPedido: an };
+  const linhaG = (limitado) => ({ linhas: [{ chave: "grupo|G|c1", tipo: "grupo", id: "G", item: { nome: "Anúncio: Conjunto de Natal" }, canal: { id: "c1", nome: "Shopee" }, periodos: [], semanas: [], limitado }] });
+  it("queda vira UMA proposta do anúncio", () => {
+    const c = sugerirConsultorias({ ...base, linhasAds: linhaG(null) }).filter((x) => String(x.chave).startsWith("queda|") && !x.oculta);
+    expect(c.map((x) => x.chave)).toEqual(["queda|g:G"]);
+    expect(c[0].viu).toMatch(/Letreiro \+ Tigela 7 → 0/);
+  });
+  it("anúncio limitado não vira proposta (só explica no pacote)", () => {
+    const c = sugerirConsultorias({ ...base, linhasAds: linhaG({ ativo: { desde: "2026-11-20" } }) });
+    expect(c.filter((x) => String(x.chave).startsWith("queda|") && !x.oculta)).toHaveLength(0);
+    expect(c.find((x) => x.chave === "queda|k:b").motivoFora).toMatch(/limitado/);
+  });
+  it("suspeita vira pergunta", () => {
+    const c = sugerirConsultorias({ ...base, linhasAds: linhaG({ suspeita: { desde: "2026-11-18", texto: "o Ads quase não gasta" } }) });
+    expect(c.find((x) => x.tipo === "pergunta")?.chave).toBe("limitado?|g:G|2026-11-18");
+  });
+  it("Ads por anúncio: o que sobrou depois do Ads, no prejuízo primeiro", () => {
+    const linhasAds = { linhas: [
+      { chave: "produto|x|c", tipo: "produto", id: "x", item: { nome: "Chaveiro" }, canal: { nome: "Shopee" }, lucro: 4, periodos: [{ inicio: "2026-11-01", parcial: { ate: "2026-11-27", gasto: 40, vendas: 5 } }], semanas: [] },
+      { chave: "produto|y|c", tipo: "produto", id: "y", item: { nome: "Suporte" }, canal: { nome: "Shopee" }, lucro: 10, periodos: [{ inicio: "2026-11-01", parcial: { ate: "2026-11-27", gasto: 20, vendas: 5 } }], semanas: [] },
+    ] };
+    const l = adsPorAnuncio({ linhasAds, de: "2026-10-30", ate: "2026-11-28" });
+    expect(l[0].nome).toBe("Chaveiro");
+    expect(l[0].sobrou).toBeLessThan(0);
+    expect(l[1].sobrou).toBeGreaterThan(0);
+  });
+});
