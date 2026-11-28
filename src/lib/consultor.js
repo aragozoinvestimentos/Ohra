@@ -372,7 +372,10 @@ export function sugerirConsultorias(ctx) {
     let maior = -Infinity;
     for (const [c, u] of ant.porCanal) {
       const dif = u - (at.porCanal.get(c) || 0);
-      if (dif > maior) (maior = dif), (canalQueda = c);
+      if (dif > maior) {
+        maior = dif;
+        canalQueda = c;
+      }
     }
     const linhaQ = doItem.find((l) => l.canal?.id === canalQueda) || doItem[0] || null;
     const lim = linhaQ?.limitado || null;
