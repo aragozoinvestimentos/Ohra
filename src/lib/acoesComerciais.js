@@ -52,7 +52,7 @@ export const VARIACAO_RELEVANTE = 0.2; // ±20% no lucro depois do Ads
  * registros = rampa_registros gravados; precos = precos_canal; manuais = acoes_comerciais.
  * → [{ chave, origem, tipo, rotulo, data, antes, depois, obs, itemTipo, itemId, canalId, id?, conclusao? }]
  */
-export function listarAcoes({ alvo = null, periodos = [], rampas = [], registros = [], precos = [], manuais = [] }) {
+export function listarAcoes({ alvo = null, periodos = [], rampas = [], registros = [], precos = [], manuais = [], alteracoes = {} }) {
   const out = [];
   const bate = (tipo, id, canal) => !alvo || (tipo === alvo.itemTipo && id === alvo.itemId && canal === alvo.canalId);
   // Ads (períodos e ajustes)
@@ -96,6 +96,17 @@ export function listarAcoes({ alvo = null, periodos = [], rampas = [], registros
     if (!p.atualizado_em || !bate(p.item_tipo, p.item_id, p.canal_id)) continue;
     const d = new Date(p.atualizado_em).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     out.push({ origem: "app", itemTipo: p.item_tipo, itemId: p.item_id, canalId: p.canal_id, chave: `preco|${p.item_tipo}|${p.item_id}|${p.canal_id}|${d}`, tipo: "preco", rotulo: "Salvei o preço (alvo)", data: d, antes: "", depois: brl(p.preco) });
+  }
+  // Mudanças no cadastro do produto (filamento, embalagem, tempo… — lib/alteracoesCusto.js,
+  // preferencias_loja produtos:alteracoes). Valem pra todos os canais do produto.
+  for (const [pid, lista] of Object.entries(alteracoes || {})) {
+    if (alvo && !(alvo.itemTipo === "produto" && alvo.itemId === pid)) continue;
+    for (const [i, a] of (Array.isArray(lista) ? lista : []).entries()) {
+      if (!a?.data || !a.mudancas?.length) continue;
+      const t = a.mudancas.map((m) => `${m.rotulo} ${m.de} → ${m.para}`).join(" · ");
+      const custo = a.custoAntes != null && a.custoDepois != null ? `custo ${brl(a.custoAntes)} → ${brl(a.custoDepois)}` : "";
+      out.push({ origem: "app", itemTipo: "produto", itemId: pid, canalId: alvo?.canalId || null, chave: `cadastro|${pid}|${a.em || `${a.data}-${i}`}`, tipo: "custo", rotulo: a.mudancas.length === 1 && a.mudancas[0].campo === "filamento" ? "Troquei o filamento" : "Mudei o cadastro (custo)", data: a.data, antes: "", depois: custo, obs: t });
+    }
   }
   // Conclusões das ações do app + ações manuais
   const conc = new Map((manuais || []).filter((m) => m.origem === "app" && m.chave).map((m) => [m.chave, m]));

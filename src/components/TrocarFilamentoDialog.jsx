@@ -7,6 +7,9 @@ import { ehFilamento, materiaisComFilamento } from "../lib/trocaFilamento.js";
 import { BRL } from "../lib/format.js";
 import { normalizarTexto } from "../lib/texto.js";
 import EditarDialog from "./EditarDialog.jsx";
+import { gravarPreferencia, lerPreferencia } from "../hooks/usePreferencia.js";
+import { CHAVE_ALTERACOES, registrarAlteracao } from "../lib/alteracoesCusto.js";
+import { hojeSP } from "../lib/datas.js";
 
 // Produção → Insumos → Materiais → "usar em produtos…" (22/10/2026, pedido do
 // Gustavo: migrar produtos pro PETG). Troca o filamento de VÁRIOS produtos de uma
@@ -77,6 +80,12 @@ export default function TrocarFilamentoDialog({ material, onClose, onToast }) {
         await supabase.from("produto_variacoes").update({ producao_detalhe: { ...v.producao_detalhe, materialNome: material.nome } }).eq("id", v.id);
       }
     }
+    // Registro do que mudou (lib/alteracoesCusto.js) — o Painel do anúncio mostra "filamento X → Y".
+    let log = lerPreferencia(CHAVE_ALTERACOES) || {};
+    for (const l of sel)
+      if (!erros.includes(l.p.nome))
+        log = registrarAlteracao(log, l.p.id, { data: hojeSP(), em: new Date().toISOString(), mudancas: [{ campo: "filamento", rotulo: "filamento", de: materialDe(l.p) || "—", para: material.nome }], custoAntes: l.atual, custoDepois: l.novo, origem: "lote" });
+    if (ok) gravarPreferencia(CHAVE_ALTERACOES, log);
     setSalvando(false);
     recarregarCatalogo();
     onToast?.(erros.length ? `${ok} trocado(s); não deu em: ${erros.slice(0, 3).join(", ")}` : `${ok} produto(s) agora em ${material.nome} — o preço salvo não mudou, o lucro acompanha o custo novo`);

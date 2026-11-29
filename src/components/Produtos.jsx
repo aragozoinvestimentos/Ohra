@@ -25,6 +25,9 @@ import { useRevenda } from "../hooks/useRevenda.js";
 import { quandoVendeDe } from "../lib/calendario.js";
 import { abrirProduto } from "../lib/anuncios.js";
 import ConcorrenciaCadastro from "./ConcorrenciaCadastro.jsx";
+import { gravarPreferencia, lerPreferencia } from "../hooks/usePreferencia.js";
+import { CHAVE_ALTERACOES, diferencasCadastro, registrarAlteracao } from "../lib/alteracoesCusto.js";
+import { hojeSP } from "../lib/datas.js";
 
 // Barra das etapas do cadastro: ✓ feito · ● agora · – pulado · número = falta.
 function PassosCadastro({ passos, passo, feitos, pulados, liberado, onIr }) {
@@ -363,6 +366,10 @@ export default function Produtos({ produtoRecebido, abrirProdutoId, onToast, onP
     };
     if (form.origem === "revenda") payload.custo_producao = arredondarPreco(parseFloat(form.custo_producao) || 0);
     setSalvando(true);
+    // Retrato de ANTES (29/11/2026): o que mudou no cadastro fica registrado pro
+    // Painel do anúncio dizer "você trocou o filamento PLA → PETG" (lib/alteracoesCusto.js).
+    const antesRaw = editandoId ? produtos.find((x) => x.id === editandoId) || null : null;
+    const receitaAntes = editandoId ? (dadosVivos.produtoEmbalagens || []).filter((r) => r.produto_id === editandoId) : null;
     let produtoId = editandoId;
     let error;
     // Se a coluna peso_g ainda não existir (schema v26 não rodado), salva o
@@ -421,6 +428,14 @@ export default function Produtos({ produtoRecebido, abrirProdutoId, onToast, onP
     }
     if (form.producao_detalhe) {
       salvarUltimosPercentuais(form.producao_detalhe);
+    }
+    if (antesRaw) {
+      const receitaDepois = (form.embalagemItens || []).filter((it) => it.itemId).map((it) => ({ embalagem_id: it.itemId, quantidade: Number(it.quantidade) || 0 }));
+      const mudancas = diferencasCadastro(antesRaw, { ...antesRaw, ...payload }, { receitaAntes, receitaDepois, embalagens: embalagensCatalogo, impressoras });
+      if (mudancas.length) {
+        const alt = { data: hojeSP(), em: new Date().toISOString(), mudancas, custoAntes: impacto?.custoTotalAtual ?? null, custoDepois: impacto?.custoTotalNovo ?? null, origem: "cadastro" };
+        gravarPreferencia(CHAVE_ALTERACOES, registrarAlteracao(lerPreferencia(CHAVE_ALTERACOES), produtoId, alt));
+      }
     }
     setSalvando(false);
     const mediaImpacto = impacto?.relevante && impacto.linhas.length ? impacto.linhas.reduce((s, l) => s + l.diferenca, 0) / impacto.linhas.length : null;

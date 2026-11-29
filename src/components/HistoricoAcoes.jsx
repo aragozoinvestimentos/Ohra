@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useAcoesComerciais } from "../hooks/useAcoesComerciais.js";
+import { usePreferencia } from "../hooks/usePreferencia.js";
+import { CHAVE_ALTERACOES } from "../lib/alteracoesCusto.js";
 import { CONCLUSOES, TIPOS_ACAO, acoesPerto, antesDepois, listarAcoes } from "../lib/acoesComerciais.js";
 import { concluirAcao, excluirAcao, registrarAcao } from "../lib/acoesComerciaisAcoes.js";
 import { vendasDoAnuncio } from "../lib/anuncios.js";
@@ -17,6 +19,7 @@ const diasEntre = (de, ate) => Math.round((new Date(`${ate}T12:00:00`) - new Dat
 export default function HistoricoAcoes({ l, hoje, pedidos, cres, onToast }) {
   const { lojaId } = useLoja();
   const acoesH = useAcoesComerciais();
+  const [alteracoes] = usePreferencia(CHAVE_ALTERACOES, {});
   const itemTipo = l.tipo;
   const itemId = l.itemId.slice(2);
   const alvo = { itemTipo, itemId, canalId: l.canal.id };
@@ -30,9 +33,10 @@ export default function HistoricoAcoes({ l, hoje, pedidos, cres, onToast }) {
         registros: rampasH.registros || [],
         precos: cres?.dados?.precos || [],
         manuais: acoesH.acoes,
+        alteracoes,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cres, acoesH.acoes, itemTipo, itemId, l.canal.id]
+    [cres, acoesH.acoes, alteracoes, itemTipo, itemId, l.canal.id]
   );
   const filtro = l.tipo === "grupo" ? { canalId: l.canal.id, grupoId: itemId } : { itemId: l.itemId, canalId: l.canal.id, produtoId: l.tipo === "produto" ? itemId : null };
   const vendasEm = (de, ate) => vendasDoAnuncio(pedidos, filtro, hoje, diasEntre(de, ate), ate);

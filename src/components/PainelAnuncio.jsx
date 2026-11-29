@@ -18,7 +18,8 @@ import { descontoDoItem, anuncioMudou } from "../lib/escada.js";
 import { resolverTaxasNoPreco } from "../lib/calc.js";
 import { rampaNoCanal } from "../lib/rampaCanal.js";
 import { canalDireto } from "../lib/canais.js";
-import { hojeSP } from "../lib/datas.js";
+import { dataSP, hojeSP } from "../lib/datas.js";
+import { CHAVE_ALTERACOES, CHAVE_CUSTO_VISTO, custoMudouNoAnuncio, textoMudanca } from "../lib/alteracoesCusto.js";
 import { BRL, PCT } from "../lib/format.js";
 import CanalTag from "./CanalTag.jsx";
 import Estado from "./Estado.jsx";
@@ -321,6 +322,62 @@ function irPara(ir, irAba) {
   else if (ir.aba) irAba(ir.aba);
 }
 
+// "Custo mudou" (29/11/2026): custo de hoje × custo do dia em que o preço foi salvo,
+// e o que mudou no cadastro desde então (lib/alteracoesCusto.js). "✓ visto" = o mesmo de Preços salvos.
+function LinhaCusto({ l, irAba }) {
+  const esc = useEscada();
+  const [visto, setVisto] = usePreferencia(CHAVE_CUSTO_VISTO, {});
+  const [log] = usePreferencia(CHAVE_ALTERACOES, {});
+  if (l.tipo === "grupo") return null;
+  const tipoDe = (id) => ({ p: "produto", v: "variacao", k: "kit" })[id[0]];
+  const itens = [l.item, ...(l.variacoes || [])].filter(Boolean);
+  const c = custoMudouNoAnuncio({
+    itens,
+    canalId: l.canal.id,
+    precoDe: (it) => esc.precos.find((p) => p.item_tipo === tipoDe(it.id) && p.item_id === it.id.slice(2) && p.canal_id === l.canal.id),
+    custoDe: (it) => Number(esc.itemNoCanal(it, l.canal)?.custoTotal ?? it.custoTotal) || 0,
+    visto,
+    log,
+    dataDe: dataSP,
+  });
+  if (!c) return null;
+  const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+  const sobe = c.dLucro > 0;
+  const ruim = estadoDoAlerta(l.alerta);
+  const tipo = !sobe && ruim && (ruim.tipo === "resolver" || ruim.tipo === "atencao") ? ruim.tipo : sobe ? "oportunidade" : "info";
+  const sinal = (v) => `${v >= 0 ? "+" : "−"}${BRL(Math.abs(v))}`;
+  const marcar = (ev) => {
+    ev.stopPropagation();
+    const novo = { ...(visto || {}) };
+    for (const x of [c, ...c.outros]) novo[`${x.item.id}|${l.canal.id}`] = x.custoHoje;
+    setVisto(novo);
+  };
+  return (
+    <tr className="linha-clicavel" onClick={() => irAba("custo")}>
+      <td>Custo</td>
+      <td>
+        {c.mudancas.length > 0 && (
+          <div>
+            <b>Você mudou no cadastro:</b> {c.mudancas.map(textoMudanca).join(" · ")}
+          </div>
+        )}
+        <Estado tipo={tipo} icone={sobe ? "↑" : undefined}>
+          {`${c.item.id === l.itemId ? "Custo mudou" : `${c.item.nome}: custo mudou`}: ${BRL(c.custoSalvo)} → ${BRL(c.custoHoje)}${c.desde ? ` desde ${dm(c.desde)} (quando salvou o preço)` : ""}`}
+        </Estado>{" "}
+        <span className={sobe ? "pos" : "neg"}>
+          lucro por venda {c.lucroHoje != null ? `agora ${BRL(c.lucroHoje)} ` : ""}({sinal(c.dLucro)}
+          {c.pct != null ? `, ${c.pct >= 0 ? "+" : "−"}${Math.abs(Math.round(c.pct * 100))}%` : ""})
+        </span>
+        {c.outros.length > 0 && <span className="muted-cel"> · também em {c.outros.length} {c.outros.length === 1 ? "variação/kit" : "variações/kits"} do anúncio</span>}
+        {c.mudancas.length === 0 && <span className="muted-cel"> · mudou o filamento, a embalagem, o tempo ou o preço de um insumo</span>}{" "}
+        <button type="button" className="link-btn" onClick={marcar} title="Tira o aviso até o custo mudar de novo (o mesmo ✓ visto de Preços salvos). O preço salvo não muda.">
+          ✓ visto
+        </button>
+      </td>
+    </tr>
+  );
+}
+
 function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja }) {
   // "Ignorar" (05/11/2026): o aviso some daqui até a situação mudar.
   const ign = useAlertasIgnorados();
@@ -390,6 +447,7 @@ function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja }) {
                   </td>
                 </tr>
               ))}
+              <LinhaCusto l={l} irAba={irAba} />
               {!acoes.some((a) => a.area === "Preço") && (
                 <tr className="linha-clicavel" onClick={() => irAba("preco")}>
                   <td>Preço</td>

@@ -1770,3 +1770,30 @@ describe("teste de comissão pelo relatório", () => {
     expect(coberturaAfiliados([{ relatorio: "shopee:afiliados", ok: true, periodo_ate: "2026-11-23", criado_em: "2026-11-29T14:21:00Z" }])).toBe("2026-11-28");
   });
 });
+
+import { custoMudouNoAnuncio, diferencasCadastro, mudancasDesde, registrarAlteracao, filamentoDe } from "../src/lib/alteracoesCusto.js";
+describe("custo mudou + o que mudou no cadastro", () => {
+  it("troca PLA → PETG vira mudança de filamento; preço/nome não contam", () => {
+    const antes = { nome: "Chaveiro", material_nome: "PLA", producao_detalhe: { materialNome: "PLA", tempo: 40 }, pecas_por_impressao: 10, frete_padrao: 0 };
+    const depois = { ...antes, nome: "Chaveiro X", material_nome: "PETG", producao_detalhe: { materialNome: "PETG", tempo: 40 } };
+    const m = diferencasCadastro(antes, depois);
+    expect(m).toEqual([{ campo: "filamento", rotulo: "filamento", de: "PLA", para: "PETG" }]);
+    expect(filamentoDe({ producao_detalhe: { impressao: "varias", mesas: [{ materialNome: "PLA" }, { materialNome: "PETG" }] } })).toBe("PLA + PETG");
+  });
+  it("junta as mudanças desde a data do preço salvo (1ª 'de', última 'para')", () => {
+    let log = registrarAlteracao({}, "p1", { data: "2026-11-20", mudancas: [{ campo: "filamento", rotulo: "filamento", de: "PLA", para: "PLA Silk" }] });
+    log = registrarAlteracao(log, "p1", { data: "2026-11-29", mudancas: [{ campo: "filamento", rotulo: "filamento", de: "PLA Silk", para: "PETG" }] });
+    expect(mudancasDesde(log, "p1", "2026-11-15").map((x) => `${x.de}→${x.para}`)).toEqual(["PLA→PETG"]);
+    expect(mudancasDesde(log, "p1", "2026-11-25").map((x) => `${x.de}→${x.para}`)).toEqual(["PLA Silk→PETG"]);
+  });
+  it("custo caiu R$ 0,40 → lucro +R$ 0,40; visto esconde", () => {
+    const itens = [{ id: "p:p1" }];
+    const precoDe = () => ({ preco: 12, custo_salvo: 3.2, lucro: 6.1, atualizado_em: "2026-11-15" });
+    const c = custoMudouNoAnuncio({ itens, canalId: "c", precoDe, custoDe: () => 2.8 });
+    expect(c.dCusto).toBeCloseTo(-0.4);
+    expect(c.dLucro).toBeCloseTo(0.4);
+    expect(c.desde).toBe("2026-11-15");
+    expect(custoMudouNoAnuncio({ itens, canalId: "c", precoDe, custoDe: () => 2.8, visto: { "p:p1|c": 2.8 } })).toBeNull();
+    expect(custoMudouNoAnuncio({ itens, canalId: "c", precoDe, custoDe: () => 3.22 })).toBeNull();
+  });
+});
