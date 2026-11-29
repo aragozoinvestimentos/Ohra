@@ -33,7 +33,8 @@ const SIT = {
   desligado: [null, "sem afiliado"],
 };
 
-export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registros, mapaAf, lojaId, hoje, onToast }) {
+// parte (29/11/2026, Afiliados em 3 abas): "comissao" (teste + tabela por anúncio), "proposta" ou "resultado".
+export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registros, mapaAf, lojaId, hoje, onToast, parte = "comissao" }) {
   const canais = useMemo(() => (dados.canais || []).filter((c) => !canalDireto(c)), [dados.canais]);
   const [canalId, setCanalId] = useState(() => (canais.find((c) => c.tipo === "shopee") || canais[0])?.id || "");
   const canal = canais.find((c) => c.id === canalId) || null;
@@ -172,6 +173,8 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
   const inicial = sug.sugerida ? (sug.sugerida >= minPct ? minPct : null) : null;
   const naoAguenta = sug.decide > 0 && sug.sugerida != null && sug.sugerida < minPct;
 
+  if (parte === "proposta") return <PropostaAfiliado linhas={linhas} canal={canal} lojaId={lojaId} hoje={hoje} onToast={onToast} />;
+  if (parte === "resultado") return <ResultadoAfiliados registros={registros} mapaAf={mapaAf} hoje={hoje} pedidos={pedidos} produtos={dados.produtos} />;
   return (
     <>
       {temTestePendente && acompanhamento}
@@ -373,8 +376,6 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
         </p>
       </div>
       {!temTestePendente && acompanhamento}
-      <PropostaAfiliado linhas={linhas} canal={canal} lojaId={lojaId} hoje={hoje} onToast={onToast} />
-      <ResultadoAfiliados registros={registros} mapaAf={mapaAf} hoje={hoje} pedidos={pedidos} produtos={dados.produtos} />
     </>
   );
 }
@@ -799,6 +800,9 @@ function ResultadoAfiliados({ registros, mapaAf, hoje, pedidos, produtos }) {
     );
   }
   const r = real.resumo;
+  const frase = !r.concluidos
+    ? `Nenhum pedido de afiliado concluído ${p.dias ? `nos últimos ${p.dias} dias` : "ainda"}${r.pendentes ? ` — ${r.pendentes} pendente${r.pendentes === 1 ? "" : "s"} esperando a Shopee` : ""}.`
+    : `${p.dias ? `Nos últimos ${p.dias} dias` : "Desde o 1º relatório"} os afiliados trouxeram ${r.concluidos} pedido${r.concluidos === 1 ? "" : "s"} (${BRL(r.compra)}). Você pagou ${BRL(r.despesas)} de comissão${r.pctCompra != null ? ` (${(r.pctCompra * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)` : ""} e ficou com ${BRL(r.lucroDepois)} de lucro${r.lucroDepois < 0 ? " — está dando prejuízo" : " — está compensando"}.`;
   return (
     <div className="panel">
       <h3 className="section-title">
@@ -812,6 +816,7 @@ function ResultadoAfiliados({ registros, mapaAf, hoje, pedidos, produtos }) {
         </span>
         <Ajuda texto="Do relatório de conversão de afiliados da Shopee (Atualizar dados), ligado aos pedidos da Olist pelo número do pedido. Só os CONCLUÍDOS contam no resultado; os pendentes aparecem à parte até a Shopee confirmar. Pedido direto = o cliente comprou o produto que o afiliado divulgou (sua comissão); indireto = entrou pelo link e comprou outro produto da loja (a Shopee cobra menos). A comissão é calculada sobre o valor JÁ com o cupom da loja; despesa = comissão + taxa de serviço da Shopee (14% da comissão) — sai do repasse e do lucro de cada pedido. Lucro antes/depois = lucro bruto do pedido (custo e taxas de hoje)." />
       </h3>
+      <div className={`alerta ${r.concluidos && r.lucroDepois < 0 ? "alerta-bad" : "alerta-neutro"}`}>{frase}</div>
       <Kpis
         itens={[
           { label: "Pedidos concluídos", valor: String(r.concluidos), sub: `${r.diretos} direto${r.diretos === 1 ? "" : "s"} · ${r.indiretos} indireto${r.indiretos === 1 ? "" : "s"}` },

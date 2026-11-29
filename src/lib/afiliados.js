@@ -266,7 +266,9 @@ export function periodosDeAdsDaLoja(linhasAds) {
   for (const l of [...(linhasAds?.linhas || []), ...(linhasAds?.lojaLinha ? [linhasAds.lojaLinha] : [])]) for (const p of l.periodos || []) if (p?.id && !vistos.has(p.id)) vistos.set(p.id, p);
   return [...vistos.values()];
 }
-export function vendasPorOrigemReais({ pedidos, periodos, afRegistros, hoje, n = 6 }) {
+// conversoes (29/11/2026) = relatório de afiliados da Shopee (lib/afiliadosShopee.js): quando há,
+// as vendas e a comissão do afiliado vêm dele (concluídos + pendentes); senão, dos registros à mão.
+export function vendasPorOrigemReais({ pedidos, periodos, afRegistros, hoje, n = 6, conversoes = null }) {
   const fim = semanaDe(hoje);
   const semanas = Array.from({ length: n }, (_, k) => somarDias(fim, -7 * (n - 1 - k)));
   const ontem = somarDiasIso(hoje, -1);
@@ -292,7 +294,13 @@ export function vendasPorOrigemReais({ pedidos, periodos, afRegistros, hoje, n =
     let afiliado = 0;
     let conhecidos = 0;
     let comissao = 0;
-    for (const g0 of afRegistros || []) {
+    if (conversoes?.length)
+      for (const c of conversoes) {
+        if ((c.status !== "concluido" && c.status !== "pendente") || semanaDe(c.data) !== ini) continue;
+        afiliado += num(c.qtd) || 1;
+        comissao += num(c.despesas);
+      }
+    for (const g0 of conversoes?.length ? [] : afRegistros || []) {
       const g = porSemana(g0);
       if (semanaDe(g.data) !== ini) continue;
       afiliado += num(g.vendas);

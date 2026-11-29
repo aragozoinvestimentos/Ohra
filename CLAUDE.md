@@ -744,6 +744,10 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - `enriquecer(…, { afiliados })` (pedidos.js): Map nº do pedido → despesa, rateada pelo pago de cada item → `afiliado` na linha, sai de `recebe` (repasse) e do `lucro`. Passado em useVendasReais (`useDespesasAfiliado`), Live, Análise, Atualizar dados e no ctx da CentralImportacao (caixa). Importar o arquivo (e excluir o envio em Últimas importações) refaz o `sincronizarCaixa`.
 - Telas: botão em Atualizar dados → Shopee (`enviarAfiliados`); Vender mais → Afiliados → "Resultado — o afiliado tem que dar lucro" (ComissaoLoja.jsx `ResultadoAfiliados`: 30/90 dias/tudo, KPIs pedidos concluídos (diretos · indiretos), valor das compras, comissão + taxa (% do vendido), lucro depois do afiliado (antes: R$), a confirmar; tabela por produto; por afiliado e pendentes recolhidos). Sem o arquivo, vale o resultado antigo (afiliado_registros). Pendente: o "máximo seguro" ainda calcula pelo pior caso (preço sem cupom, direto 4%).
 
+## Afiliados em 3 abas (29/11/2026, aprovado pelo Gustavo, sem SQL)
+
+- Vender mais → Afiliados (`Afiliados.jsx`) tem abas internas (`SUBS_AF`, lembrada em `ohra:afiliados-sub`): **1 · Está compensando?** (padrão — `ComissaoLoja parte="resultado"`: frase do período, KPIs, por produto, por afiliado, pendentes; + "Vendas por origem", que agora lê o relatório da Shopee — `vendasPorOrigemReais({ conversoes })`, sem ele os registros à mão) · **2 · Comissão** (`ComissaoLoja` padrão: teste de 15 dias, KPIs, registrar, tabela por anúncio) · **3 · Parceiros** (sugestões dos parceiros, parceiros, `ComissaoLoja parte="proposta"`). Marca de cada aba pelos avisos `af|` do Início (`lerSede`): divulgou/amostra → Parceiros, prejuizo → Está compensando, resto → Comissão. O "Ver em Afiliados" do teste (`ohra:af-teste`) abre a aba Comissão.
+
 ## Pendências combinadas com o Gustavo (não esquecer)
 
 - **Ciclo do Ads: FEITO em 29/11/2026** (ver seção "Ciclo do Ads").

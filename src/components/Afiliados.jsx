@@ -1,5 +1,10 @@
+import { useLembrado } from "../hooks/useLembrado.js";
+import { usePedidos } from "../hooks/usePedidos.js";
+import { juntarConversoes } from "../lib/afiliadosShopee.js";
+import { assinarSede, lerSede } from "../lib/sedeDados.js";
+import { MarcaAba } from "./RampaAgora.jsx";
 import GraficoOrigem from "./GraficoOrigem.jsx";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { supabase } from "../lib/supabaseClient.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { BRL } from "../lib/format.js";
@@ -33,11 +38,51 @@ const pct = (f) => `${Math.round(num(f) * 100)}%`;
 const dataBR = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
 const msgV35 = (e) => (/afiliado|schema cache|does not exist/.test(e?.message || "") ? "Falta rodar o supabase/schema_v35.sql no Supabase" : `Não foi possível salvar: ${e?.message}`);
 
+const SUBS_AF = [
+  { k: "resultado", rot: "1 · Está compensando?" },
+  { k: "comissao", rot: "2 · Comissão" },
+  { k: "parceiros", rot: "3 · Parceiros" },
+];
+
 export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, onToast, pedidos, linhasAds }) {
   const { lojaId } = useLoja();
   const { itens, canais } = dados;
   const { config, parceiros, registros, disponivel } = af;
   const [parceiroForm, setParceiroForm] = useState(null); // { parceiro } | { inicial }
+  // 3 abas (29/11/2026): Está compensando? · Comissão · Parceiros. Marca = avisos do Início.
+  const [subLembrada, setSubLembrada] = useLembrado("ohra:afiliados-sub", "resultado");
+  // "Ver em Afiliados" do teste de 15 dias (Início/Hoje) abre direto a aba Comissão.
+  const [irTeste, setIrTeste] = useState(() => {
+    try {
+      return !!sessionStorage.getItem("ohra:af-teste");
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const ouvir = () => setIrTeste(true);
+    window.addEventListener("ohra:af-teste", ouvir);
+    return () => window.removeEventListener("ohra:af-teste", ouvir);
+  }, []);
+  const sub = irTeste ? "comissao" : subLembrada;
+  const setSub = (k) => {
+    setIrTeste(false);
+    setSubLembrada(k);
+  };
+  const sede = useSyncExternalStore(assinarSede, lerSede, lerSede);
+  const marcasAf = useMemo(() => {
+    const m = {};
+    const ORD = { resolver: 3, atencao: 2, oportunidade: 1 };
+    for (const p of sede.pendencias || []) {
+      if (!String(p.id).startsWith("af|")) continue;
+      const k = /^af\|(divulgou|amostra)\|/.test(p.id) ? "parceiros" : /^af\|prejuizo/.test(p.id) ? "resultado" : "comissao";
+      const t = p.grupo === "resolver" ? "resolver" : p.grupo === "oportunidade" ? "oportunidade" : "atencao";
+      if (!m[k] || ORD[t] > ORD[m[k]]) m[k] = t;
+    }
+    return m;
+  }, [sede]);
+  const ped = usePedidos();
+  const conversoes = useMemo(() => juntarConversoes(ped.importacoes || []), [ped.importacoes]);
   const [excluir, setExcluir] = useState(null);
 
   // Comissão da LOJA (29/10/2026): as sugestões de item (ativar/usar/subir/descer) saíram — ficam
@@ -47,8 +92,8 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
     [linhasAf, parceiros, registros, regras, itens, hoje]
   );
   const origem = useMemo(
-    () => vendasPorOrigemReais({ pedidos, periodos: periodosDeAdsDaLoja(linhasAds), afRegistros: registros, hoje }),
-    [registros, pedidos, linhasAds, hoje]
+    () => vendasPorOrigemReais({ pedidos, periodos: periodosDeAdsDaLoja(linhasAds), afRegistros: registros, hoje, conversoes }),
+    [registros, pedidos, linhasAds, hoje, conversoes]
   );
 
   async function mudarStatus(p, status) {
@@ -102,7 +147,69 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
         </button>
       </TopbarAcoes>
 
-      <ComissaoLoja dados={dados} linhasAf={linhasAf} config={config} pedidos={pedidos} registros={registros} mapaAf={mapaAf} lojaId={lojaId} hoje={hoje} onToast={onToast} />
+      <div className="subabas">
+        {SUBS_AF.map((x) => (
+          <button key={x.k} type="button" className={`btn${sub === x.k ? " primary" : ""}`} onClick={() => setSub(x.k)}>
+            {x.rot}
+            <MarcaAba tipo={marcasAf[x.k]} />
+          </button>
+        ))}
+      </div>
+
+      {sub === "resultado" && (
+        <>
+          <ComissaoLoja dados={dados} linhasAf={linhasAf} config={config} pedidos={pedidos} registros={registros} mapaAf={mapaAf} lojaId={lojaId} hoje={hoje} onToast={onToast} parte="resultado" />
+      <div className="panel">
+        <h3 className="section-title">
+          <span>Vendas por origem</span>
+          <span className="h3-contagem">pedidos de todos os anúncios, por semana</span>
+        </h3>
+        <GraficoOrigem semanas={origem} />
+        <div className="cmp-custo">
+          <div>
+            <small>Custo por venda via afiliado</small>
+            <b>{tot.af ? BRL(tot.com / tot.af) : "—"}</b>
+            <span className="muted-cel"> · só paga se vender</span>
+          </div>
+          <div>
+            <small>Custo por venda via Ads</small>
+            <b>{tot.ads ? BRL(tot.gasto / tot.ads) : "—"}</b>
+            <span className="muted-cel"> · paga pelo clique</span>
+          </div>
+        </div>
+      </div>
+
+        </>
+      )}
+      {sub === "comissao" && <ComissaoLoja dados={dados} linhasAf={linhasAf} config={config} pedidos={pedidos} registros={registros} mapaAf={mapaAf} lojaId={lojaId} hoje={hoje} onToast={onToast} />}
+      {sub === "parceiros" && (
+        <>
+      <div className="panel">
+        <h3 className="section-title">
+          <span>Sugestões</span>
+          <span className="h3-contagem">{sugestoes.length || "nenhuma agora"}</span>
+        </h3>
+        {!sugestoes.length ? (
+          <div className="empty">Nada com os parceiros agora.</div>
+        ) : (
+          <ul className="sug-af">
+            {sugestoes.map((sg) => (
+              <li key={sg.chave}>
+                <span className={`sug-af-ic st-${estadoSugestaoAfiliado(sg)}`}>{sg.icone}</span>
+                <div>
+                  <b>{sg.titulo}</b>
+                  <div className="sub-linha">{sg.texto}</div>
+                </div>
+                {sg.acao && (
+                  <button type="button" className="btn btn-mini" onClick={() => acaoSugestao(sg.acao)}>
+                    {sg.acao.rotulo}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className="panel">
         <h3 className="section-title">
@@ -232,52 +339,9 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
         )}
       </div>
 
-      <div className="panel">
-        <h3 className="section-title">
-          <span>Vendas por origem</span>
-          <span className="h3-contagem">todas as rampas e itens com afiliado, por semana</span>
-        </h3>
-        <GraficoOrigem semanas={origem} />
-        <div className="cmp-custo">
-          <div>
-            <small>Custo por venda via afiliado</small>
-            <b>{tot.af ? BRL(tot.com / tot.af) : "—"}</b>
-            <span className="muted-cel"> · só paga se vender</span>
-          </div>
-          <div>
-            <small>Custo por venda via Ads</small>
-            <b>{tot.ads ? BRL(tot.gasto / tot.ads) : "—"}</b>
-            <span className="muted-cel"> · paga pelo clique</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3 className="section-title">
-          <span>Sugestões</span>
-          <span className="h3-contagem">{sugestoes.length || "nenhuma agora"}</span>
-        </h3>
-        {!sugestoes.length ? (
-          <div className="empty">Nada com os parceiros agora.</div>
-        ) : (
-          <ul className="sug-af">
-            {sugestoes.map((sg) => (
-              <li key={sg.chave}>
-                <span className={`sug-af-ic st-${estadoSugestaoAfiliado(sg)}`}>{sg.icone}</span>
-                <div>
-                  <b>{sg.titulo}</b>
-                  <div className="sub-linha">{sg.texto}</div>
-                </div>
-                {sg.acao && (
-                  <button type="button" className="btn btn-mini" onClick={() => acaoSugestao(sg.acao)}>
-                    {sg.acao.rotulo}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          <ComissaoLoja dados={dados} linhasAf={linhasAf} config={config} pedidos={pedidos} registros={registros} mapaAf={mapaAf} lojaId={lojaId} hoje={hoje} onToast={onToast} parte="proposta" />
+        </>
+      )}
 
       {parceiroForm && (
         <ParceiroDialog
