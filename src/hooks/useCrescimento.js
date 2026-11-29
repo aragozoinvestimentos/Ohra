@@ -6,6 +6,7 @@ import { estadoRampa, metricasFunil, referenciaFunilLoja, regrasDaLoja } from ".
 import { linhasComissao, resumoSemana } from "../lib/afiliados.js";
 import { hojeISO } from "../lib/fluxoCaixa.js";
 import { useAdsPeriodos } from "./useAdsPeriodos.js";
+import { CHAVE_CICLO, estadoCiclo } from "../lib/cicloAds.js";
 import { periodoAjustado, economiaRealAds, aplicarCrescer, estadoCrescer, periodoLigado, classesDeAds } from "../lib/ads.js";
 import { lucroDaLinha } from "../lib/resumoLoja.js";
 import { adsNaJanela, pausasDoPeriodo, valoresAtuais, avaliarAds, avaliarAdsLoja, capacidadeDoItem, faseAdsSazonal, periodoAtivo, periodosDoItem, regrasAds, roasEmpate, tetoDoMes } from "../lib/ads.js";
@@ -373,6 +374,7 @@ function useCalculoCrescimento() {
   // Anúncio limitado pela plataforma (22/11/2026, lib/anuncioLimitado.js): enquanto
   // marcado, Rampa/Otimizar/Ads não decidem nada desse anúncio.
   const [limitadosCfg] = usePreferencia("anuncios:limitados", {});
+  const [cicloCfg] = usePreferencia(CHAVE_CICLO, {});
   const linhas = useMemo(() => {
     return rampas
       .map((r) => {
@@ -926,8 +928,9 @@ function useCalculoCrescimento() {
         };
       }
     }
-    return { loja, teto, sazonal, linhas: linhasA, lojaLinha, lembretesOk: lembretesH.disponivel };
-  }, [lembretesH, lojaId, itens, canais, precos, produtos, kits, linhas, linhasGrupo, grupos, soNoGrupo, cfgDoProduto, registros, af.registros, adsHv.periodos, regrasA, hoje, calendario, organicasH.registros, publicacoesCanal, impressoras, farmConfig, reais.linhas, reais.cobertura, reais.importacoes, inicioCobertura, pedidosPorCanal, skuGrupo, desempenhos, ignorarTeto, crescerCfg, mudancasPorRampa, avalH.registros, campanha, cfgLoja, limitadosCfg]); // eslint-disable-line react-hooks/exhaustive-deps
+    const ciclo = estadoCiclo(cicloCfg, hoje, linhasA, periodoLigado);
+    return { loja, teto, sazonal, linhas: linhasA, lojaLinha, ciclo, cicloCfg, lembretesOk: lembretesH.disponivel };
+  }, [cicloCfg, lembretesH, lojaId, itens, canais, precos, produtos, kits, linhas, linhasGrupo, grupos, soNoGrupo, cfgDoProduto, registros, af.registros, adsHv.periodos, regrasA, hoje, calendario, organicasH.registros, publicacoesCanal, impressoras, farmConfig, reais.linhas, reais.cobertura, reais.importacoes, inicioCobertura, pedidosPorCanal, skuGrupo, desempenhos, ignorarTeto, crescerCfg, mudancasPorRampa, avalH.registros, campanha, cfgLoja, limitadosCfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pedidosValidos = reais.linhas;
   return useMemo(

@@ -730,9 +730,16 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - Ficam: Otimização (reavaliar depois), Comparar canais (outros canais virão), Orçamento e atacado (orçamento é usado), Afiliados (sem venda por afiliado ainda). Promoções e cupons: enxugar — proposta a validar.
 - Backup conferido: 50 tabelas, nenhuma faltando. Aviso do backup = chip "Seus dados" do Início (âmbar com 15 dias).
 
+## Ciclo do Ads (29/11/2026, aprovado pelo Gustavo, sem SQL)
+
+- Conta ÚNICA PURA `src/lib/cicloAds.js` (`configCiclo`, `datasDoCiclo` — pausa no `pausarDia` (20) do mês, religa no `religarDia` (1) do mês seguinte, datas trocáveis por mês —, `estadoCiclo` → fase desligado|ligado|pausar|pausado|religar com `aPausar` (períodos ligados, fora teste de lançamento; GMV Max da Loja fica de fora) e `pausados`/`faltaReligar`, `pausaDoCiclo`, `relatorioCiclo`, `mesesComCiclo`); gravações SÓ em `src/lib/cicloAdsAcoes.js`. Guardado em `preferencias_loja` `ads:ciclo` = { ativo, pausarDia, religarDia, meses: { mês: { pausar, religar } }, rodadas: { mês: { pausados: { periodoId: { data, chave, nome, canal } }, religados: { periodoId: data } } } }.
+- A pausa é o ajuste `pausa`/`volta` do período com o motivo `MOTIVO_CICLO` ("ciclo do Ads"): os dias não contam (pausasDoPeriodo) e `avaliarAds` dá a situação `pausado-ciclo` (info, sem aviso nem "despausar"/"pausa longa"); religar = `volta` → a conferência recomeça do zero. Ciclo do mês passado com algo sem religar manda até religar tudo.
+- Tela `components/CicloAds.jsx` no topo de Vender mais → Ads (configurar, checklist com "✓ pausei"/"Pausei todos" e "✓ religuei"/"Religuei todos", relatório por dia Ads ligado × pausado pelos pedidos — `somaPedidos` + `adsNoPeriodo`). Início: `ciclo|pausar|<mês>` e `ciclo|religar|<mês>` (rotina) com o checklist no cartão (`CicloAdsChecklist`). `useCrescimento().linhasAds.ciclo`/`cicloCfg`.
+- Check-up do mesmo dia: Ranking e Promoções salvas saíram (dados de `promocoes_salvas` continuam no banco e no backup), simulador de promoções só com Desconto direto e Frete grátis (sem o comparativo e sem "Salvar essa promoção"); `vite.config.js` separa React e Supabase em arquivos próprios (manualChunks).
+
 ## Pendências combinadas com o Gustavo (não esquecer)
 
-- **Ciclo do Ads (pendente, 18/11/2026 — Gustavo deixou pra depois)**: pausa programada dos Ads pelo método do Luan (desligar por volta do dia 20, religar no dia 1º; ele pensa em pausar ~15/12 e religar 1/1). Proposta: config em Regras → Ads (datas editáveis por mês; GMV Max da Loja nunca pausa), Início com "Pausei todos" / "Religuei todos", sem alertas barulhentos durante a pausa, relatório do ciclo por mês e veredito depois de 2–3 ciclos. Em aberto: datas fixas ou escolhidas todo mês; pausar todos ou escolher quais. Lembrete: desligar o Ads não deixa "livre de Ads" o dinheiro que ainda vai cair (a venda já aconteceu com o Ads).
+- **Ciclo do Ads: FEITO em 29/11/2026** (ver seção "Ciclo do Ads").
 
 - **PACOTE EM DEFINIÇÃO (01/11/2026, nada implementado — Gustavo responde a proposta consolidada antes)**:
   - **Ads 1,2×** (Gustavo aprovou a ideia): (1) conferir cada aumento pelo "sobrou depois do Ads por dia" em **14 dias** (não 7) × os 14 antes; (2) régua 1,0–1,3 mantém · 1,3–2 +20% · ≥ 2 +30%, com ≥ 7 vendas pagas na semana; (3) "crescer de propósito" por anúncio = exceção, não regra: limite de prejuízo/semana, alerta no Início no 7º dia e Resolver se passar do limite, vence sozinho.

@@ -351,10 +351,14 @@ export function passoDaEscada(retorno, regras = REGRAS_ADS) {
 export function pausasDoPeriodo(periodo, hoje) {
   const aj = Array.isArray(periodo?.ajustes) ? periodo.ajustes : [];
   let desde = null;
+  let motivo = null;
   let diasPausados = 0;
   let ultimaVolta = null;
   for (const a of aj) {
-    if (a?.tipo === "pausa" && !desde) desde = a.data;
+    if (a?.tipo === "pausa" && !desde) {
+      desde = a.data;
+      motivo = a.motivo || null;
+    }
     else if (a?.tipo === "volta" && desde) {
       diasPausados += Math.max(0, diasEntre(desde, a.data));
       desde = null;
@@ -362,7 +366,7 @@ export function pausasDoPeriodo(periodo, hoje) {
     }
   }
   if (desde && hoje) diasPausados += Math.max(0, diasEntre(desde, hoje));
-  return { pausado: desde ? { desde } : null, diasPausados, ultimaVolta };
+  return { pausado: desde ? { desde, motivo, ciclo: String(motivo || "").includes("ciclo do Ads") } : null, diasPausados, ultimaVolta };
 }
 // Última volta ("Despausei") ou revisão ("Revisei"): daí em diante o Ads é
 // conferido DE NOVO — dia 3 sem venda, prejuízo e cliques sem venda contam só
@@ -753,6 +757,9 @@ export function avaliarAds({ efeito = null, preco, lucro, lucroEm = null, semana
     const pz = pausasDoPeriodo(ativo, hoje);
     if (pz.pausado) {
       const dp = diasEntre(pz.pausado.desde, hoje);
+      // Ciclo do Ads (29/11/2026): pausa programada do fim do mês — sem aviso até religar.
+      if (pz.pausado.ciclo)
+        return sitA("pausado-ciclo", "info", `Pausado pelo ciclo do Ads desde ${dm(pz.pausado.desde)}`, "Pausa do fim do mês: os dias pausados não contam nas contas e nenhum aviso aparece. No dia de religar, o app avisa e mostra a lista.", { numeros, pausado: pz.pausado });
       if (dp >= num(regras.pausaLongaDias || 21))
         return sitA("pausa-longa", "atencao", `Pausado há ${dp} dias — a Shopee começa a perder o aprendizado`, `Pausado desde ${dm(pz.pausado.desde)}. Despause (e marque "Despausei") ou, se não vai voltar, encerre o período.`, { numeros, pausado: pz.pausado });
       return dp >= num(regras.pausaLembrarDias || 3)

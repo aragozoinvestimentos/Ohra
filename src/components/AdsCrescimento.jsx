@@ -1,3 +1,4 @@
+import CicloAds from "./CicloAds.jsx";
 import { irParaAba } from "../lib/navegar.js";
 import ComoMediuOrcamento from "./ComoMediuOrcamento.jsx";
 import ChaveTeto from "./ChaveTeto.jsx";
@@ -363,6 +364,7 @@ export default function AdsCrescimento({ linhasAds, adsH, regrasA, regras, hoje,
 
   return (
     <>
+      <CicloAds onToast={onToast} />
       <Kpis
         itens={[
           {

@@ -3117,3 +3117,10 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .cupom-rec-nums small { color: var(--ink-faint); font-size: 12px; }
 .cupom-rec-shopee input { max-width: 140px; }
 .cupom-rec-lista { margin: 6px 0 0 18px; font-size: 13px; }
+
+/* Ciclo do Ads (29/11/2026) */
+.ciclo-ads h3 .link-btn { margin-left: auto; }
+.ciclo-lista { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.ciclo-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); }
+.ciclo-feito { color: var(--ink-soft); }
+.ciclo-lista > .btn { align-self: flex-start; margin-top: 4px; }

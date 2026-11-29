@@ -361,6 +361,15 @@ export function montarPendencias({
       add({ id: `gmv|${p.id}|${p.aviso.tipo}`, grupo: p.aviso.estado === "oportunidade" ? "oportunidade" : "rotina", ordem: 3, tom: p.aviso.estado === "oportunidade" ? "good" : "warn", titulo: `${nome}: ${p.aviso.titulo}`, texto: `Shopee · GMV Max da Loja · ${p.aviso.texto}`, ir: irLoja, rotulo: "Ver no Ads" });
     }
   }
+  // Ciclo do Ads (29/11/2026, lib/cicloAds.js decide): dia de pausar / dia de religar.
+  {
+    const ci = ads?.ciclo;
+    const dmC = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+    if (ci?.ativo && ci.fase === "pausar")
+      add({ id: `ciclo|pausar|${ci.mes}`, grupo: "rotina", ordem: 0, tom: "warn", titulo: `Ciclo do Ads: pausar os Ads hoje (${ci.aPausar.length})`, texto: `Pausa do fim do mês até ${dmC(ci.religar)} — pause na Shopee e marque na lista. A GMV Max da Loja continua ligada.`, ir: { aba: "crescimento", pedido: { sub: "ads" } }, rotulo: "Abrir no Ads", cicloAds: true });
+    if (ci?.ativo && ci.fase === "religar")
+      add({ id: `ciclo|religar|${ci.mes}`, grupo: "rotina", ordem: 0, tom: "warn", titulo: `Ciclo do Ads: religar os Ads hoje (${ci.faltaReligar.length})`, texto: `Religue na Shopee os mesmos que você pausou em ${dmC(ci.pausar)} e marque na lista — a conferência recomeça do zero.`, ir: { aba: "crescimento", pedido: { sub: "ads" } }, rotulo: "Abrir no Ads", cicloAds: true });
+  }
   // Anúncio limitado pela plataforma (22/11/2026, lib/anuncioLimitado.js decide): a
   // pergunta quando o app desconfia, e UM aviso enquanto estiver marcado (os outros
   // avisos do anúncio saem — o Inicio.jsx esconde).

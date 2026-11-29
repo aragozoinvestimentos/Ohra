@@ -1628,3 +1628,45 @@ describe("cupom de recuperação", () => {
     expect(cupomAmbiguo(0.07, [{ tipo: "pct", valor: 2, minimo: 5 }, { tipo: "pct", valor: 5, minimo: 20 }])).toBeNull();
   });
 });
+
+// Ciclo do Ads (29/11/2026): pausar no dia escolhido e religar os mesmos.
+import { estadoCiclo, datasDoCiclo, relatorioCiclo, configCiclo } from "../src/lib/cicloAds.js";
+describe("ciclo do Ads", () => {
+  const per = (id, extra = {}) => ({ id, inicio: "2026-11-01", ajustes: [], ...extra });
+  const linhas = [
+    { chave: "a", item: { nome: "A" }, canal: { nome: "Shopee" }, periodos: [per("p1")] },
+    { chave: "b", item: { nome: "B" }, canal: { nome: "Shopee" }, periodos: [per("p2"), per("t", { tipo: "teste" })] },
+  ];
+  const lig = (p) => !p.motivo_fim;
+  const cfg = { ativo: true, pausarDia: 20, religarDia: 1 };
+  it("datas: pausa no dia 20, religa no dia 1º do mês seguinte; dezembro trocado", () => {
+    expect(datasDoCiclo(configCiclo(cfg), "2026-11")).toMatchObject({ pausar: "2026-11-20", religar: "2026-12-01" });
+    expect(datasDoCiclo(configCiclo({ ...cfg, meses: { "2026-12": { pausar: "2026-12-15", religar: "2027-01-01" } } }), "2026-12").pausar).toBe("2026-12-15");
+  });
+  it("antes do dia 20 = ligado; no dia 20 = pausar (sem o teste)", () => {
+    expect(estadoCiclo(cfg, "2026-11-10", linhas, lig).fase).toBe("ligado");
+    const e = estadoCiclo(cfg, "2026-11-20", linhas, lig);
+    expect(e.fase).toBe("pausar");
+    expect(e.aPausar.map((x) => x.periodo.id)).toEqual(["p1", "p2"]);
+  });
+  it("tudo pausado = pausado; no dia 1º = religar os mesmos; religados = ligado", () => {
+    const pausados = { p1: { data: "2026-11-20", nome: "A" }, p2: { data: "2026-11-20", nome: "B" } };
+    const pz = (p) => ({ ...p, ajustes: [{ tipo: "pausa", data: "2026-11-20", motivo: "ciclo do Ads" }] });
+    const ls = linhas.map((l) => ({ ...l, periodos: l.periodos.map((p) => (p.tipo ? p : pz(p))) }));
+    const c2 = { ...cfg, rodadas: { "2026-11": { pausados, religados: {} } } };
+    expect(estadoCiclo(c2, "2026-11-25", ls, lig).fase).toBe("pausado");
+    const r = estadoCiclo(c2, "2026-12-01", ls, lig);
+    expect(r.fase).toBe("religar");
+    expect(r.faltaReligar).toHaveLength(2);
+    const c3 = { ...cfg, rodadas: { "2026-11": { pausados, religados: { p1: "2026-12-01", p2: "2026-12-01" } } } };
+    expect(estadoCiclo(c3, "2026-12-01", ls, lig).fase).toBe("ligado");
+  });
+  it("relatório por dia: ligado × pausado", () => {
+    const c = { ...cfg, rodadas: { "2026-11": { pausados: { p1: { data: "2026-11-20" } }, religados: { p1: "2026-12-01" } } } };
+    const r = relatorioCiclo(c, "2026-11", "2026-12-05", (de) => ({ pedidos: de === "2026-11-01" ? 38 : 11, vendas: 0, lucro: 0, ads: 0 }));
+    expect(r.ligado.dias).toBe(19);
+    expect(r.pausado.dias).toBe(11);
+    expect(r.ligado.pedidos).toBe(2);
+    expect(r.pausado.pedidos).toBe(1);
+  });
+});

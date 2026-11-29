@@ -35,6 +35,7 @@ import { custoAmostra, padraoDoCanal, sugestoesAfiliado } from "../lib/afiliados
 import RespostaTesteAfiliado from "./RespostaTesteAfiliado.jsx";
 import { mostrarTesteAfiliado } from "../lib/afiliadoTesteAcoes.js";
 import { anunciosDaLoja, avisosComissaoLoja, linhasDaLoja, maxSeguroDoItem, minimoAfiliado, resultadoAfiliados, sugestaoComissaoLoja, vendasPorItemCanal } from "../lib/comissaoLoja.js";
+import { CicloAdsChecklist } from "./CicloAds.jsx";
 import AnuncioLimitado from "./AnuncioLimitado.jsx";
 import { agruparPorProduto, ehAvisoDeDados, montarPendencias, notaDoAviso, produtoDoAviso, situacaoDados } from "../lib/inicio.js";
 import { produtosParados } from "../lib/relatorios.js";
@@ -623,6 +624,7 @@ export default function Inicio({ onIrPara, onToast }) {
         )}
         {p.afTeste && <RespostaTesteAfiliado a={p.afTeste} onToast={onToast} />}
         {p.limitado && <AnuncioLimitado lim={p.limitado} nome={p.limitadoNome} compacto onToast={onToast} />}
+        {p.cicloAds && <CicloAdsChecklist onToast={onToast} />}
         {p.ciente && (
           <button type="button" className="link-btn" onClick={() => ciente(p.ciente)} title="Esse aviso não volta mais pra esta impressora.">
             ok, ciente

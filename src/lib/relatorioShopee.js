@@ -769,7 +769,7 @@ export function andamentoDoCsv(lidos, todas, lojaLinha = null) {
   const infos = []; // ✓ linhas só informativas (nada a fazer)
   const parado = (st) => /pausad|exclu/i.test(st || "");
   const nomeSt = (st) => (/exclu/i.test(st || "") ? "Excluído" : "Pausado");
-  const pausadoNoApp = (av) => ["pausado", "despausar", "pausa-longa"].includes(av?.chave);
+  const pausadoNoApp = (av) => ["pausado", "pausado-ciclo", "despausar", "pausa-longa"].includes(av?.chave);
   // Dia em que o gasto parou: o 1º envio do andamento que já tinha o gasto de
   // hoje (depois dele não gastou mais); sem envio antes, o fim do CSV.
   const quandoParou = (periodo, gasto) => {
