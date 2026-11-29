@@ -284,7 +284,8 @@ export default function FluxoCaixa({ onToast }) {
     const virtuais = ocorrenciasRecorrentes(base, mesFiltro, mesFiltro);
     return [...reais, ...virtuais]
       .filter((l) => tipoFiltro === "todos" || (tipoFiltro === "aberto" ? !l.data_realizada : l.tipo === tipoFiltro))
-      .sort((a, b) => (a.data_realizada || a.data_prevista).localeCompare(b.data_realizada || b.data_prevista));
+      // Mais novo primeiro (29/11/2026, pedido do Gustavo); no mesmo dia, o lançado por último em cima.
+      .sort((a, b) => (b.data_realizada || b.data_prevista).localeCompare(a.data_realizada || a.data_prevista) || String(b.criado_em || "").localeCompare(String(a.criado_em || "")));
   }, [lancamentos, lancVisao, geral, mesFiltro, tipoFiltro]);
   const mostrarCanal = listaMes.some((l) => l.canal_id);
   const neutroNaVisao = (l) => geral && ehTransferencia(l);
