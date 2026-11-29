@@ -11,7 +11,10 @@ import SeletorItens from "./SeletorItens.jsx";
 import Termometro from "./Termometro.jsx";
 import Ajuda from "./Ajuda.jsx";
 import { TIPOS } from "../lib/promocaoTipos.js";
-import { normalizarTexto, nomesParecidos } from "../lib/texto.js";
+
+// Check-up 29/11/2026 (Gustavo): o simulador ficou só com Desconto direto e Frete grátis;
+// Promoções salvas e o Comparativo entre promoções saíram (sem uso).
+const TIPOS_SIMULADOR = ["desconto", "frete"];
 import { useRankingData } from "../hooks/useRankingData.js";
 import { useSincronizarAoVivo } from "../hooks/useSincronizarAoVivo.js";
 import { itemTipoDoId, gruposDoSeletor } from "../lib/variacoes.js";
@@ -152,8 +155,7 @@ export default function PromocaoSimulador({ onToast }) {
   // (com lucro recalculado) vêm do catálogo compartilhado, que já tem
   // realtime em todas as tabelas envolvidas.
   const { itens: itensCatalogo, produtos, kits: kitsCatalogo, precos, canais, publicacoesCanal } = useRankingData();
-  const [nomesPromocoesSalvas, setNomesPromocoesSalvas] = useState([]); // pro autocomplete/sugestão ao salvar
-  const [carregando, setCarregando] = useState(true);
+  const carregando = false;
 
   const [baseSelecionada, setBaseSelecionada] = useState(""); // "" | `p:<id>` | `k:<id>`
   // Canal escolhido; se ele não existir nesta loja (troca de loja, canal
@@ -194,49 +196,6 @@ export default function PromocaoSimulador({ onToast }) {
   // Liquidação com piso de margem
   const [margemMinima, setMargemMinima] = useState(10);
 
-  useEffect(() => {
-    if (!supabase) {
-      setCarregando(false);
-      return;
-    }
-    let ativo = true;
-    async function carregar() {
-      try {
-        let qps = supabase.from("promocoes_salvas").select("nome");
-        if (lojaId) qps = qps.eq("loja_id", lojaId);
-        const rps = await qps;
-        if (!ativo) return;
-        // Nomes já usados em promoções salvas — só pra sugerir/autocompletar
-        // na hora de salvar (dedupe por texto normalizado, guarda a 1ª grafia).
-        if (!rps.error) {
-          const vistos = new Map();
-          for (const row of rps.data || []) {
-            const nome = (row.nome || "").trim();
-            if (!nome) continue;
-            const chave = normalizarTexto(nome);
-            if (!vistos.has(chave)) vistos.set(chave, nome);
-          }
-          setNomesPromocoesSalvas([...vistos.values()].sort((a, b) => a.localeCompare(b, "pt-BR")));
-        }
-
-      } catch {
-        // falha de rede — mantém o que já estava carregado
-      } finally {
-        if (ativo) setCarregando(false);
-      }
-    }
-    carregar();
-    // Canais/produtos/kits vêm do catálogo compartilhado (já ao vivo); aqui
-    // só os nomes de promoções salvas.
-    const ch = supabase
-      .channel("promocoes-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "promocoes_salvas" }, carregar)
-      .subscribe();
-    return () => {
-      ativo = false;
-      supabase.removeChannel(ch);
-    };
-  }, [lojaId]);
 
   const canal = canais.find((c) => c.id === canalId) || null;
 
@@ -518,61 +477,6 @@ export default function PromocaoSimulador({ onToast }) {
     return { possivel: true, precoMinimo, lucroNoPiso, descontoMaximo, delta: lucroNoPiso - normal.lucro };
   }, [normal, feeInfo, margemMinima]);
 
-  // Comparativo entre todos os tipos de promoção configurados agora, lado a
-  // lado — sem precisar trocar de aba pra ver qual rende mais lucro. Só
-  // entra na lista o tipo que já tem uma configuração válida (ex: liquidação
-  // só depois que o piso de margem informado for viável). "Progressivo" fica
-  // de fora porque já tem sua própria tabela de faixas (não é um resultado
-  // único) e "Venda combinada" fica de fora porque parte de uma seleção de
-  // itens diferente (não é o mesmo produto/canal único dos outros tipos).
-  const resumoComparativo = useMemo(() => {
-    if (!normal) return null;
-    const linhas = [{ key: "normal", label: "Preço normal", preco: normal.preco, lucro: normal.lucro, margem: normal.margem }];
-    if (descontoResultado) {
-      linhas.push(
-        descontoResultado.vitrine
-          ? {
-              key: "desconto",
-              label: `Preço final (vitrine${precoOriginalSugerido != null ? ` "de" ${BRL(precoOriginalSugerido)}` : ""}, −${n(desconto)}%)`,
-              preco: descontoResultado.preco,
-              lucro: descontoResultado.lucro,
-              margem: descontoResultado.margem,
-              // compara com o preço salvo (o que você já pratica), nunca com o "de"
-              lucroReferencia: referenciaSalva ? referenciaSalva.lucro : null,
-            }
-          : { key: "desconto", label: `Desconto direto (${n(desconto)}%)`, preco: descontoResultado.preco, lucro: descontoResultado.lucro, margem: descontoResultado.margem }
-      );
-    }
-    if (combo) {
-      linhas.push({ key: "combo", label: `Combo (leve ${combo.L}, pague ${combo.P})`, preco: combo.precoUnidadeEfetivo, lucro: combo.lucroUnidadeEfetivo, margem: combo.margemKit });
-    }
-    if (liquidacao?.possivel) {
-      linhas.push({
-        key: "liquidacao",
-        label: `Liquidação (margem mín. ${n(margemMinima)}%)`,
-        preco: liquidacao.precoMinimo,
-        lucro: liquidacao.lucroNoPiso,
-        margem: liquidacao.precoMinimo > 0 ? liquidacao.lucroNoPiso / liquidacao.precoMinimo : null,
-      });
-    }
-    if (freteGratis) {
-      linhas.push({ key: "frete", label: "Frete grátis subsidiado", preco: normal.preco, lucro: freteGratis.lucro, margem: freteGratis.margem });
-    }
-    return linhas.map((l) => {
-      if ("lucroReferencia" in l) {
-        return {
-          ...l,
-          deltaVsNormal: l.lucroReferencia != null ? l.lucro - l.lucroReferencia : null,
-          mult: l.lucroReferencia != null && l.lucroReferencia > 0 && l.lucro > 0 ? l.lucroReferencia / l.lucro : null,
-        };
-      }
-      return {
-        ...l,
-        deltaVsNormal: l.key === "normal" ? null : l.lucro - normal.lucro,
-        mult: l.key !== "normal" && normal.lucro > 0 && l.lucro > 0 ? normal.lucro / l.lucro : null,
-      };
-    });
-  }, [normal, descontoResultado, desconto, combo, liquidacao, margemMinima, freteGratis, precoOriginalSugerido, referenciaSalva]);
 
   // Catálogo pro seletor de "Venda combinada" — produtos e kits juntos,
   // marcados na hora de exibir; o "preço" aqui é o custo de cada um (mesma
@@ -666,179 +570,6 @@ export default function PromocaoSimulador({ onToast }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canal, itensCombinada, freteCombinada, embalagemCombinada, descontoCombinada, lucratividade, itensCatalogo, produtos, mlCategoria, mlTipoAnuncio]);
 
-  // Nome do item/canal + resultado final da promoção CONFIGURADA agora,
-  // pronto pra virar uma linha em "Promoções salvas" — cada tipo de
-  // promoção calcula preço/lucro/margem de um jeito diferente (ou nem tem
-  // um preço único, caso do Progressivo), então monta aqui um resumo comum
-  // (preco/lucro/margem podem vir null quando não fizer sentido pro tipo)
-  // mais um texto legível com a configuração usada, sem precisar guardar
-  // cada campo separado — reaproveita os mesmos memos já calculados acima
-  // pra cada tipo de promoção, não recalcula nada.
-  const itemNomeAtual =
-    baseInfo ? (baseInfo.tipo === "kit" ? baseInfo.nome.replace(/^\[Kit\] /, "") : baseInfo.nome) : baseSelecionada ? null : "Custo manual";
-  const canalNomeAtual = canal?.nome || null;
-
-  const resumoParaSalvar = useMemo(() => {
-    if (tipo === "combinada") {
-      if (!combinada) return null;
-      return {
-        itemNome: `${combinada.pedidos} itens combinados (${combinada.totalPecas} peças)`,
-        canalNome: canalNomeAtual,
-        preco: combinada.precoCombinado,
-        lucro: combinada.lucroCombinado,
-        margem: combinada.margemCombinado,
-        precoReferencia: combinada.precoSomaAvulso,
-        descontoPct: null,
-        resumo: `Venda combinada: desconto de ${n(descontoCombinada)}% sobre a soma dos preços avulsos.`,
-      };
-    }
-    if (!normal) return null;
-    if (tipo === "desconto") {
-      if (!descontoResultado) return null;
-      const precoReferencia = modoDesconto === "precoFinal" ? precoOriginalSugerido : normal.preco;
-      const resumo =
-        modoDesconto === "precoFinal"
-          ? `Desconto direto de ${n(desconto)}% — preço final fixado em ${BRL(descontoResultado.preco)}${
-              precoOriginalSugerido != null ? ` (marque "de" ${BRL(precoOriginalSugerido)})` : ""
-            }.`
-          : `Desconto direto de ${n(desconto)}% sobre o preço normal (${BRL(normal.preco)}).`;
-      return {
-        itemNome: itemNomeAtual,
-        canalNome: canalNomeAtual,
-        preco: descontoResultado.preco,
-        lucro: descontoResultado.lucro,
-        margem: descontoResultado.margem,
-        precoReferencia,
-        descontoPct: n(desconto),
-        resumo,
-      };
-    }
-    if (tipo === "progressivo") {
-      return {
-        itemNome: itemNomeAtual,
-        canalNome: canalNomeAtual,
-        preco: null,
-        lucro: null,
-        margem: null,
-        precoReferencia: null,
-        descontoPct: null,
-        resumo: linhasProgressivo.map((t) => `${t.qtd}un -${n(t.desconto)}%: ${BRL(t.precoUnit)} (lucro ${BRL(t.lucroUnit)})`).join(" · "),
-      };
-    }
-    if (tipo === "combo") {
-      if (!combo) return null;
-      return {
-        itemNome: itemNomeAtual,
-        canalNome: canalNomeAtual,
-        preco: combo.precoKit,
-        lucro: combo.lucroKit,
-        margem: combo.margemKit,
-        precoReferencia: normal.preco,
-        descontoPct: null,
-        resumo: `Leve ${combo.L}, pague ${combo.P} — preço efetivo por unidade ${BRL(combo.precoUnidadeEfetivo)}.`,
-      };
-    }
-    if (tipo === "frete") {
-      if (!freteGratis) return null;
-      return {
-        itemNome: itemNomeAtual,
-        canalNome: canalNomeAtual,
-        preco: normal.preco,
-        lucro: freteGratis.lucro,
-        margem: freteGratis.margem,
-        precoReferencia: null,
-        descontoPct: null,
-        resumo: `Frete grátis — você absorve ${BRL(n(freteAbsorvido))}.`,
-      };
-    }
-    if (tipo === "liquidacao") {
-      if (!liquidacao || !liquidacao.possivel) return null;
-      return {
-        itemNome: itemNomeAtual,
-        canalNome: canalNomeAtual,
-        preco: liquidacao.precoMinimo,
-        lucro: liquidacao.lucroNoPiso,
-        margem: liquidacao.precoMinimo > 0 ? liquidacao.lucroNoPiso / liquidacao.precoMinimo : null,
-        precoReferencia: normal.preco,
-        descontoPct: null,
-        resumo: `Margem mínima de ${n(margemMinima)}% — desconto máximo ${liquidacao.descontoMaximo != null ? PCT(liquidacao.descontoMaximo) : "—"}.`,
-      };
-    }
-    return null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tipo, normal, combinada, combo, freteGratis, liquidacao, linhasProgressivo, desconto, descontoResultado, modoDesconto, precoOriginalSugerido, descontoCombinada, freteAbsorvido, margemMinima, itemNomeAtual, canalNomeAtual]);
-
-  const [nomePromo, setNomePromo] = useState("");
-  const [salvandoPromo, setSalvandoPromo] = useState(false);
-  const [sugestaoNomeAberta, setSugestaoNomeAberta] = useState(false);
-  const nomePromoRef = useRef(null);
-
-  useEffect(() => {
-    if (!sugestaoNomeAberta) return;
-    function aoClicarFora(e) {
-      if (nomePromoRef.current && !nomePromoRef.current.contains(e.target)) setSugestaoNomeAberta(false);
-    }
-    document.addEventListener("mousedown", aoClicarFora);
-    return () => document.removeEventListener("mousedown", aoClicarFora);
-  }, [sugestaoNomeAberta]);
-
-  // Sugestões de nomes já usados que combinam com o que está sendo digitado
-  // — autocomplete pra reaproveitar o nome de uma promoção já cadastrada em
-  // vez de criar sem querer uma nova com um nome quase igual.
-  const sugestoesNomePromo = useMemo(() => {
-    const alvo = normalizarTexto(nomePromo);
-    if (!alvo) return [];
-    return nomesPromocoesSalvas.filter((n) => normalizarTexto(n).includes(alvo)).slice(0, 8);
-  }, [nomePromo, nomesPromocoesSalvas]);
-
-  // "Nome parecido, mas não igual" — só dispara quando o texto digitado não
-  // bate exatamente com nenhum nome já existente, pra avisar antes de criar
-  // sem querer uma promoção duplicada por causa de um erro de digitação.
-  const nomePromoParecido = useMemo(() => {
-    const alvo = nomePromo.trim();
-    if (!alvo) return null;
-    const alvoNorm = normalizarTexto(alvo);
-    if (nomesPromocoesSalvas.some((n) => normalizarTexto(n) === alvoNorm)) return null;
-    return nomesPromocoesSalvas.find((n) => nomesParecidos(n, alvo)) || null;
-  }, [nomePromo, nomesPromocoesSalvas]);
-
-  async function salvarPromocao() {
-    const nome = nomePromo.trim();
-    if (!nome) {
-      onToast?.("Dê um nome à promoção antes de salvar");
-      return;
-    }
-    if (!resumoParaSalvar) {
-      onToast?.("Configure a promoção antes de salvar");
-      return;
-    }
-    if (!supabase) {
-      onToast?.("Promoções salvas indisponível (Supabase não configurado)");
-      return;
-    }
-    setSalvandoPromo(true);
-    const { error } = await supabase.from("promocoes_salvas").insert({
-      nome,
-      tipo,
-      item_nome: resumoParaSalvar.itemNome,
-      canal_nome: resumoParaSalvar.canalNome,
-      preco: resumoParaSalvar.preco != null ? arredondarPreco(resumoParaSalvar.preco) : null,
-      lucro: resumoParaSalvar.lucro != null ? arredondarPreco(resumoParaSalvar.lucro) : null,
-      margem: resumoParaSalvar.margem,
-      preco_referencia: resumoParaSalvar.precoReferencia != null ? arredondarPreco(resumoParaSalvar.precoReferencia) : null,
-      desconto_pct: resumoParaSalvar.descontoPct,
-      resumo: resumoParaSalvar.resumo,
-      ...(lojaId ? { loja_id: lojaId } : {}),
-    });
-    setSalvandoPromo(false);
-    if (error) {
-      onToast?.("Não foi possível salvar agora — tente de novo");
-      return;
-    }
-    onToast?.("Promoção salva em Promoções salvas");
-    setNomePromo("");
-  }
-
   if (!supabase) {
     return (
       <div className="panel">
@@ -851,7 +582,7 @@ export default function PromocaoSimulador({ onToast }) {
   return (
     <div>
       <div className="subabas">
-        {TIPOS.map((t) => (
+        {TIPOS.filter((t) => TIPOS_SIMULADOR.includes(t.key)).map((t) => (
           <button
             key={t.key}
             className={`btn${tipo === t.key ? " primary" : ""}`}
@@ -1331,106 +1062,9 @@ export default function PromocaoSimulador({ onToast }) {
             </div>
           )}
 
-          {resumoParaSalvar && (
-            <div className="panel">
-              <h3 className="section-title">
-                Salvar essa promoção
-                <Ajuda texto="Promoções com o mesmo nome ficam agrupadas em Promoções salvas — por isso, se essa é mais um produto de uma promoção que você já vem cadastrando (ex: 'Black Friday 15%'), reaproveite o mesmo nome em vez de criar um novo. Guarda esse resultado em “Promoções salvas” pra consultar depois — não muda nada no cadastro do produto/canal. Promoções com o mesmo nome ficam agrupadas lá." />
-              </h3>
-              <div className="save-row">
-                <div className="field" ref={nomePromoRef} style={{ position: "relative" }}>
-                  <label>Nome da promoção</label>
-                  <input
-                    type="text"
-                    placeholder="ex: Black Friday 15%"
-                    value={nomePromo}
-                    onChange={(e) => {
-                      setNomePromo(e.target.value);
-                      setSugestaoNomeAberta(true);
-                    }}
-                    onFocus={() => setSugestaoNomeAberta(true)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") salvarPromocao();
-                    }}
-                  />
-                  {sugestaoNomeAberta && sugestoesNomePromo.length > 0 && (
-                    <div className="seletor-item-sugestoes">
-                      {sugestoesNomePromo.map((n) => (
-                        <button
-                          type="button"
-                          key={n}
-                          onClick={() => {
-                            setNomePromo(n);
-                            setSugestaoNomeAberta(false);
-                          }}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <button className="btn primary" onClick={salvarPromocao} disabled={salvandoPromo}>
-                  {salvandoPromo ? "Salvando…" : "Salvar"}
-                </button>
-              </div>
-              {nomePromoParecido && (
-                <div className="hint" style={{ marginTop: -4, marginBottom: 8 }}>
-                  Já existe uma promoção parecida: "{nomePromoParecido}".{" "}
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ padding: "2px 8px", fontSize: 12, fontWeight: 400 }}
-                    onClick={() => setNomePromo(nomePromoParecido)}
-                  >
-                    Usar esse nome
-                  </button>{" "}
-                  ou continue pra salvar "{nomePromo.trim()}" como uma promoção nova mesmo.
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
-      {resumoComparativo && resumoComparativo.length > 1 && normal?.preco > 0 && (
-        <div className="panel">
-          <h3 className="section-title">
-            Comparativo entre promoções
-            <Ajuda texto="Lado a lado, o resultado de cada tipo de promoção configurada acima pra esse mesmo produto e canal — pra decidir qual vale mais a pena sem ficar trocando de aba. Só entra na lista o tipo que já tem uma configuração válida (ex: liquidação só aparece quando o piso de margem informado é viável). “Progressivo por quantidade” não entra aqui porque tem uma faixa por quantidade (veja a própria aba) e “Venda combinada” parte de uma seleção de itens diferente do produto único comparado acima." />
-          </h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Tipo</th>
-                  <th className="num">Preço</th>
-                  <th className="num">Lucro</th>
-                  <th className="num">Margem</th>
-                  {pecasBase > 1 && <th className="num">Lucro/peça</th>}
-                  <th className="num">Vs. normal</th>
-                  <th className="num">Equilíbrio</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resumoComparativo.map((l) => (
-                  <tr key={l.key} style={l.key === "normal" ? { fontWeight: 600 } : undefined}>
-                    <td>{l.label}</td>
-                    <td className="num">{BRL(l.preco)}</td>
-                    <td className="num">{BRL(l.lucro)}</td>
-                    <td className="num">{l.margem != null ? PCT(l.margem) : "—"}</td>
-                    {pecasBase > 1 && <td className="num">{l.lucro != null ? BRL(l.lucro / pecasBase) : "—"}</td>}
-                    <td className="num" style={l.deltaVsNormal != null ? { color: l.deltaVsNormal >= 0 ? "var(--good)" : "var(--bad)" } : undefined}>
-                      {l.deltaVsNormal != null ? `${l.deltaVsNormal >= 0 ? "+" : ""}${BRL(l.deltaVsNormal)}` : "—"}
-                    </td>
-                    <td className="num">{l.mult != null ? `${l.mult.toFixed(2)}×` : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

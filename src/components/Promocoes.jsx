@@ -1,19 +1,17 @@
 import { useEffect, useState } from "react";
 import { pegarPedido } from "../lib/navegar.js";
 import PromocaoSimulador from "./PromocaoSimulador.jsx";
-import PromocoesSalvas from "./PromocoesSalvas.jsx";
 import CupomLoja from "./CupomLoja.jsx";
 import CampanhasLoja from "./CampanhasLoja.jsx";
 
 const SUBABAS = [
   { key: "simular", label: "Simular promoção" },
-  { key: "salvas", label: "Promoções salvas" },
   { key: "cupom", label: "Cupom da loja" },
   { key: "campanhas", label: "Campanhas da loja" },
 ];
 
 export default function Promocoes({ onToast }) {
-  const [sub, setSub] = useState(() => pegarPedido("promocoes")?.sub || "simular");
+  const [sub, setSub] = useState(() => { const x = pegarPedido("promocoes")?.sub; return x && x !== "salvas" ? x : "simular"; });
   // "simular cupom da loja" (Produtos precificados / 1º Avulso) abre aqui.
   useEffect(() => {
     const ouvir = (e) => {
@@ -41,7 +39,6 @@ export default function Promocoes({ onToast }) {
       </div>
 
       {sub === "simular" && <PromocaoSimulador onToast={onToast} />}
-      {sub === "salvas" && <PromocoesSalvas onToast={onToast} />}
       {sub === "cupom" && <CupomLoja />}
       {sub === "campanhas" && <CampanhasLoja />}
     </div>
