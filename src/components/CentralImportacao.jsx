@@ -1,3 +1,4 @@
+import { REL_AFILIADOS, despesasPorPedido, interpretarConversoesAfiliado, juntarConversoes, ROTULO_STATUS_AF } from "../lib/afiliadosShopee.js";
 import { useMemo, useState } from "react";
 import { BRL } from "../lib/format.js";
 import { useLoja } from "../lib/LojaContext.jsx";
@@ -79,7 +80,11 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
   const ignorados = useMemo(() => new Set((ped.ignorados || []).map((g) => normSku(g.sku))), [ped.ignorados]);
   const okOrdenadas = useMemo(() => (ped.importacoes || []).filter((i) => i.ok).sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em))), [ped.importacoes]);
   const ultimaImp = (rel) => [...okOrdenadas].reverse().find((i) => i.relatorio === rel) || null;
-  const ctx = { itens, canais, cfgDoProduto, itemNoCanal: esc.itemNoCanal };
+  const despAf = useMemo(() => {
+    const m = despesasPorPedido(juntarConversoes(ped.importacoes || []));
+    return m.size ? m : null;
+  }, [ped.importacoes]);
+  const ctx = { itens, canais, cfgDoProduto, itemNoCanal: esc.itemNoCanal, afiliados: despAf };
 
   // ---------- Pedidos da Olist (um arquivo com TODAS as plataformas) ----------
   // 21/10/2026: a Olist exporta os pedidos de todos os marketplaces juntos — o
@@ -230,6 +235,34 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
       recarregarPedidos();
       window.dispatchEvent(new Event("focus"));
       onToast?.("Extrato da Shopee importado — veja em Dinheiro → Caixa (carteira Shopee)");
+    } catch (e) {
+      setResultado((x) => ({ ...x, [rel]: { t: "erro", txt: e.message || "Não foi possível ler o arquivo." } }));
+    }
+    setOcupado(null);
+  }
+  // Afiliados da Shopee (29/11/2026): relatório de conversão (concluídos + pendentes).
+  // Os envios se juntam por pedido|modelo (o mais novo vale) e a comissão + taxa de
+  // serviço sai do repasse e do lucro de cada pedido → o Caixa é refeito.
+  async function enviarAfiliados(arquivo) {
+    const rel = REL_AFILIADOS;
+    setOcupado(rel);
+    try {
+      const r = interpretarConversoesAfiliado(await arquivo.text());
+      if (!r.ok) throw new Error(r.erro);
+      const cont = {};
+      for (const l of r.linhas) cont[l.status] = (cont[l.status] || 0) + 1;
+      const pedidosN = new Set(r.linhas.map((l) => l.pedido)).size;
+      const desp = r.linhas.filter((l) => l.status === "concluido" || l.status === "pendente").reduce((t, l) => t + l.despesas, 0);
+      const resumo = `${dm(r.periodo.de)} a ${dm(r.periodo.ate)} · ${pedidosN} pedido${pedidosN === 1 ? "" : "s"} (${Object.entries(cont).map(([k, n]) => `${n} ${ROTULO_STATUS_AF[k] || k}`).join(" · ")}) · comissão + taxa ${BRL(desp)}`;
+      const reg = await registrarImportacao({ lojaId, relatorio: rel, arquivo: arquivo.name, periodo: r.periodo, ok: true, resumo, dados: { linhas: r.linhas } });
+      if (!reg.ok) throw new Error(reg.msg || "Não foi possível gravar o envio.");
+      const novo = { relatorio: rel, ok: true, criado_em: new Date().toISOString(), dados: { linhas: r.linhas } };
+      const mapa = despesasPorPedido(juntarConversoes([...(ped.importacoes || []), novo]));
+      const cx = await sincronizarCaixa({ lojaId, pedidos: ped.pedidos || [], ctx: { ...ctx, afiliados: mapa.size ? mapa : null } });
+      setResultado((x) => ({ ...x, [rel]: { t: "ok", txt: `${resumo} · agora` } }));
+      recarregarPedidos();
+      window.dispatchEvent(new Event("focus"));
+      onToast?.(`Afiliados importados${cx.ok ? " · repasse do Caixa refeito com a comissão" : ""} — veja em Vender mais → Afiliados`);
     } catch (e) {
       setResultado((x) => ({ ...x, [rel]: { t: "erro", txt: e.message || "Não foi possível ler o arquivo." } }));
     }
@@ -517,6 +550,12 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
         if (r.pedidos) extras.push(`${r.pedidos} ite${r.pedidos === 1 ? "m" : "ns"} de pedido removido${r.pedidos === 1 ? "" : "s"}`);
         if (cx.ok) extras.push("Fluxo de Caixa refeito");
       }
+      if (e.tipo === "afiliados" && e.imp.ok !== false) {
+        const resto = (ped.importacoes || []).filter((i) => i.id !== e.imp.id);
+        const mapa = despesasPorPedido(juntarConversoes(resto));
+        const cx = await sincronizarCaixa({ lojaId, pedidos: ped.pedidos || [], ctx: { ...ctx, afiliados: mapa.size ? mapa : null } });
+        if (cx.ok) extras.push("repasse do Caixa refeito");
+      }
       if (e.tipo === "extrato" && r.transacoes) extras.push(`${r.transacoes} transaç${r.transacoes === 1 ? "ão" : "ões"} removida${r.transacoes === 1 ? "" : "s"}`);
       if (e.tipo === "ads" && ant && e.imp.ok !== false) {
         const j = janelasDoEnvio(ant.imp);
@@ -747,6 +786,18 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
                 </>
               ),
               onArquivo: (f) => enviarExtrato(f),
+            })}
+            {relat({
+              rel: REL_AFILIADOS,
+              nome: "Afiliados (conversão de pedidos)",
+              limite: 7,
+              aceita: ".csv",
+              onde: (
+                <>
+                  Shopee → Central de Marketing → Afiliados do Vendedor → Relatórios → <b>Conversão de Pedidos → Exportar</b> (baixe na Central de exportação). Exporte <b>com todos os status</b> (concluídos e pendentes) e pode repetir o período — o pedido pendente que virar concluído ou cancelado se atualiza sozinho. A comissão sai do lucro e do repasse de cada pedido
+                </>
+              ),
+              onArquivo: (f) => enviarAfiliados(f),
             })}
             {perguntas.map((q) => (
               <div key={q.chave} className="ana-pend">

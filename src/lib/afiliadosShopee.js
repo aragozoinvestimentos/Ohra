@@ -1,0 +1,213 @@
+// Relatório de afiliados da Shopee (29/11/2026, pedido do Gustavo — 1º arquivo real
+// "SellerConversionReport", Afiliados do Vendedor → Relatórios → Conversão de Pedidos).
+// Conta ÚNICA, PURA. Cada envio fica em `importacoes` (relatorio `shopee:afiliados`,
+// dados.linhas); os envios se JUNTAM pela chave pedido|modelo e vale o envio mais
+// novo (pendente que virou concluído/cancelado se atualiza sozinho).
+//
+// O que o arquivo diz (conferido com o real): uma linha por item do pedido; "Valor da
+// Compra" = a base da comissão, JÁ COM o cupom da loja; "Ordem indireta" (o cliente
+// entrou pelo link e comprou outro produto) paga taxa menor que o "Pedido direto";
+// "despesas(R$)" = comissão + taxa de serviço da Shopee (14% da comissão) = o que sai
+// do repasse. Nenhum dado de cliente vem no arquivo.
+import { lerCsv } from "./relatorioShopee.js";
+
+export const REL_AFILIADOS = "shopee:afiliados";
+const num = (v) => {
+  const s = String(v ?? "").trim().replace("%", "");
+  if (!s) return 0;
+  const n = Number(s.includes(",") && !s.includes(".") ? s.replace(",", ".") : s);
+  return Number.isFinite(n) ? n : 0;
+};
+const r2 = (v) => Math.round(v * 100) / 100;
+const norm = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+
+export function statusAfiliado(st, verificado) {
+  const s = norm(st);
+  const v = norm(verificado);
+  if (/inval/.test(v)) return "invalido";
+  if (/cancel|devolv|reembols/.test(s)) return "cancelado";
+  if (/conclu|complet/.test(s)) return "concluido";
+  if (/pend|process|aguard/.test(s)) return "pendente";
+  return "pendente";
+}
+export const ROTULO_STATUS_AF = { concluido: "concluído", pendente: "pendente", cancelado: "cancelado", invalido: "inválido" };
+
+/** Texto do CSV → { ok, linhas, periodo } | { ok: false, erro }. */
+export function interpretarConversoesAfiliado(texto) {
+  const tab = lerCsv(String(texto || ""));
+  const cab = (tab[0] || []).map((c) => norm(c));
+  const col = (...nomes) => cab.findIndex((c) => nomes.some((n) => c === norm(n) || c.startsWith(norm(n))));
+  const c = {
+    pedido: col("ID do pedido"),
+    status: col("Status do Pedido"),
+    verificado: col("Status verificado"),
+    hora: col("Horário do pedido"),
+    conclusao: col("Período de Conclusão do Pedido"),
+    produtoId: col("ID do Produto"),
+    produto: col("Nome do Produto"),
+    modelo: col("ID do modelo"),
+    preco: col("Preço(R$)"),
+    qtd: col("Qtd"),
+    afiliado: col("Nome de usuário do afiliado"),
+    afiliadoNome: col("Nome do afiliado"),
+    tipoCampanha: col("Tipo de Campanha"),
+    compra: col("Valor da Compra(R$)"),
+    reembolso: col("Valor do reembolso(R$)"),
+    tipo: col("Tipo de Pedido"),
+    comissao: col("Comissão do item da marca(R$)"),
+    taxaCom: col("Taxa de Comissão do item da marca para o Afiliado"),
+    canal: col("Canal"),
+    servico: col("Taxa de serviço de Afiliados do Vendedor(R$)"),
+    despesas: col("despesas(R$)"),
+    deducao: col("Estado de dedução"),
+  };
+  if (c.pedido < 0 || c.despesas < 0 || c.compra < 0) return { ok: false, erro: "Este arquivo não é o relatório de conversão de afiliados da Shopee (Afiliados do Vendedor → Relatórios → Conversão de Pedidos → Exportar)." };
+  const vistos = {};
+  const linhas = [];
+  for (const l of tab.slice(1)) {
+    const pedido = String(l[c.pedido] || "").trim();
+    if (!pedido) continue;
+    const modelo = String(l[c.modelo] || "").trim();
+    const base = `${pedido}|${modelo || String(l[c.produtoId] || "").trim()}`;
+    vistos[base] = (vistos[base] || 0) + 1;
+    const chave = vistos[base] > 1 ? `${base}|${vistos[base]}` : base;
+    const st = statusAfiliado(l[c.status], c.verificado >= 0 ? l[c.verificado] : "");
+    linhas.push({
+      chave,
+      pedido,
+      status: st,
+      statusTexto: String(l[c.status] || "").trim(),
+      data: String(l[c.hora] || "").slice(0, 10),
+      conclusao: c.conclusao >= 0 ? String(l[c.conclusao] || "").slice(0, 10) || null : null,
+      produtoId: String(l[c.produtoId] || "").trim(),
+      produto: String(l[c.produto] || "").trim(),
+      modelo,
+      preco: num(l[c.preco]),
+      qtd: num(l[c.qtd]) || 1,
+      compra: num(l[c.compra]),
+      reembolso: c.reembolso >= 0 ? num(l[c.reembolso]) : 0,
+      direto: /direto/i.test(String(l[c.tipo] || "")),
+      taxa: c.taxaCom >= 0 ? num(l[c.taxaCom]) / 100 : null,
+      comissao: num(l[c.comissao]),
+      servico: c.servico >= 0 ? num(l[c.servico]) : 0,
+      despesas: num(l[c.despesas]),
+      afiliado: String((c.afiliado >= 0 && l[c.afiliado]) || (c.afiliadoNome >= 0 && l[c.afiliadoNome]) || "").trim(),
+      campanha: c.tipoCampanha >= 0 ? String(l[c.tipoCampanha] || "").trim() : "",
+      origem: c.canal >= 0 ? String(l[c.canal] || "").trim() : "",
+      deduzido: c.deducao >= 0 ? /deduzid/i.test(String(l[c.deducao] || "")) : false,
+    });
+  }
+  if (!linhas.length) return { ok: false, erro: "O arquivo não tem nenhum pedido." };
+  const datas = linhas.map((x) => x.data).filter(Boolean).sort();
+  return { ok: true, linhas, periodo: { de: datas[0], ate: datas[datas.length - 1] } };
+}
+
+/** Junta os envios (importacoes do relatório, qualquer ordem): por chave vale o mais novo. */
+export function juntarConversoes(importacoes = []) {
+  const envs = (importacoes || []).filter((i) => i.relatorio === REL_AFILIADOS && i.ok !== false && Array.isArray(i.dados?.linhas)).sort((a, b) => String(a.criado_em || "").localeCompare(String(b.criado_em || "")));
+  const m = new Map();
+  for (const e of envs) for (const l of e.dados.linhas) m.set(l.chave, { ...l, envio: e.criado_em });
+  return [...m.values()];
+}
+
+/** Despesa de afiliado que sai do repasse, por nº do pedido na Shopee (concluído e pendente; cancelado/inválido = 0). */
+export function despesasPorPedido(conversoes = []) {
+  const m = new Map();
+  for (const x of conversoes) {
+    if (x.status !== "concluido" && x.status !== "pendente") continue;
+    m.set(x.pedido, r2((m.get(x.pedido) || 0) + x.despesas));
+  }
+  return m;
+}
+
+/**
+ * Resultado real dos afiliados. pedidos = linhas enriquecidas (já com o afiliado descontado);
+ * liga cada conversão ao pedido pela `ordem_compra`. → { resumo, porAnuncio, porAfiliado, pendentes, semPedido }
+ */
+export function resultadoAfiliadosReal({ conversoes = [], pedidos = [], de = null, ate = null, nomeProduto = null }) {
+  const porOrdem = new Map();
+  for (const p of pedidos || []) {
+    if (!p.ordem_compra) continue;
+    const k = String(p.ordem_compra).trim();
+    if (!porOrdem.has(k)) porOrdem.set(k, []);
+    porOrdem.get(k).push(p);
+  }
+  const dentro = (x) => (!de || x.data >= de) && (!ate || x.data <= ate);
+  const conv = conversoes.filter(dentro);
+  const ped = new Map(); // pedido → { status, despesas, compra, direto, afiliado, origem, data }
+  for (const x of conv) {
+    const a = ped.get(x.pedido) || { pedido: x.pedido, data: x.data, status: x.status, despesas: 0, compra: 0, direto: false, afiliado: x.afiliado, origem: x.origem, produtos: [] };
+    a.despesas += x.despesas;
+    a.compra += x.compra;
+    a.direto = a.direto || x.direto;
+    if (x.status === "concluido") a.status = "concluido";
+    else if (a.status !== "concluido" && x.status === "pendente") a.status = "pendente";
+    a.produtos.push(x.produto);
+    ped.set(x.pedido, a);
+  }
+  const anuncio = new Map();
+  const afil = new Map();
+  const soma = { concluidos: 0, pendentes: 0, cancelados: 0, compra: 0, despesas: 0, lucroAntes: 0, lucroDepois: 0, diretos: 0, indiretos: 0, pendDespesas: 0, pendCompra: 0, semPedido: 0 };
+  const pendentes = [];
+  for (const a of ped.values()) {
+    if (a.status === "cancelado" || a.status === "invalido") {
+      soma.cancelados++;
+      continue;
+    }
+    if (a.status === "pendente") {
+      soma.pendentes++;
+      soma.pendDespesas += a.despesas;
+      soma.pendCompra += a.compra;
+      pendentes.push(a);
+      continue;
+    }
+    soma.concluidos++;
+    soma.compra += a.compra;
+    soma.despesas += a.despesas;
+    if (a.direto) soma.diretos++;
+    else soma.indiretos++;
+    const ls = (porOrdem.get(a.pedido) || []).filter((p) => p.valido);
+    if (!ls.length) soma.semPedido++;
+    const lucroDepois = ls.reduce((t, p) => t + (Number(p.lucro) || 0), 0);
+    const lucroAntes = lucroDepois + ls.reduce((t, p) => t + (Number(p.afiliado) || 0), 0);
+    soma.lucroAntes += lucroAntes;
+    soma.lucroDepois += lucroDepois;
+    // Por anúncio (pelo item do pedido da Olist; sem pedido = o nome do produto na Shopee).
+    const itensDoPed = ls.length ? ls : [{ id_item: null, item: null, pago: a.compra, lucro: null }];
+    const pagoT = itensDoPed.reduce((t, p) => t + (Number(p.pago) || 0), 0) || 1;
+    for (const p of itensDoPed) {
+      const k = p.item?.produtoId ? `p:${p.item.produtoId}` : p.id_item || `shopee:${a.produtos[0]}`;
+      const nome = p.item ? (p.item.produtoId && nomeProduto ? nomeProduto(p.item.produtoId) || p.item.nome : p.item.nome) : a.produtos[0];
+      const fr = (Number(p.pago) || 0) / pagoT;
+      const x = anuncio.get(k) || { chave: k, nome, pedidos: new Set(), unidades: 0, compra: 0, despesas: 0, lucroAntes: 0, lucroDepois: 0, semLucro: false };
+      x.pedidos.add(a.pedido);
+      x.unidades += Number(p.q) || 0;
+      x.compra += a.compra * fr;
+      x.despesas += a.despesas * fr;
+      if (p.lucro == null) x.semLucro = true;
+      else {
+        x.lucroDepois += Number(p.lucro) || 0;
+        x.lucroAntes += (Number(p.lucro) || 0) + (Number(p.afiliado) || 0);
+      }
+      anuncio.set(k, x);
+    }
+    const f = afil.get(a.afiliado || "—") || { afiliado: a.afiliado || "—", pedidos: 0, compra: 0, despesas: 0, origens: {} };
+    f.pedidos++;
+    f.compra += a.compra;
+    f.despesas += a.despesas;
+    if (a.origem) f.origens[a.origem] = (f.origens[a.origem] || 0) + 1;
+    afil.set(f.afiliado, f);
+  }
+  const arred = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? r2(v) : v]));
+  return {
+    resumo: { ...arred(soma), pctCompra: soma.compra > 0 ? soma.despesas / soma.compra : null },
+    porAnuncio: [...anuncio.values()].map((x) => ({ ...arred(x), pedidos: x.pedidos.size })).sort((a, b) => b.pedidos - a.pedidos || b.compra - a.compra),
+    porAfiliado: [...afil.values()].map(arred).sort((a, b) => b.pedidos - a.pedidos || b.compra - a.compra),
+    pendentes: pendentes.map(arred).sort((a, b) => a.data.localeCompare(b.data)),
+  };
+}

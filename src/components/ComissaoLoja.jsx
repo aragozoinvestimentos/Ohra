@@ -1,3 +1,5 @@
+import { usePedidos } from "../hooks/usePedidos.js";
+import { juntarConversoes, resultadoAfiliadosReal } from "../lib/afiliadosShopee.js";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
@@ -372,7 +374,7 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
       </div>
       {!temTestePendente && acompanhamento}
       <PropostaAfiliado linhas={linhas} canal={canal} lojaId={lojaId} hoje={hoje} onToast={onToast} />
-      <ResultadoAfiliados registros={registros} mapaAf={mapaAf} hoje={hoje} />
+      <ResultadoAfiliados registros={registros} mapaAf={mapaAf} hoje={hoje} pedidos={pedidos} produtos={dados.produtos} />
     </>
   );
 }
@@ -751,35 +753,150 @@ function PropostaAfiliado({ linhas, canal, lojaId, hoje, onToast }) {
   );
 }
 
-// Resultado: o afiliado tem que dar lucro. Fonte hoje: vendas via afiliado registradas
-// (afiliado_registros); quando chegar o 1º arquivo da Shopee com venda de afiliado, entra ele.
-function ResultadoAfiliados({ registros, mapaAf, hoje }) {
+// Resultado: o afiliado tem que dar lucro. Fonte = o relatório de conversão da Shopee
+// importado em Atualizar dados (29/11/2026, lib/afiliadosShopee.js), ligado aos pedidos
+// da Olist pelo nº do pedido; sem ele, as vendas via afiliado registradas à mão (antes).
+const PERIODOS_AF = [
+  { k: "30", rot: "30 dias", dias: 30 },
+  { k: "90", rot: "90 dias", dias: 90 },
+  { k: "tudo", rot: "Tudo", dias: null },
+];
+function ResultadoAfiliados({ registros, mapaAf, hoje, pedidos, produtos }) {
+  const ped = usePedidos();
+  const [per, setPer] = useState("30");
+  const conversoes = useMemo(() => juntarConversoes(ped.importacoes || []), [ped.importacoes]);
+  const p = PERIODOS_AF.find((x) => x.k === per) || PERIODOS_AF[0];
+  const de = p.dias ? somarDiasAf(hoje, -(p.dias - 1)) : null;
+  const nomeProduto = (id) => (produtos || []).find((x) => x.id === id)?.nome || null;
+  const real = useMemo(() => (conversoes.length ? resultadoAfiliadosReal({ conversoes, pedidos, de, ate: hoje, nomeProduto }) : null), [conversoes, pedidos, de, hoje]); // eslint-disable-line react-hooks/exhaustive-deps
   const lucroPorVenda = (r) => {
     const l = mapaAf?.get(`${r.item_tipo}|${r.item_id}|${r.canal_id}`);
     return l?.lucro ?? 0;
   };
   const res = resultadoAfiliados(registros, { hoje, lucroPorVenda });
+  if (!real) {
+    return (
+      <div className="panel">
+        <h3 className="section-title">
+          <span>Resultado — o afiliado tem que dar lucro</span>
+          <span className="h3-contagem">últimos 30 dias</span>
+        </h3>
+        {!res.temDados ? (
+          <div className="alerta alerta-neutro">
+            <b>Importe o relatório de afiliados da Shopee</b> em Atualizar dados → Shopee → “Afiliados (conversão de pedidos)”: aí o app mostra aqui os pedidos de afiliado, a comissão e o lucro de verdade.
+          </div>
+        ) : (
+          <Kpis
+            itens={[
+              { label: "Vendas via afiliado", valor: String(res.vendas) },
+              { label: "Comissão paga", valor: BRL(res.comissao) },
+              { label: "Lucro depois da comissão", valor: BRL(res.depois), tom: res.depois < 0 ? "bad" : undefined },
+              { label: "Veredito", valor: res.veredito === "prejuizo" ? "! prejuízo" : "✓ valeu", tom: res.veredito === "prejuizo" ? "bad" : "good" },
+            ]}
+          />
+        )}
+      </div>
+    );
+  }
+  const r = real.resumo;
   return (
     <div className="panel">
       <h3 className="section-title">
         <span>Resultado — o afiliado tem que dar lucro</span>
-        <span className="h3-contagem">últimos 30 dias</span>
+        <span className="subabas" style={{ margin: 0 }}>
+          {PERIODOS_AF.map((x) => (
+            <button key={x.k} type="button" className={`btn btn-mini${per === x.k ? " primary" : ""}`} onClick={() => setPer(x.k)}>
+              {x.rot}
+            </button>
+          ))}
+        </span>
+        <Ajuda texto="Do relatório de conversão de afiliados da Shopee (Atualizar dados), ligado aos pedidos da Olist pelo número do pedido. Só os CONCLUÍDOS contam no resultado; os pendentes aparecem à parte até a Shopee confirmar. Pedido direto = o cliente comprou o produto que o afiliado divulgou (sua comissão); indireto = entrou pelo link e comprou outro produto da loja (a Shopee cobra menos). A comissão é calculada sobre o valor JÁ com o cupom da loja; despesa = comissão + taxa de serviço da Shopee (14% da comissão) — sai do repasse e do lucro de cada pedido. Lucro antes/depois = lucro bruto do pedido (custo e taxas de hoje)." />
       </h3>
-      {!res.temDados ? (
-        <div className="alerta alerta-neutro">
-          <b>Aguardando a 1ª venda por afiliado.</b> Quando sair, exporte da Shopee a Minha Renda / o extrato do saldo (a comissão aparece descontada no pedido) e me mande o arquivo — aí o app passa a ler sozinho em Atualizar dados.
+      <Kpis
+        itens={[
+          { label: "Pedidos concluídos", valor: String(r.concluidos), sub: `${r.diretos} direto${r.diretos === 1 ? "" : "s"} · ${r.indiretos} indireto${r.indiretos === 1 ? "" : "s"}` },
+          { label: "Valor das compras", valor: BRL(r.compra), sub: "base da comissão (já com cupom)" },
+          { label: "Comissão + taxa", valor: BRL(r.despesas), sub: r.pctCompra != null ? `${(r.pctCompra * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do vendido` : "" },
+          { label: "Lucro depois do afiliado", valor: BRL(r.lucroDepois), tom: r.lucroDepois < 0 ? "bad" : undefined, sub: `antes: ${BRL(r.lucroAntes)}${r.semPedido ? ` · ${r.semPedido} sem pedido importado` : ""}` },
+          { label: "A confirmar (pendentes)", valor: String(r.pendentes), sub: r.pendentes ? `${BRL(r.pendCompra)} · comissão ${BRL(r.pendDespesas)}` : "nenhum" },
+        ]}
+      />
+      {r.semPedido > 0 && <div className="hint">{r.semPedido} pedido{r.semPedido === 1 ? "" : "s"} de afiliado ainda não {r.semPedido === 1 ? "está" : "estão"} nos pedidos importados da Olist — o lucro deles entra quando você importar os pedidos.</div>}
+      {real.porAnuncio.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th className="num">Pedidos</th>
+                <th className="num">Vendido</th>
+                <th className="num">Comissão + taxa</th>
+                <th className="num">Lucro antes</th>
+                <th className="num">Lucro depois</th>
+              </tr>
+            </thead>
+            <tbody>
+              {real.porAnuncio.map((x) => (
+                <tr key={x.chave}>
+                  <td>{x.nome}</td>
+                  <td className="num">{x.pedidos}</td>
+                  <td className="num">{BRL(x.compra)}</td>
+                  <td className="num">{BRL(x.despesas)}</td>
+                  <td className="num">{x.semLucro ? "—" : BRL(x.lucroAntes)}</td>
+                  <td className={`num${x.lucroDepois < 0 ? " neg" : ""}`}>{x.semLucro ? "—" : BRL(x.lucroDepois)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      ) : (
-        <Kpis
-          itens={[
-            { label: "Vendas via afiliado", valor: String(res.vendas) },
-            { label: "Comissão paga", valor: BRL(res.comissao) },
-            { label: "Lucro depois da comissão", valor: BRL(res.depois), tom: res.depois < 0 ? "bad" : undefined, sub: "venda nova — sem afiliado não existia" },
-            { label: "Veredito", valor: res.veredito === "prejuizo" ? "! prejuízo" : "✓ valeu", tom: res.veredito === "prejuizo" ? "bad" : "good", sub: res.veredito === "prejuizo" ? "baixe a comissão ou desligue" : "" },
-          ]}
-        />
+      )}
+      {real.porAfiliado.length > 0 && (
+        <details>
+          <summary className="muted-cel">Por afiliado ({real.porAfiliado.length})</summary>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Afiliado</th>
+                  <th className="num">Pedidos</th>
+                  <th className="num">Vendido</th>
+                  <th className="num">Comissão + taxa</th>
+                  <th>De onde</th>
+                </tr>
+              </thead>
+              <tbody>
+                {real.porAfiliado.map((x) => (
+                  <tr key={x.afiliado}>
+                    <td>{x.afiliado}</td>
+                    <td className="num">{x.pedidos}</td>
+                    <td className="num">{BRL(x.compra)}</td>
+                    <td className="num">{BRL(x.despesas)}</td>
+                    <td className="muted-cel">{Object.entries(x.origens).map(([k, n]) => `${k} ${n}`).join(" · ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      {real.pendentes.length > 0 && (
+        <details>
+          <summary className="muted-cel">Pendentes ({real.pendentes.length}) — entram no resultado quando a Shopee concluir</summary>
+          <ul className="cupom-rec-lista">
+            {real.pendentes.map((x) => (
+              <li key={x.pedido}>
+                {x.data.slice(8, 10)}/{x.data.slice(5, 7)} · {x.pedido} · {x.produtos[0]} · {BRL(x.compra)} · comissão {BRL(x.despesas)}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );
 }
+const somarDiasAf = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 

@@ -1675,3 +1675,61 @@ describe("ciclo do Ads", () => {
     expect(r.pausado.pedidos).toBe(1);
   });
 });
+
+// Afiliados da Shopee (29/11/2026): relatório de conversão real (nomes trocados).
+import { interpretarConversoesAfiliado, juntarConversoes, despesasPorPedido, resultadoAfiliadosReal } from "../src/lib/afiliadosShopee.js";
+describe("afiliados — relatório de conversão da Shopee", () => {
+  const cab = "ID do pedido,Status do Pedido,Status verificado,Horário do pedido,Período de Conclusão do Pedido,Tempo de conclusão da conversão,ID do Produto,Nome do Produto,ID do modelo,Categoria Global L1,Categoria Global L2,Categoria Global L3,ID da Promoção,Preço(R$),Qtd,Nome do afiliado,Nome de usuário do afiliado,RM vinculada,Id de atribuição da comissão,Campanha do parceiro,Tipo de Campanha,Valor da Compra(R$),Valor do reembolso(R$),Tipo de Pedido,Comissão do item da marca(R$),Comissão do item da marca para o Afiliado(R$),Taxa de Comissão do item da marca para o Afiliado,Comissão do item da marca para a RM(R$),Taxa de Comissão do item da marca para a RM,Comissão do pedido da marca(R$),Comissão do pedido da marca para o Afiliado(R$),Comissão do pedido da marca para a RM(R$),Notas do item,Canal,% da taxa de serviço de Afiliados do Vendedor,Taxa de serviço de Afiliados do Vendedor(R$),despesas(R$),Estado de dedução,Método de dedução,Período de cobrança da comissão";
+  const lin = (ped, st, data, preco, compra, tipo, com, pct, serv, desp) =>
+    `${ped},${st},Válido,${data} 10:00:00,,,58220392459,Coleção de Natal,179420840754,Casa,Festa,,,${preco},1,Afiliada A,afiliada_a,,1,,Campanha Aberta do Vendedor,${compra},0,${tipo},${com},${com},"${pct}",0,0%,${com},${com},0,,Instagram,14%,${serv},${desp},Deduzido(a),Ordem de Custódia,`;
+  const csv1 = [cab, lin("P1", "Concluído(a)", "2026-11-17", 52.9, 46.85, "Ordem indireta", 0.5622, "1,2%", 0.07871, 0.64), lin("P2", "Pendente", "2026-11-25", 39.9, 37.9, "Pedido direto", 1.516, "4%", 0.21224, 1.73)].join("\n");
+  it("lê o arquivo: status, direto/indireto, taxa e despesas", () => {
+    const r = interpretarConversoesAfiliado(csv1);
+    expect(r.ok).toBe(true);
+    expect(r.linhas).toHaveLength(2);
+    expect(r.linhas[0]).toMatchObject({ pedido: "P1", status: "concluido", direto: false, compra: 46.85, despesas: 0.64, afiliado: "afiliada_a", origem: "Instagram" });
+    expect(r.linhas[0].taxa).toBeCloseTo(0.012, 4);
+    expect(r.linhas[1]).toMatchObject({ status: "pendente", direto: true });
+    expect(interpretarConversoesAfiliado("a,b\n1,2").ok).toBe(false);
+  });
+  it("o envio mais novo atualiza o pendente; despesas por pedido", () => {
+    const a = interpretarConversoesAfiliado(csv1).linhas;
+    const b = interpretarConversoesAfiliado([cab, lin("P2", "Concluído(a)", "2026-11-25", 39.9, 37.9, "Pedido direto", 1.516, "4%", 0.21224, 1.73)].join("\n")).linhas;
+    const imps = [
+      { relatorio: "shopee:afiliados", ok: true, criado_em: "2026-11-29T10:00:00Z", dados: { linhas: a } },
+      { relatorio: "shopee:afiliados", ok: true, criado_em: "2026-12-02T10:00:00Z", dados: { linhas: b } },
+    ];
+    const j = juntarConversoes(imps);
+    expect(j).toHaveLength(2);
+    expect(j.find((x) => x.pedido === "P2").status).toBe("concluido");
+    const m = despesasPorPedido(j);
+    expect(m.get("P1")).toBe(0.64);
+    expect(m.get("P2")).toBe(1.73);
+  });
+  it("resultado: só concluídos contam, lucro antes × depois pelo pedido da Olist", () => {
+    const conv = interpretarConversoesAfiliado(csv1).linhas;
+    const pedidos = [{ pedido: "O1", ordem_compra: "P1", valido: true, pago: 46.85, lucro: 9.36, afiliado: 0.64, q: 1, id_item: "p:x", item: { id: "p:x", nome: "Coleção" } }];
+    const r = resultadoAfiliadosReal({ conversoes: conv, pedidos });
+    expect(r.resumo.concluidos).toBe(1);
+    expect(r.resumo.pendentes).toBe(1);
+    expect(r.resumo.despesas).toBe(0.64);
+    expect(r.resumo.lucroAntes).toBe(10);
+    expect(r.resumo.lucroDepois).toBe(9.36);
+    expect(r.porAnuncio[0]).toMatchObject({ nome: "Coleção", pedidos: 1 });
+  });
+});
+describe("afiliados — desconto no pedido", () => {
+  it("a comissão sai do repasse e do lucro, rateada pelos itens do pedido", async () => {
+    const { enriquecer } = await import("../src/lib/pedidos.js");
+    const itens = [{ id: "p:a", custoTotal: 5, peso: 0 }, { id: "p:b", custoTotal: 5, peso: 0 }];
+    const ped = [
+      { pedido: "O1", ordem_compra: "P1", item_tipo: "produto", item_id: "a", quantidade: 1, valor_unitario: 30, situacao: "Entregue" },
+      { pedido: "O1", ordem_compra: "P1", item_tipo: "produto", item_id: "b", quantidade: 1, valor_unitario: 10, situacao: "Entregue" },
+    ];
+    const ls = enriquecer(ped, { itens, canais: [], afiliados: new Map([["P1", 2]]) });
+    expect(ls[0].afiliado).toBeCloseTo(1.5, 6);
+    expect(ls[1].afiliado).toBeCloseTo(0.5, 6);
+    expect(ls[0].lucro).toBeCloseTo(30 - 5 - 1.5, 6);
+    expect(ls[0].recebe).toBeCloseTo(28.5, 6);
+  });
+});

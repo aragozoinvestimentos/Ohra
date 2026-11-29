@@ -11,6 +11,7 @@ export const TIPOS_IMPORTACAO = [
   { v: "ads", t: "Ads dos produtos" },
   { v: "gmv", t: "GMV Max da Loja" },
   { v: "extrato", t: "Extrato da carteira" },
+  { v: "afiliados", t: "Afiliados (conversões)" },
 ];
 export const PLATAFORMAS_IMPORTACAO = [
   { v: "shopee", t: "Shopee", tipo: "shopee" },
@@ -103,6 +104,8 @@ export function efeitoDaExclusao(entrada, lista, pedidos = []) {
         ? "Saem as transações que entraram com este extrato e os saques que ele criou no Caixa."
         : "Este envio é de antes do controle por arquivo (SQL v71): as transações ficam — sai só o registro.",
     ];
+  if (entrada.tipo === "afiliados")
+    return [ant ? "Os pedidos de afiliado deste envio voltam ao status do envio anterior (os que só vieram neste saem) e o repasse do Caixa é refeito." : "Era o único envio de afiliados: a comissão sai das contas e o repasse do Caixa é refeito."];
   if (entrada.tipo === "desempenho") return [ant ? `O funil volta a usar o envio anterior (${dm(ant.imp.periodo_de)} a ${dm(ant.imp.periodo_ate)}).` : "Era o único Desempenho enviado: o funil fica sem dados até o próximo envio."];
   if (entrada.tipo === "ads" || entrada.tipo === "gmv")
     return [

@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useOpcaoDoSku } from "../hooks/useVendasReais.js";
+import { useOpcaoDoSku, useDespesasAfiliado } from "../hooks/useVendasReais.js";
 import { trocarSubAba, useSubAba } from "../lib/subAbas.js";
 import { pegarPedido } from "../lib/navegar.js";
 import { useEscada } from "../hooks/useEscada.js";
@@ -33,7 +33,8 @@ export default function Analise({ onToast }) {
     return () => window.removeEventListener("ohra:ir-para", ouvir);
   }, []);
   const opcaoDoSku = useOpcaoDoSku(esc.itens, esc.precos);
-  const linhas = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku]);
+  const despAf = useDespesasAfiliado(ped.importacoes);
+  const linhas = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku, afiliados: despAf }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku, despAf]);
 
   if (!ped.disponivel)
     return (

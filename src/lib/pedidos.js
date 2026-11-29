@@ -287,8 +287,17 @@ export const idItemDoPedido = (p) => (p.item_tipo && p.item_id ? `${PREF[p.item_
 // opcaoDoSku(sku) (opcional): opção de anúncio com vários itens com esse SKU
 // exato → { itemId, grupoId, grupoNome, rotulo, doGrupo } — a venda vai pro
 // item daquela opção (e fica marcada com o anúncio quando `doGrupo`).
-export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal = null, opcaoDoSku = null }) {
+// afiliados (opcional, 29/11/2026): Map nº do pedido na plataforma (ordem_compra) →
+// despesa de afiliado (comissão + taxa de serviço) do relatório da Shopee — sai do
+// repasse e do lucro, rateada pelo valor pago de cada item do pedido.
+export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal = null, opcaoDoSku = null, afiliados = null }) {
   const porId = new Map((itens || []).map((i) => [i.id, i]));
+  const pagoPorOrdem = new Map();
+  if (afiliados?.size)
+    for (const p of pedidos || []) {
+      const k = p.ordem_compra ? String(p.ordem_compra).trim() : null;
+      if (k && afiliados.has(k)) pagoPorOrdem.set(k, (pagoPorOrdem.get(k) || 0) + valorPago(p));
+    }
   // Venda física = canal orgânico: usa a embalagem dele (v56, lib/embalagemCanal.js).
   const canalFisico = (canais || []).find((c) => canalComEmbalagem(c)) || null;
   return (pedidos || []).map((p) => {
@@ -324,7 +333,16 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
       recebe = (pago / q) * (1 - t.comissaoPct) * q - t.taxaFixa * q;
       imposto = pago * (num(canal.imposto_pct) + num(canal.custos_fixos_pct));
     }
-    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato };
+    // Afiliado: a Shopee desconta a comissão + a taxa de serviço do repasse.
+    let afiliado = 0;
+    const ordem = p.ordem_compra ? String(p.ordem_compra).trim() : null;
+    if (ordem && pagoPorOrdem.has(ordem) && ehValido(p)) {
+      const tot = pagoPorOrdem.get(ordem);
+      afiliado = tot > 0 ? (afiliados.get(ordem) * pago) / tot : 0;
+      recebe -= afiliado;
+      if (lucro != null) lucro -= afiliado;
+    }
+    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato };
   });
 }
 

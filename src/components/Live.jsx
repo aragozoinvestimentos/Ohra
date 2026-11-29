@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useOpcaoDoSku } from "../hooks/useVendasReais.js";
+import { useOpcaoDoSku, useDespesasAfiliado } from "../hooks/useVendasReais.js";
 import { useSubAba, trocarSubAba } from "../lib/subAbas.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useEscada } from "../hooks/useEscada.js";
@@ -27,7 +27,8 @@ export default function Live({ onToast }) {
   const lv = useLives();
   const canaisLive = useMemo(() => (esc.canais || []).filter((c) => PLATAFORMAS_LIVE.includes(c.tipo)), [esc.canais]);
   const opcaoDoSku = useOpcaoDoSku(esc.itens, esc.precos);
-  const linhasPedidos = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku]);
+  const despAf = useDespesasAfiliado(ped.importacoes);
+  const linhasPedidos = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku, afiliados: despAf }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku, despAf]);
 
   const cfgDe = useCallback(
     (p) => {

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useOpcaoDoSku } from "../hooks/useVendasReais.js";
+import { useOpcaoDoSku, useDespesasAfiliado } from "../hooks/useVendasReais.js";
 import { useEscada } from "../hooks/useEscada.js";
 import { useCrescimento } from "../hooks/useCrescimento.js";
 import { usePedidos } from "../hooks/usePedidos.js";
@@ -21,7 +21,8 @@ export default function AtualizarDados({ onToast }) {
   // Sub-abas no cabeçalho (31/10/2026): Importar · Últimas importações.
   const [vista] = useSubAba("ohra:importar-sub", "importar", ["importar", "historico"]);
   const opcaoDoSku = useOpcaoDoSku(esc.itens, esc.precos);
-  const linhas = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku]);
+  const despAf = useDespesasAfiliado(ped.importacoes);
+  const linhas = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku, afiliados: despAf }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku, despAf]);
   return (
     <>
       {vista === "importar" && <AvisosDaTela chaves={["importar", "analise:importar"]} onToast={onToast} />}
