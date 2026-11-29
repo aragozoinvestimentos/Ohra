@@ -1639,6 +1639,11 @@ describe("ciclo do Ads", () => {
   ];
   const lig = (p) => !p.motivo_fim;
   const cfg = { ativo: true, pausarDia: 20, religarDia: 1 };
+  it("ligou depois do dia 20: só pausa no mês seguinte", () => {
+    const e = estadoCiclo({ ...cfg, desde: "2026-11-29" }, "2026-11-29", linhas, lig);
+    expect(e.fase).toBe("ligado");
+    expect(e.proximo.pausar).toBe("2026-12-20");
+  });
   it("datas: pausa no dia 20, religa no dia 1º do mês seguinte; dezembro trocado", () => {
     expect(datasDoCiclo(configCiclo(cfg), "2026-11")).toMatchObject({ pausar: "2026-11-20", religar: "2026-12-01" });
     expect(datasDoCiclo(configCiclo({ ...cfg, meses: { "2026-12": { pausar: "2026-12-15", religar: "2027-01-01" } } }), "2026-12").pausar).toBe("2026-12-15");

@@ -1,7 +1,7 @@
 // Ciclo do Ads (29/11/2026, aprovado pelo Gustavo — método do Luan: desligar os Ads
 // por volta do dia 20 e religar no dia 1º). Conta ÚNICA, PURA.
 // Guardado em preferencias_loja `ads:ciclo` = {
-//   ativo, pausarDia (20), religarDia (1),
+//   ativo, desde (dia em que ligou), pausarDia (20), religarDia (1),
 //   meses: { "AAAA-MM": { pausar: "AAAA-MM-DD", religar: "AAAA-MM-DD" } },   ← datas trocadas naquele mês
 //   rodadas: { "AAAA-MM": { pausados: { <periodoId>: { data, chave, nome } }, religados: { <periodoId>: data } } } }
 // A pausa em si é o MESMO ajuste "pausa"/"volta" do período (lib/adsAcoes.js), com o
@@ -78,8 +78,10 @@ export function estadoCiclo(cfg, hoje, linhas = [], periodoLigado = () => true) 
   const rodAnt = c.rodadas[ant];
   const pendAnt = rodAnt && Object.keys(rodAnt.pausados || {}).some((id) => !rodAnt.religados?.[id]);
   // Ciclo do mês passado ainda não religado → ele manda (pausado até o dia de religar; depois, religar).
-  const d = pendAnt ? dAnt : hoje >= dHoje.pausar ? dHoje : null;
-  if (!d) return { ativo: true, fase: "ligado", proximo: dHoje };
+  // Ligou o ciclo depois do dia de pausar deste mês: começa no mês seguinte (não pede pra pausar já).
+  const valeEsteMes = !c.desde || dHoje.pausar >= c.desde;
+  const d = pendAnt ? dAnt : hoje >= dHoje.pausar && valeEsteMes ? dHoje : null;
+  if (!d) return { ativo: true, fase: "ligado", proximo: valeEsteMes ? dHoje : datasDoCiclo(c, mesDepois(mesHoje)) };
   const rod = c.rodadas[d.mes] || { pausados: {}, religados: {} };
   // Linhas com período ligado (fora teste de lançamento) — as que entram no ciclo.
   const ligadas = [];

@@ -2,6 +2,7 @@
 // do período (adsAcoes.ajustarPeriodoAds) com o motivo do ciclo; a rodada fica em
 // preferencias_loja `ads:ciclo` (lib/cicloAds.js).
 import { gravarPreferencia, lerPreferencia } from "../hooks/usePreferencia.js";
+import { hojeSP } from "./datas.js";
 import { ajustarPeriodoAds } from "./adsAcoes.js";
 import { CHAVE_CICLO, MOTIVO_CICLO, configCiclo } from "./cicloAds.js";
 
@@ -9,7 +10,9 @@ const ler = () => configCiclo(lerPreferencia(CHAVE_CICLO) || {});
 const gravar = (c) => gravarPreferencia(CHAVE_CICLO, c);
 
 export function salvarConfigCiclo(campos) {
-  return gravar({ ...ler(), ...campos });
+  const c = ler();
+  const desde = campos.ativo === true && !c.ativo ? hojeSP() : c.desde;
+  return gravar({ ...c, ...campos, desde });
 }
 
 export function trocarDatasDoMes(mes, datas) {
