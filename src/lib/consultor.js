@@ -29,7 +29,7 @@ export const ROTULOS_ABA = {
   inicio: "Início", sede: "Sede", importar: "Atualizar dados", cadastros: "Produtos", produto: "Página do produto", producao: "Simular custo",
   anuncios: "Anúncios", anuncio: "Painel do anúncio", historico: "Preços salvos", canal: "Passos do preço", crescimento: "Vender mais (Rampa/Ads/Afiliados)",
   promocoes: "Promoções e cupons", orcamento: "Orçamento e atacado", live: "Live", resumoMes: "Resumo do mês", caixa: "Dinheiro (Caixa)", metas: "Metas",
-  ranking: "Ranking", diagnostico: "Análise → Diagnóstico", analise: "Análise", compararPeriodos: "Comparar períodos", carrinhos: "Carrinhos abandonados",
+  diagnostico: "Análise → Diagnóstico", analise: "Análise", compararPeriodos: "Comparar períodos", carrinhos: "Carrinhos abandonados",
   registroImpressoes: "Registro de impressões", otimizacao: "Otimização", farm: "Minha farm", insumos: "Insumos", estoque: "Estoque e compras", config: "Configuração", tutorial: "Tutorial",
 };
 

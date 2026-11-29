@@ -29,7 +29,6 @@ export const ABAS_TAREFA = [
   { key: "registroImpressoes", rotulo: "Registro de Impressões" },
   { key: "caixa", rotulo: "Fluxo de Caixa" },
   { key: "metas", rotulo: "Metas" },
-  { key: "ranking", rotulo: "Ranking por Retorno" },
 ];
 export const abaTarefa = (key) => ABAS_TAREFA.find((a) => a.key === key) || null;
 

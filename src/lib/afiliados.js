@@ -254,43 +254,6 @@ export function resumoSemana({ afRegistros, rampaRegistros, rampas, mapaLinhas, 
   return { vendasAf, comissao, receitaAf, lucroAf, total, adsGasto, adsVendas, adsReceita, comissaoRampa, temRegistro: af.length > 0 };
 }
 
-// Vendas por origem (orgânico / Ads / afiliado / conhecidos) por semana (segunda-feira), últimas `n` semanas.
-export function vendasPorOrigem({ afRegistros, rampaRegistros, rampas, hoje, n = 6 }) {
-  const fim = semanaDe(hoje);
-  const semanas = Array.from({ length: n }, (_, k) => somarDias(fim, -7 * (n - 1 - k)));
-  const mapa = new Map(semanas.map((s) => [s, { semana: s, total: 0, ads: 0, afiliado: 0, conhecidos: 0, comissao: 0, adsGasto: 0 }]));
-  for (const g0 of rampaRegistros) {
-    if (g0.tipo !== "semana" || !rampas.some((r) => r.id === g0.rampa_id)) continue;
-    const g = porSemana(g0);
-    const m = mapa.get(semanaDe(g.data));
-    if (!m) continue;
-    m.total += num(g.vendas);
-    m.ads += num(g.ads_vendas);
-    m.conhecidos += conhecidosDe(g);
-    m.adsGasto += num(g.ads_gasto);
-  }
-  for (const g0 of afRegistros) {
-    const g = porSemana(g0);
-    const m = mapa.get(semanaDe(g.data));
-    if (!m) continue;
-    m.afiliado += num(g.vendas);
-    m.comissao += num(g.comissao);
-    if (g.vendas_total != null) {
-      m.total += num(g.vendas_total);
-      m.ads += num(g.ads_vendas);
-      m.conhecidos += conhecidosDe(g);
-      m.adsGasto += num(g.ads_gasto);
-    }
-  }
-  return semanas.map((s) => {
-    const m = mapa.get(s);
-    // Orgânico = total − Ads − afiliado − conhecidos (v39).
-    const r1 = (v) => Math.round(v * 10) / 10;
-    const total = Math.max(m.total, m.ads + m.afiliado + m.conhecidos);
-    return { ...m, total: r1(total), ads: r1(m.ads), afiliado: r1(m.afiliado), conhecidos: r1(m.conhecidos), organico: r1(Math.max(0, total - m.ads - m.afiliado - m.conhecidos)) };
-  });
-}
-
 // Vendas por origem pelas IMPORTAÇÕES (21/10/2026 — antes só contava rampas de
 // produto e registros à mão: o Ads do anúncio com vários itens e dos produtos
 // fora de rampa caía no "orgânico"). Total = unidades dos pedidos importados

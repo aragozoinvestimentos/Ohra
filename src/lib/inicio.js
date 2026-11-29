@@ -779,45 +779,6 @@ export function montarPendencias({
   return out.sort((a, b) => g[a.grupo] - g[b.grupo] || a.ordem - b.ordem || (a.tarefa && b.tarefa ? porData(a, b) : 0) || a.titulo.localeCompare(b.titulo));
 }
 
-// Faixa de status — só resume o que as pendências/números já dizem.
-export function statusInicio({ caixa, rampas = [], afAtivo = false, precosAlerta = [], anunciosAtualizar = [], anunciados = 0, taxa = null, taxaRef = 0.125, lucroSemana = null }) {
-  const dinheiro = !caixa || !caixa.temLancamentos
-    ? { tom: "neu", frase: "Sem lançamentos no Fluxo de Caixa" }
-    : caixa.atrasados.some((l) => l.tipo === "saida") || (caixa.menor && caixa.menor.saldoFinal < 0)
-      ? { tom: "bad", frase: caixa.menor && caixa.menor.saldoFinal < 0 ? `Saldo fica negativo (${brl(caixa.menor.saldoFinal)})` : `Conta atrasada · saldo ${brl(caixa.saldoHoje)}` }
-      : caixa.atrasados.length || !caixa.temSaldoInicial
-        ? { tom: "warn", frase: !caixa.temSaldoInicial ? `Falta o saldo inicial · saldo ${brl(caixa.saldoHoje)}` : `A receber atrasado · saldo ${brl(caixa.saldoHoje)}` }
-        : { tom: "good", frase: `Saldo ${brl(caixa.saldoHoje)} · menor em 3 meses ${brl(caixa.menor?.saldoFinal)}` };
-
-  const revisar = rampas.filter((l) => l.est.anuncio || ["voltar", "descer", "atrasado", "sem-venda"].includes(l.est.sugestao?.chave));
-  const vendas = !rampas.length && !afAtivo
-    ? { tom: "neu", frase: "Nenhum produto em rampa nem afiliado" }
-    : revisar.length
-      ? { tom: revisar.some((l) => l.est.anuncio?.motivo === "teste") ? "bad" : "warn", frase: `${plural(revisar.length, "produto pede", "produtos pedem")} ${revisar.every((l) => !l.est.anuncio) ? "ajuste de preço" : "revisão"}` }
-      : rampas.some((l) => l.est.sugestao?.chave === "segurar" && l.est.sugestao.tom === "warn")
-        ? { tom: "warn", frase: "Rampa segurando" }
-        : { tom: "good", frase: lucroSemana != null ? `Lucro da semana ${brl(lucroSemana)}` : `${plural(rampas.length, "produto", "produtos")} em rampa` };
-
-  const prejuizo = precosAlerta.filter((a) => a.al?.tipo === "prejuizo" && !a.al.discreto);
-  const catalogo = !anunciados
-    ? { tom: "neu", frase: "Nenhum anúncio marcado como feito" }
-    : prejuizo.length
-      ? { tom: "bad", frase: `${plural(prejuizo.length, "anúncio com prejuízo", "anúncios com prejuízo")}` }
-      : precosAlerta.length || anunciosAtualizar.length
-        ? { tom: "warn", frase: [precosAlerta.length ? plural(precosAlerta.length, "abaixo do mínimo", "abaixo do mínimo") : null, anunciosAtualizar.length ? plural(anunciosAtualizar.length, "a atualizar", "a atualizar") : null].filter(Boolean).join(" · ") }
-        : { tom: "good", frase: `${plural(anunciados, "anúncio em dia", "anúncios em dia")}` };
-
-  const pct = (v) => `${(v * 100).toFixed(1).replace(".", ",")}%`;
-  // Produção: só compara com a referência da própria aba (12,5%) — sem juízo novo.
-  const producao = !taxa || !taxa.total
-    ? { tom: "neu", frase: "Sem impressões registradas" }
-    : taxa.taxa > taxaRef + 0.0005
-      ? { tom: "warn", frase: `Falha ${pct(taxa.taxa)} (acima da referência de ${pct(taxaRef)})` }
-      : { tom: "good", frase: `Falha ${pct(taxa.taxa)} · ${plural(taxa.total, "impressão", "impressões")}` };
-
-  return { dinheiro, vendas, catalogo, producao };
-}
-
 // Início agrupado por ANÚNCIO (16/10/2026, pedido do Gustavo): os avisos do
 // mesmo produto (com as variações dele) no mesmo canal viram UM card — pelo
 // título "<Nome>: …" e o canal no começo do texto ("Shopee · …"). Só junta

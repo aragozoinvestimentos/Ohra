@@ -243,9 +243,9 @@ const ETAPAS = [
         texto: "Meta de faturamento e lucro do mês, com o real vindo do Fluxo de Caixa.",
       },
       {
-        icone: "🏆",
-        nome: "Ranking e Vendas do mês",
-        texto: "Ranking: itens por lucro (no preço de agora, ou estimado). Vendas do mês (Fluxo de Caixa → 3): vendas, quanto recebe, quanto repor e o lucro do mês, com a Reserva de produção.",
+        icone: "📈",
+        nome: "Vendas do mês",
+        texto: "Vendas do mês (Fluxo de Caixa → 3): vendas, quanto recebe, quanto repor e o lucro do mês, com a Reserva de produção.",
       },
     ],
   },

@@ -73,7 +73,7 @@ export function nomesDaLoja(nomeLoja, salvos) {
 // De que sala é cada aviso (pela aba de destino) e de quem é.
 const SALA_DA_ABA = {
   live: "live",
-  caixa: "financeiro", metas: "financeiro", ranking: "financeiro", resumoMes: "financeiro",
+  caixa: "financeiro", metas: "financeiro", resumoMes: "financeiro",
   farm: "operacao", registroImpressoes: "operacao", otimizacao: "operacao", producao: "operacao", insumos: "operacao", estoque: "operacao",
   importar: "recepcao",
 };

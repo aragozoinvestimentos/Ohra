@@ -56,7 +56,6 @@ const Orcamento = lazyAba(() => import("./components/Orcamento.jsx"));
 const Promocoes = lazyAba(() => import("./components/Promocoes.jsx"));
 const Otimizacao = lazyAba(() => import("./components/Otimizacao.jsx"));
 const Metas = lazyAba(() => import("./components/Metas.jsx"));
-const Ranking = lazyAba(() => import("./components/Ranking.jsx"));
 const Historico = lazyAba(() => import("./components/Historico.jsx"));
 const Tutorial = lazyAba(() => import("./components/Tutorial.jsx"));
 const Configuracao = lazyAba(() => import("./components/Configuracao.jsx"));
@@ -177,17 +176,16 @@ const MENU = [
         abas: [
           // Dinheiro em 3 abas (20/11/2026, aprovado pela prévia "Dinheiro em 3 abas"): cada
           // aba responde UMA pergunta. 1 = caixa (ResumoDinheiro), 2 = lucro (ResumoMes +
-          // Por produto, Seu dinheiro de volta, Metas, Ranking, Fiscal — VistasResultado),
+          // Por produto, Seu dinheiro de volta, Metas, Fiscal — VistasResultado),
           // 3 = Lançamentos + Contas a pagar (VistasLancamentos). As chaves não mudaram.
           { tab: "caixa", s: "resumo", label: "1 · Quanto eu tenho" },
-          { tab: "resumoMes", label: "2 · Estou ganhando?", tambemSub: [["caixa", "vendas"], ["caixa", "payoff"]], tambem: ["fiscal", "metas", "ranking"] },
+          { tab: "resumoMes", label: "2 · Estou ganhando?", tambemSub: [["caixa", "vendas"], ["caixa", "payoff"]], tambem: ["fiscal", "metas"] },
           { tab: "caixa", s: "caixa", label: "3 · Lançamentos e contas", tambemSub: [["caixa", "contas"]] },
           { tab: "caixa", s: "contas", label: "Contas a pagar", oculta: true },
           { tab: "caixa", s: "vendas", label: "Vendas do mês", oculta: true },
           { tab: "caixa", s: "payoff", label: "Payoff", oculta: true },
           { tab: "fiscal", label: "Fiscal", oculta: true },
           { tab: "metas", label: "Metas", oculta: true },
-          { tab: "ranking", label: "Ranking por retorno", oculta: true },
         ],
       },
       {
@@ -284,6 +282,8 @@ function loadTab() {
     if (saved === "comparativo") return "canal";
     // "Importar vendas" saiu do menu (out/2026): virou Fluxo de Caixa → Vendas do mês
     if (saved === "importarVendas") return "caixa";
+    // Ranking saiu (29/11/2026): a Curva ABC responde "o que mais dá lucro".
+    if (saved === "ranking") return "analise";
     // Remap (21/10/2026): Importar dados virou aba própria.
     if (saved === "analise" && localStorage.getItem("ohra:analise-sub") === "importar") return "importar";
     if (saved && TABS.some((t) => t.key === saved)) return saved;
@@ -437,6 +437,11 @@ export default function App() {
       key = "canal";
     }
     if (key === "importarVendas") key = "caixa";
+    // Ranking saiu (29/11/2026) → Análise → Curva ABC.
+    if (key === "ranking") {
+      trocarSubAba(SUB_CHAVE.analise, "abc");
+      key = "analise";
+    }
     // Remap (21/10/2026): Importar dados virou o item "Atualizar dados".
     if (key === "analise" && pegarPedidoSemConsumir("analise")?.sub === "importar") {
       pegarPedido("analise");
@@ -759,14 +764,6 @@ export default function App() {
           )}
         </section>
 
-        <section className={`view ${tab === "ranking" ? "active" : ""}`}>
-          {visitadas.has("ranking") && (
-            <Suspense fallback={<div className="empty">Carregando…</div>}>
-              <VistasResultado atual="ranking" />
-              <Ranking />
-            </Suspense>
-          )}
-        </section>
 
         <section className={`view ${tab === "otimizacao" ? "active" : ""}`}>
           {visitadas.has("otimizacao") && (

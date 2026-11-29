@@ -92,7 +92,6 @@ export const REGRAS_ADS = {
   aquecerDias: 45, // Aquecer começa 45 dias antes da data-limite
   ajustarDias: 21, // Ajustar começa 21 dias antes da data-limite
   corteDias: 7, // Corte: pausa 7 dias antes da data (a entrega não chega mais)
-  metaSazonalFator: 2, // SEM USO desde 21/10/2026 (a régua é o equilíbrio pra todos, inclusive na temporada)
   alavancarAumento: 0.3, // no Alavancar o aumento pode ser de até 30%
   alavancarAprendizado: 3, // e decide a cada 3 dias (pelo andamento)
   andamentoMaxDias: 4, // andamento mais velho que isso: atualize antes de decidir

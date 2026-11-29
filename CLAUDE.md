@@ -723,6 +723,13 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - Análise → Carrinhos abandonados, bloco no topo (`CupomRecuperacao.jsx`; conta ÚNICA PURA `src/lib/cupomRecuperacao.js`): "+ Cupom que mandei hoje" pede SÓ % e "vale até" (quantidade opcional; plataforma só com 2+ canais; começa hoje; padrão = o último). Guardado em `preferencias_loja` `analise:cupons-recuperacao` = { lista: [{ id, canalId, pct (fração), de, ate, qtd, shopeeUsos, em }] }.
 - `resultadoCupom`: pedidos válidos do canal entre de e o último dia com pedidos importados (até `ate`) cujo desconto do pedido ÷ (bruto − desconto do item) ≈ pct (± `TOLERANCIA` 0,6 ponto) = usou (a Olist não diz o código do cupom). Mostra usos (de N, "esgotou"), faturado, desconto dado, lucro bruto (`lucroDaLinha`, antes do Ads), pedidos/dia durante × os 7 dias antes; `cupomAmbiguo` avisa se o % é igual (±1 ponto) a um cupom ativo da loja (Regras → Cupons ativos); campo "Shopee diz (usos)" vale por cima. Sem pedidos dos dias = "importe os pedidos". Só informa.
 
+## Check-up geral (29/11/2026, aprovado pelo Gustavo)
+
+- **Ranking SAIU** (a Curva ABC responde "o que mais dá lucro"): menu, tela (`Ranking.jsx`), atalho em VistasResultado, "Abrir em" das tarefas. `irPara("ranking")` e aba lembrada → Análise → Curva ABC. `calcularRanking` (useRankingData) CONTINUA — Metas e tela de descanso usam.
+- Código sem uso apagado: `CaixinhasCaixa.jsx`, `vendasPorOrigem` (afiliados.js; vale o `vendasPorOrigemReais`), `statusInicio` (inicio.js), `metaSazonalFator` (REGRAS_ADS).
+- Ficam: Otimização (reavaliar depois), Comparar canais (outros canais virão), Orçamento e atacado (orçamento é usado), Afiliados (sem venda por afiliado ainda). Promoções e cupons: enxugar — proposta a validar.
+- Backup conferido: 50 tabelas, nenhuma faltando. Aviso do backup = chip "Seus dados" do Início (âmbar com 15 dias).
+
 ## Pendências combinadas com o Gustavo (não esquecer)
 
 - **Ciclo do Ads (pendente, 18/11/2026 — Gustavo deixou pra depois)**: pausa programada dos Ads pelo método do Luan (desligar por volta do dia 20, religar no dia 1º; ele pensa em pausar ~15/12 e religar 1/1). Proposta: config em Regras → Ads (datas editáveis por mês; GMV Max da Loja nunca pausa), Início com "Pausei todos" / "Religuei todos", sem alertas barulhentos durante a pausa, relatório do ciclo por mês e veredito depois de 2–3 ciclos. Em aberto: datas fixas ou escolhidas todo mês; pausar todos ou escolher quais. Lembrete: desligar o Ads não deixa "livre de Ads" o dinheiro que ainda vai cair (a venda já aconteceu com o Ads).
