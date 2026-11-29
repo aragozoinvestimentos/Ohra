@@ -6,7 +6,8 @@ import { useLoja } from "../lib/LojaContext.jsx";
 import { useRankingData } from "../hooks/useRankingData.js";
 import { hojeISO } from "../lib/fluxoCaixa.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
-import { COMPRAS_NA_MEDIA, dividirParcelas, excluirCompra, linhasParceladas, precoMedio, recalcularPrecoMaterial } from "../lib/comprasMaterial.js";
+import { COMPRAS_NA_MEDIA, dividirParcelas, excluirCompra, linhasParceladas, precoMedio, recalcularPrecoEmbalagem, recalcularPrecoMaterial } from "../lib/comprasMaterial.js";
+import { recarregarCatalogo } from "../lib/catalogoStore.js";
 
 const num = (v) => {
   const x = Number(String(v ?? "").replace(",", "."));
@@ -21,16 +22,18 @@ const num = (v) => {
 //     "completar" (`lancamento`), só liga a saída que já existia à compra;
 //  3) recalcula o preço do material = média ponderada das 3 últimas compras
 //     que contam → todos os produtos atualizam ao vivo.
-export default function CompraMaterialDialog({ materialIdInicial, lancamento, grupo, inicial, onClose, onToast }) {
+// Embalagem (schema v75, 29/11/2026): o mesmo formulário — escolha "e:<id>" no
+// select; a saída vai na categoria Embalagem e a média vai pra embalagens.preco.
+export default function CompraMaterialDialog({ materialIdInicial, embalagemIdInicial, lancamento, grupo, inicial, onClose, onToast }) {
   // Pago com (schema v63): o mesmo padrão do "− Saída" do Caixa.
   const [pagoCom, setPagoCom] = usePreferencia("caixa:pago-com", "bolso");
   const { lojaId } = useLoja();
-  const { materiais } = useRankingData();
+  const { materiais, embalagens = [] } = useRankingData();
   const hoje = hojeISO();
   const completar = !!lancamento;
   const valorLancamento = completar ? (grupo?.length ? grupo : [lancamento]).reduce((s, l) => s + num(l.valor), 0) : 0;
   const [f, setF] = useState(() => ({
-    materialId: materialIdInicial || "",
+    item: embalagemIdInicial ? `e:${embalagemIdInicial}` : materialIdInicial ? `m:${materialIdInicial}` : inicial?.embalagem ? "e:" : "",
     quantidade: "",
     valor: completar ? String(Math.round(valorLancamento * 100) / 100) : inicial?.valor || "",
     data: completar ? lancamento.data_realizada || lancamento.data_prevista : inicial?.data || hoje,
@@ -47,23 +50,29 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
   const [salvando, setSalvando] = useState(false);
   const [apagando, setApagando] = useState(null);
 
-  const material = materiais.find((m) => m.id === f.materialId) || null;
-  const unidade = material ? ((material.tipo || "filamento") === "filamento" ? "kg" : material.unidade || "un") : "kg";
+  const ehEmb = String(f.item).startsWith("e:");
+  const itemId = String(f.item).slice(2);
+  const material = (ehEmb ? embalagens.find((m) => m.id === itemId) : materiais.find((m) => m.id === itemId)) || null;
+  const unidade = material ? (!ehEmb && (material.tipo || "filamento") === "filamento" ? "kg" : material.unidade || "un") : ehEmb ? "un" : "kg";
+  const coluna = ehEmb ? "embalagem_id" : "material_id";
 
   useEffect(() => {
-    if (!supabase || !f.materialId) return;
+    if (!supabase || !itemId) return;
     let ativo = true;
     async function carregar() {
-      const { data, error } = await supabase.from("compras_material").select("*").eq("material_id", f.materialId);
+      const { data, error } = await supabase.from("compras_material").select("*").eq(coluna, itemId);
       if (!ativo) return;
-      if (error) setSemTabela(true);
-      else setCompras((data || []).sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.criado_em || "").localeCompare(String(a.criado_em || ""))));
+      if (error) setSemTabela(ehEmb ? "v75" : "v32");
+      else {
+        setSemTabela(false);
+        setCompras((data || []).sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.criado_em || "").localeCompare(String(a.criado_em || ""))));
+      }
     }
     carregar();
     return () => {
       ativo = false;
     };
-  }, [f.materialId, salvando, apagando]);
+  }, [itemId, coluna, ehEmb, salvando, apagando]);
 
   const qtd = num(f.quantidade);
   const valor = num(f.valor);
@@ -78,7 +87,7 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
   const valoresParc = f.parcelado && valor > 0 && parcInformadas >= 2 ? dividirParcelas(valor, nParc) : null;
 
   async function salvar() {
-    if (!material) return onToast?.("Escolha o material");
+    if (!material) return onToast?.("Escolha o material ou a embalagem");
     if (!(qtd > 0)) return onToast?.(`Informe a quantidade (${unidade})`);
     if (!(valor > 0)) return onToast?.("Informe o valor pago");
     if (!f.data) return onToast?.("Informe a data da compra");
@@ -89,7 +98,7 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
       .from("compras_material")
       .insert({
         loja_id: lojaId || null,
-        material_id: material.id,
+        [coluna]: material.id,
         data: f.data,
         quantidade: qtd,
         valor_total: Math.round(valor * 100) / 100,
@@ -102,7 +111,11 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
     if (error) {
       setSalvando(false);
       return onToast?.(
-        /compras_material/.test(error.message) ? "Falta rodar o supabase/schema_v32.sql no Supabase pra registrar compras." : `Não foi possível salvar: ${error.message}`
+        ehEmb && /embalagem_id|material_id|null value/.test(error.message)
+          ? "Falta rodar o supabase/schema_v75.sql no Supabase pra registrar compra de embalagem."
+          : /compras_material/.test(error.message)
+            ? "Falta rodar o supabase/schema_v32.sql no Supabase pra registrar compras."
+            : `Não foi possível salvar: ${error.message}`
       );
     }
     let erroCaixa = null;
@@ -117,7 +130,7 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
           loja_id: lojaId || null,
           tipo: "saida",
           descricao: `Compra ${material.nome} · ${qtdTxt}`,
-          categoria: "filamento",
+          categoria: ehEmb ? "embalagem" : "filamento",
           canal_id: null,
           observacao: f.observacao.trim() || null,
           compra_material_id: compra.id,
@@ -133,17 +146,19 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
         }));
       erroCaixa = r.error;
     }
-    const rec = await recalcularPrecoMaterial(supabase, material.id);
+    const rec = ehEmb ? await recalcularPrecoEmbalagem(supabase, material.id) : await recalcularPrecoMaterial(supabase, material.id);
+    recarregarCatalogo();
     setSalvando(false);
     if (erroCaixa) onToast?.(`Compra registrada, mas a saída no caixa falhou: ${erroCaixa.message}`);
     else if (rec.media) onToast?.(`Compra registrada · ${material.nome} agora ${BRL(rec.media.preco)}/${unidade} (média de ${rec.media.compras} compra${rec.media.compras > 1 ? "s" : ""})`);
-    else onToast?.("Compra registrada (não conta na média — preço do material ficou como estava)");
+    else onToast?.(`Compra registrada (não conta na média — preço ${ehEmb ? "da embalagem" : "do material"} ficou como estava)`);
     onClose?.(true);
   }
 
   async function apagar(c) {
     const r = await excluirCompra(supabase, c);
     setApagando(null);
+    recarregarCatalogo();
     if (r.error) onToast?.(`Não foi possível excluir: ${r.error.message}`);
     else onToast?.(r.media ? `Compra excluída · média agora ${BRL(r.media.preco)}/${unidade}` : "Compra excluída");
   }
@@ -155,29 +170,40 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
     <Portal>
       <div className="modal-overlay" onClick={() => onClose?.(false)}>
         <div className="modal-box modal-box-larga modal-box-md" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-          <h3>{completar ? "Completar compra de material" : "Registrar compra de material"}</h3>
+          <h3>{completar ? "Completar compra de material / embalagem" : "Registrar compra de material / embalagem"}</h3>
           {completar && (
             <p className="hint" style={{ marginTop: 0 }}>
-              Saída “{lancamento.descricao}”{grupo?.length > 1 ? ` (${grupo.length} parcelas)` : ""} — {BRL(valorLancamento)}. Informe o material e a quantidade pra
+              Saída “{lancamento.descricao}”{grupo?.length > 1 ? ` (${grupo.length} parcelas)` : ""} — {BRL(valorLancamento)}. Informe o material (ou a embalagem) e a quantidade pra
               ela entrar na média de preço. Nenhuma saída nova é criada.
             </p>
           )}
-          {semTabela && <div className="alerta alerta-warn"><b>Falta rodar o schema v32</b>Rode o supabase/schema_v32.sql no SQL Editor do Supabase pra registrar compras.</div>}
+          {semTabela && (
+            <div className="alerta alerta-warn">
+              <b>Falta rodar o schema {semTabela}</b>Rode o supabase/schema_{semTabela}.sql no SQL Editor do Supabase pra registrar {semTabela === "v75" ? "compra de embalagem" : "compras"}.
+            </div>
+          )}
           <div className="field">
-            <label>Material (por tipo — ex.: PLA comum, PLA Silk, PETG)</label>
-            <select value={f.materialId} onChange={set("materialId")} autoFocus>
+            <label>O que você comprou (material por tipo — ex.: PLA comum, PETG — ou embalagem)</label>
+            <select value={f.item} onChange={set("item")} autoFocus>
               <option value="">— escolha —</option>
               {filamentos.length > 0 && (
                 <optgroup label="Filamentos">
                   {filamentos.map((m) => (
-                    <option key={m.id} value={m.id}>{m.nome}</option>
+                    <option key={m.id} value={`m:${m.id}`}>{m.nome}</option>
                   ))}
                 </optgroup>
               )}
               {consumiveis.length > 0 && (
                 <optgroup label="Consumíveis">
                   {consumiveis.map((m) => (
-                    <option key={m.id} value={m.id}>{m.nome}</option>
+                    <option key={m.id} value={`m:${m.id}`}>{m.nome}</option>
+                  ))}
+                </optgroup>
+              )}
+              {embalagens.length > 0 && (
+                <optgroup label="Embalagens">
+                  {embalagens.map((m) => (
+                    <option key={m.id} value={`e:${m.id}`}>{m.nome}{m.unidade && m.unidade !== "un" ? ` (${m.unidade})` : ""}</option>
                   ))}
                 </optgroup>
               )}
@@ -186,7 +212,7 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
           <div className="row3">
             <div className="field">
               <label>Quantidade ({unidade})</label>
-              <input type="number" step="0.001" min="0" value={f.quantidade} placeholder={unidade === "kg" ? "ex: 3 (3 rolos de 1 kg)" : ""} onChange={set("quantidade")} />
+              <input type="number" step="0.001" min="0" value={f.quantidade} placeholder={unidade === "kg" ? "ex: 3 (3 rolos de 1 kg)" : ehEmb ? "ex: 50 (pacote com 50)" : ""} onChange={set("quantidade")} />
             </div>
             <div className="field">
               <label title="O que saiu do bolso: já com frete e desconto">Valor pago (R$, com frete/desconto)</label>
@@ -204,7 +230,7 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
                 Esta compra: <b>{BRL(precoCompra)}/{unidade}</b>
                 {material && (
                   <>
-                    {" "}· preço do material: <b>{BRL(material.preco)}</b>
+                    {" "}· preço {ehEmb ? "da embalagem" : "do material"}: <b>{BRL(material.preco)}</b>
                     {f.contar && mediaDepois ? (
                       <>
                         {" "}→ <b>{BRL(mediaDepois.preco)}</b> {mediaDepois.compras > 1 ? `(média das ${mediaDepois.compras} últimas compras)` : "(1ª compra registrada)"}
@@ -216,7 +242,7 @@ export default function CompraMaterialDialog({ materialIdInicial, lancamento, gr
                 )}
               </>
             ) : (
-              <>O preço do material vira a média (pela quantidade) das {COMPRAS_NA_MEDIA} últimas compras que contam — todos os produtos atualizam sozinhos.</>
+              <>O preço {ehEmb ? "da embalagem" : "do material"} vira a média (pela quantidade) das {COMPRAS_NA_MEDIA} últimas compras que contam — todos os produtos atualizam sozinhos.</>
             )}
           </div>
 

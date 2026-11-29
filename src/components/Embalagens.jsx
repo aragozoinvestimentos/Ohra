@@ -9,6 +9,7 @@ import ConfirmDialog from "./ConfirmDialog.jsx";
 import EditarDialog from "./EditarDialog.jsx";
 import Ajuda from "./Ajuda.jsx";
 import CalculadoraPreco from "./CalculadoraPreco.jsx";
+import CompraMaterialDialog from "./CompraMaterialDialog.jsx";
 
 const VAZIO = { nome: "", preco: "", unidade: "un", peso_g: "", observacao: "" };
 
@@ -79,6 +80,7 @@ function CampoPreco({ item, edicoes, setEdicoes, onSalvar }) {
 }
 
 export default function Embalagens({ onToast }) {
+  const [compraAlvo, setCompraAlvo] = useState(null); // id da embalagem com a janela de compra aberta
   const { lojaId } = useLoja();
   const { embalagens: itens, produtoEmbalagens, kitEmbalagens, variacoes, carregando } = useCatalogo();
   const [novo, setNovo] = useState(VAZIO);
@@ -305,7 +307,7 @@ export default function Embalagens({ onToast }) {
       <div className="panel">
         <h3>
           Embalagens cadastradas
-          <Ajuda texto="Esses itens aparecem na ficha do Produto (seção “Itens de embalagem”) e na montagem de Kits." />
+          <Ajuda texto="Esses itens aparecem na ficha do Produto (seção “Itens de embalagem”) e na montagem de Kits. Comprou? Use “+ Compra” na linha (ou “Compra de material / embalagem” no Dinheiro): o preço por unidade vira a média das 3 últimas compras e a saída entra no caixa na categoria Embalagem." />
         </h3>
         {carregando ? (
           <div className="empty">Carregando…</div>
@@ -336,7 +338,10 @@ export default function Embalagens({ onToast }) {
                     <td className="num">{m.peso_g ? `${m.peso_g} g` : "—"}</td>
                     <td>{m.observacao || "—"}</td>
                     <td>{DATA(m.atualizado_em)}</td>
-                    <td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <button className="btn btn-mini" title="Registrar compra desta embalagem (o preço vira a média das últimas compras e a saída entra no caixa)" onClick={() => setCompraAlvo(m.id)}>
+                        + Compra
+                      </button>{" "}
                       <button className="del" title="Editar" onClick={() => abrirEdicao(m)}>✎</button>
                       <button className="del" title="Excluir" onClick={() => pedirExclusao(m)}>×</button>
                     </td>
@@ -347,6 +352,8 @@ export default function Embalagens({ onToast }) {
           </div>
         )}
       </div>
+
+      {compraAlvo && <CompraMaterialDialog embalagemIdInicial={compraAlvo} onToast={onToast} onClose={() => setCompraAlvo(null)} />}
 
       {excluirAlvo && (
         <ConfirmDialog

@@ -639,8 +639,8 @@ export default function FluxoCaixa({ onToast }) {
   return (
     <>
       <TopbarAcoes aba="caixa">
-        <button type="button" className="btn so-pc" onClick={() => setCompraDialog({})} title="Registra a compra (atualiza o preço/kg do material) e cria a saída — à vista ou parcelada">
-          Compra de material
+        <button type="button" className="btn so-pc" onClick={() => setCompraDialog({})} title="Registra a compra de material ou embalagem (o preço vira a média das últimas compras) e cria a saída — à vista ou parcelada">
+          Compra de material / embalagem
         </button>
         {carteiras.some((c) => c.plataforma) && (
           <button type="button" className="btn" onClick={() => setTransferir({ de: carteiras.find((c) => c.id === cartSel && c.plataforma)?.id || carteiras.find((c) => c.plataforma)?.id })} title="Saque: o dinheiro sai da carteira da plataforma e entra na Conta da loja">
@@ -1239,20 +1239,20 @@ export default function FluxoCaixa({ onToast }) {
             </div>
           )}
 
-          {!form.id && !form.modeloId && form.tipo === "saida" && form.categoria === "filamento" && (
+          {!form.id && !form.modeloId && form.tipo === "saida" && (form.categoria === "filamento" || form.categoria === "embalagem") && (
             <div className="aviso-fluxo">
-              É compra de filamento/material?{" "}
+              {form.categoria === "embalagem" ? "É compra de embalagem?" : "É compra de filamento/material?"}{" "}
               <button
                 type="button"
                 className="btn btn-mini primary"
                 onClick={() => {
-                  setCompraDialog({ inicial: { valor: form.valor, data: form.data_prevista, pago: form.realizado, observacao: form.observacao } });
+                  setCompraDialog({ inicial: { valor: form.valor, data: form.data_prevista, pago: form.realizado, observacao: form.observacao, embalagem: form.categoria === "embalagem" } });
                   setForm(null);
                 }}
               >
-                Registrar como compra de material
+                {form.categoria === "embalagem" ? "Registrar como compra de embalagem" : "Registrar como compra de material"}
               </button>{" "}
-              — informa material e quantidade, atualiza o preço/kg pela média e cria a saída (à vista ou parcelada).
+              — informa o item e a quantidade, atualiza o preço pela média e cria a saída (à vista ou parcelada).
             </div>
           )}
           {form.tipo === "saida" && form.categoria !== "retirada" && !form.usarReserva && (

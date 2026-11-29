@@ -70,11 +70,21 @@ export async function recalcularPrecoMaterial(supabase, materialId) {
   return e2 ? { error: e2 } : { media: m };
 }
 
+// Embalagem (schema v75): a mesma média, gravada em embalagens.preco.
+export async function recalcularPrecoEmbalagem(supabase, embalagemId) {
+  const { data, error } = await supabase.from("compras_material").select("*").eq("embalagem_id", embalagemId);
+  if (error) return { error };
+  const m = precoMedio(data || []);
+  if (!m) return { media: null };
+  const { error: e2 } = await supabase.from("embalagens").update({ preco: m.preco, atualizado_em: new Date().toISOString() }).eq("id", embalagemId);
+  return e2 ? { error: e2 } : { media: m };
+}
+
 // Exclui a compra: apaga as parcelas ainda NÃO pagas no caixa (as pagas
-// ficam, sem o vínculo) e recalcula a média do material.
+// ficam, sem o vínculo) e recalcula a média do material (ou da embalagem).
 export async function excluirCompra(supabase, compra) {
   await supabase.from("lancamentos_caixa").delete().eq("compra_material_id", compra.id).is("data_realizada", null);
   const { error } = await supabase.from("compras_material").delete().eq("id", compra.id);
   if (error) return { error };
-  return recalcularPrecoMaterial(supabase, compra.material_id);
+  return compra.embalagem_id ? recalcularPrecoEmbalagem(supabase, compra.embalagem_id) : recalcularPrecoMaterial(supabase, compra.material_id);
 }
