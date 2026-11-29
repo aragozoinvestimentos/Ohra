@@ -211,3 +211,78 @@ export function resultadoAfiliadosReal({ conversoes = [], pedidos = [], de = nul
     pendentes: pendentes.map(arred).sort((a, b) => a.data.localeCompare(b.data)),
   };
 }
+
+// ---------- O teste de 15 dias pelo relatório (29/11/2026) ----------
+// Afiliado que não vende = não tem afiliado (não traz ganho). Com o relatório cobrindo
+// o fim do teste, o app responde sozinho: conta os pedidos de afiliado (concluídos +
+// pendentes) e o lucro deles (já sem a comissão) no teste × nos dias antes.
+const somarDiasT = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const dataDe = (ts) => {
+  if (!ts) return null;
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(ts));
+  } catch {
+    return String(ts).slice(0, 10);
+  }
+};
+
+/** Até que dia o relatório de afiliados cobre: o maior entre o último pedido e a véspera do envio. */
+export function coberturaAfiliados(importacoes = []) {
+  let ate = null;
+  for (const i of importacoes || []) {
+    if (i.relatorio !== REL_AFILIADOS || i.ok === false) continue;
+    const c = [i.periodo_ate ? String(i.periodo_ate).slice(0, 10) : null, i.criado_em ? somarDiasT(dataDe(i.criado_em), -1) : null].filter(Boolean).sort().pop();
+    if (c && (!ate || c > ate)) ate = c;
+  }
+  return ate;
+}
+
+// Uma linha de pedido é do alvo do teste? alvo = null (loja toda) | { tipo produto|kit|grupo, id }.
+function linhaDoAlvo(p, alvo) {
+  if (!alvo) return true;
+  if (alvo.tipo === "kit") return p.id_item === `k:${alvo.id}`;
+  if (alvo.tipo === "grupo") return p.grupo?.id === alvo.id;
+  return p.item?.produtoId === alvo.id || p.id_item === `p:${alvo.id}`;
+}
+
+/** Pedidos de afiliado (concluídos + pendentes) e o lucro deles entre de e ate. */
+export function contaAfiliadosNoPeriodo({ conversoes = [], pedidos = [], de, ate, alvo = null }) {
+  const porOrdem = new Map();
+  for (const p of pedidos || []) {
+    if (!p.ordem_compra || !p.valido) continue;
+    const k = String(p.ordem_compra).trim();
+    if (!porOrdem.has(k)) porOrdem.set(k, []);
+    porOrdem.get(k).push(p);
+  }
+  const vistos = new Set();
+  let lucro = 0;
+  let compra = 0;
+  for (const c of conversoes) {
+    if ((c.status !== "concluido" && c.status !== "pendente") || c.data < de || c.data > ate || vistos.has(c.pedido)) continue;
+    const ls = porOrdem.get(c.pedido) || [];
+    const doAlvo = ls.filter((p) => linhaDoAlvo(p, alvo));
+    if (alvo && !doAlvo.length) continue; // sem o pedido da Olist não dá pra saber o produto: o teste do anúncio não conta
+    vistos.add(c.pedido);
+    compra += conversoes.filter((x) => x.pedido === c.pedido).reduce((t, x) => t + x.compra, 0);
+    lucro += (alvo ? doAlvo : ls).reduce((t, p) => t + (Number(p.lucro) || 0), 0);
+  }
+  return { pedidos: vistos.size, lucro: r2(lucro), compra: r2(compra) };
+}
+
+/** Informação automática pro estadoTeste (lib/comissaoLoja.js). null = relatório nunca enviado. */
+export function autoTesteAfiliados({ importacoes = [], pedidos = [] }) {
+  const conversoes = juntarConversoes(importacoes);
+  const ate = coberturaAfiliados(importacoes);
+  if (!ate) return null;
+  return (alvo) => ({ ateRel: ate, conta: (de, a) => contaAfiliadosNoPeriodo({ conversoes, pedidos, de, ate: a, alvo }) });
+}
+
+/** "item|produto|<id>|<canal>" → { tipo, id }; "loja|<canal>" → null. */
+export function alvoDoTeste(chave) {
+  const p = String(chave || "").split("|");
+  return p[0] === "item" ? { tipo: p[1], id: p[2] } : null;
+}

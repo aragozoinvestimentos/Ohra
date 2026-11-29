@@ -1,3 +1,5 @@
+import { autoTesteAfiliados } from "../lib/afiliadosShopee.js";
+import { usePedidos } from "../hooks/usePedidos.js";
 import { comCupomAtivo, cuponsAtivos } from "../lib/cupomLoja.js";
 import { anunciosDaCampanha, situacaoDosAnuncios, avisosCampanhas, campanhaVigente, RESERVA_LIVE_PADRAO } from "../lib/campanhas.js";
 import { vendasPeloComeco } from "../lib/vinculoSku.js";
@@ -326,6 +328,7 @@ export default function Inicio({ onIrPara, onToast }) {
     [linhasAf, af.parceiros, af.registros, regras, itens, hoje]
   );
   const [afTestes] = usePreferencia("afiliados:testes", {});
+  const pedImpAf = usePedidos();
   const afLojaTudo = useMemo(() => {
     const canalAf = (dados.canais || []).find((c) => c.tipo === "shopee");
     if (!canalAf) return { avisos: [], info: null };
@@ -338,8 +341,8 @@ export default function Inicio({ onIrPara, onToast }) {
     const sug = sugestaoComissaoLoja(linhasL);
     const amostras = (af.parceiros || []).filter((pa) => pa.amostra_item_id).reduce((t, pa) => t + custoAmostra(pa, itens), 0);
     const info = { canal: canalAf.nome, comissao, sugerida: sug.sugerida, teto: sug.teto, minimo: minimoAfiliado(dados.cfgLoja), resultado, amostras, linhas: linhasL.map((l) => ({ nome: l.item.nome, max: maxSeguroDoItem(l), propria: l.propria, desligado: !!l.desligado })) };
-    return { avisos: avisosComissaoLoja({ linhas: linhasL, canal: canalAf, comissao, resultado, testes: afTestes, hoje }), info };
-  }, [dados.canais, dados.cfgLoja, linhasAf, pedidosValidos, af.config, af.registros, af.parceiros, itens, afTestes, hoje, gruposAnuncio, soNoGrupo, cobraNoCanal]);
+    return { avisos: avisosComissaoLoja({ linhas: linhasL, canal: canalAf, comissao, resultado, testes: afTestes, hoje, autoTeste: autoTesteAfiliados({ importacoes: pedImpAf.importacoes || [], pedidos: pedidosValidos }) }), info };
+  }, [dados.canais, dados.cfgLoja, linhasAf, pedidosValidos, af.config, af.registros, af.parceiros, itens, afTestes, hoje, gruposAnuncio, soNoGrupo, cobraNoCanal, pedImpAf.importacoes]);
   const afLoja = afLojaTudo.avisos;
 
   // --- Pra fazer + status ---

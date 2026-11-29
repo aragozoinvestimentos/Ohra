@@ -360,12 +360,32 @@ export function resultadoAfiliados(registros, { hoje, dias = 30, lucroPorVenda }
  * "subir" só quando você respondeu que ninguém se afiliou/vendeu E o próximo ponto
  * cabe no máximo seguro — nunca só porque passaram os dias.
  */
-export function estadoTeste(t, hoje, maxSeguro, dias = DIAS_TESTE) {
+// auto (29/11/2026) = o relatório de afiliados da Shopee responde o teste sozinho
+// (lib/afiliadosShopee.js → autoTesteAfiliados(..)(alvo)): { ateRel, conta(de, ate) → { pedidos, lucro } }.
+// Sem venda no teste = como se não tivesse afiliado → +1 ponto (se couber). Com venda: sobe +1
+// só se o lucro dos pedidos de afiliado (já sem a comissão) cresceu ≥ 10% sobre os dias antes —
+// a Shopee pode não deixar voltar, então subir só quando a subida anterior trouxe mais lucro.
+export const MELHORA_SUBIR = 1.1;
+export function estadoTeste(t, hoje, maxSeguro, dias = DIAS_TESTE, auto = null) {
   if (!t?.inicio) return null;
   const d = Math.round((new Date(`${hoje}T12:00:00`) - new Date(`${t.inicio}T12:00:00`)) / 86400000);
   const avaliarEm = somarDias(t.inicio, dias);
   const pct = Math.round(num(t.pct) * 100);
   const proximo = pct + 1;
+  const cabe = !!maxSeguro && proximo <= maxSeguro;
+  if (auto && t.resposta !== "manter") {
+    const fim = somarDias(t.inicio, dias - 1);
+    const parcial = auto.conta(t.inicio, auto.ateRel < hoje ? auto.ateRel : hoje);
+    if (d < dias) return { estado: "andamento", dias: d, avaliarEm, proximo, auto: true, parcial };
+    if (auto.ateRel < fim) return { estado: "importar", dias: d, avaliarEm, proximo, auto: true, ate: fim, ateRel: auto.ateRel };
+    const agora = auto.conta(t.inicio, fim);
+    const antes = auto.conta(somarDias(t.inicio, -dias), somarDias(t.inicio, -1));
+    const base = { dias: d, avaliarEm, proximo, auto: true, agora, antes };
+    if (!agora.pedidos) return cabe ? { ...base, estado: "subir", motivo: "sem-venda" } : { ...base, estado: "maximo", motivo: "sem-venda" };
+    const melhorou = antes.lucro <= 0 || agora.lucro >= antes.lucro * MELHORA_SUBIR;
+    if (!melhorou) return { ...base, estado: "mantido", motivo: "nao-melhorou" };
+    return cabe ? { ...base, estado: "subir", motivo: "vendeu-mais" } : { ...base, estado: "maximo", motivo: "vendeu" };
+  }
   if (d < dias && !t.resposta) return { estado: "andamento", dias: d, avaliarEm, proximo };
   if (!t.resposta) return { estado: "avaliar", dias: d, avaliarEm, proximo };
   if (t.resposta === "sim") return { estado: "ok", dias: d, avaliarEm, proximo };
@@ -374,6 +394,20 @@ export function estadoTeste(t, hoje, maxSeguro, dias = DIAS_TESTE) {
 }
 
 const brl = (v) => num(v).toFixed(2).replace(".", ",");
+const dmT = (iso) => (iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : "");
+const alvoDoTesteK = (chave) => {
+  const p = String(chave || "").split("|");
+  return p[0] === "item" ? { tipo: p[1], id: p[2] } : null;
+};
+/** Por que o teste sugere/não sugere subir (texto curto). */
+export function textoMotivoTeste(e, pct) {
+  if (!e?.auto) return `ninguém se afiliou em ${DIAS_TESTE} dias`;
+  const a = e.agora || {};
+  const b = e.antes || {};
+  if (e.motivo === "sem-venda") return `nenhuma venda de afiliado em ${DIAS_TESTE} dias com ${pct}% (pelo relatório)`;
+  if (e.motivo === "nao-melhorou") return `${a.pedidos} pedido${a.pedidos === 1 ? "" : "s"} de afiliado com ${pct}%, lucro R$ ${brl(a.lucro)} (antes R$ ${brl(b.lucro)}) — subir não trouxe mais lucro: manter`;
+  return `${a.pedidos} pedido${a.pedidos === 1 ? "" : "s"} de afiliado com ${pct}%, lucro R$ ${brl(a.lucro)} (antes R$ ${brl(b.lucro)})`;
+}
 
 /**
  * Avisos do Início (só leem; decisão aqui). Afiliado NÃO mexe em preço (regra do
@@ -384,7 +418,7 @@ const brl = (v) => num(v).toFixed(2).replace(".", ",");
  *   anúncios, não só os mais vendidos;
  * - teste de 15 dias: avaliar (Atenção) e "dá pra subir 1 ponto" (Oportunidade).
  */
-export function avisosComissaoLoja({ linhas, canal, comissao, resultado, testes = {}, hoje }) {
+export function avisosComissaoLoja({ linhas, canal, comissao, resultado, testes = {}, hoje, autoTeste = null }) {
   const out = [];
   const ir = { aba: "crescimento", pedido: { sub: "afiliados" } };
   if (resultado?.temDados && resultado.veredito === "prejuizo")
@@ -405,16 +439,18 @@ export function avisosComissaoLoja({ linhas, canal, comissao, resultado, testes 
     const atual = ehLoja ? comissao : l?.propria;
     if (!atual || Math.round(atual * 100) !== Math.round(num(t.pct) * 100)) continue; // teste de um % que não está mais em vigor
     const max = ehLoja ? sugestaoComissaoLoja(linhas).sugerida : maxSeguroDoItem(l);
-    const e = estadoTeste(t, hoje, max);
+    const e = estadoTeste(t, hoje, max, DIAS_TESTE, autoTeste ? autoTeste(alvoDoTesteK(k)) : null);
     const quem = ehLoja ? "Comissão da loja" : `${l.item.nome}`;
     const pctAtual = Math.round(num(t.pct) * 100);
     // Dados pra responder direto no cartão (Início / Vender mais → Hoje) — 14/11/2026.
     const afTeste = { chave: k, canalId: canal.id, pct: pctAtual, proximo: e?.proximo, estado: e?.estado, nome: quem, loja: ehLoja, itemTipo: ehLoja ? null : l.tipo, itemId: ehLoja ? null : l.id };
     const irTeste = { aba: "crescimento", pedido: { sub: "afiliados", afTeste: k } };
-    if (e?.estado === "avaliar")
+    if (e?.estado === "importar")
+      out.push({ id: `af|teste|${k}`, grupo: "rotina", ordem: 3, tom: "warn", titulo: `${quem}: o teste de ${pctAtual}% de comissão acabou — importe o relatório de afiliados`, texto: `${canal.nome} · o relatório enviado vai até ${dmT(e.ateRel)}; precisa cobrir até ${dmT(e.ate)} pra o app saber se vendeu (Atualizar dados → Shopee → Afiliados)`, ir: { aba: "importar" }, rotulo: "Atualizar dados" });
+    else if (e?.estado === "avaliar")
       out.push({ id: `af|teste|${k}`, grupo: "rotina", ordem: 3, tom: "warn", titulo: `${quem}: faz ${e.dias} dias com ${pctAtual}% de comissão — teve afiliado ou venda?`, texto: `${canal.nome} · confira em Shopee → Marketing → Afiliados e responda aqui`, ir: irTeste, rotulo: "Ver em Afiliados", afTeste });
     else if (e?.estado === "subir")
-      out.push({ id: `af|subir|${k}`, grupo: "oportunidade", ordem: 4, tom: "good", titulo: `${quem}: testar a comissão de afiliado em ${e.proximo}%`, texto: `${canal.nome} · ninguém se afiliou em ${DIAS_TESTE} dias e ${e.proximo}% ainda deixa metade do lucro com você`, ir: irTeste, rotulo: "Ver em Afiliados", afTeste });
+      out.push({ id: `af|subir|${k}`, grupo: "oportunidade", ordem: 4, tom: "good", titulo: `${quem}: testar a comissão de afiliado em ${e.proximo}%`, texto: `${canal.nome} · ${textoMotivoTeste(e, pctAtual)} e ${e.proximo}% ainda deixa metade do lucro com você`, ir: irTeste, rotulo: "Ver em Afiliados", afTeste });
   }
   return out;
 }

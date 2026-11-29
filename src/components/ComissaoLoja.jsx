@@ -1,5 +1,5 @@
 import { usePedidos } from "../hooks/usePedidos.js";
-import { juntarConversoes, resultadoAfiliadosReal } from "../lib/afiliadosShopee.js";
+import { alvoDoTeste, autoTesteAfiliados, juntarConversoes, resultadoAfiliadosReal } from "../lib/afiliadosShopee.js";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
@@ -8,7 +8,7 @@ import { registrarAcao } from "../lib/acoesComerciaisAcoes.js";
 import { cuponsAtivos } from "../lib/cupomLoja.js";
 import { padraoDoCanal } from "../lib/afiliados.js";
 import { useCrescimento } from "../hooks/useCrescimento.js";
-import { DIAS_TESTE, FRACAO_AFILIADO, MIN_VENDAS_MIX, PCT_MAX_SIM, anunciosDaLoja, estadoTeste, linhasDaLoja, parteDoAfiliado, maisVendidos, maxSeguroDoItem, minimoAfiliado, resultadoAfiliados, resumoProposta, simularComissaoLoja, sugestaoComissaoLoja, vendasPorItemCanal } from "../lib/comissaoLoja.js";
+import { textoMotivoTeste, DIAS_TESTE, FRACAO_AFILIADO, MIN_VENDAS_MIX, PCT_MAX_SIM, anunciosDaLoja, estadoTeste, linhasDaLoja, parteDoAfiliado, maisVendidos, maxSeguroDoItem, minimoAfiliado, resultadoAfiliados, resumoProposta, simularComissaoLoja, sugestaoComissaoLoja, vendasPorItemCanal } from "../lib/comissaoLoja.js";
 import { BRL } from "../lib/format.js";
 import { canalDireto } from "../lib/canais.js";
 import { irParaAba } from "../lib/navegar.js";
@@ -39,6 +39,8 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
   const [canalId, setCanalId] = useState(() => (canais.find((c) => c.tipo === "shopee") || canais[0])?.id || "");
   const canal = canais.find((c) => c.id === canalId) || null;
   const vendas = useMemo(() => vendasPorItemCanal(pedidos, hoje), [pedidos, hoje]);
+  const pedImp = usePedidos();
+  const autoTeste = useMemo(() => autoTesteAfiliados({ importacoes: pedImp.importacoes || [], pedidos }), [pedImp.importacoes, pedidos]);
   const faixas = useMemo(() => cuponsAtivos(dados.cfgLoja, canalId), [dados.cfgLoja, canalId]);
   const { soNoGrupo } = useCrescimento();
   // Por ANÚNCIO (30/10/2026): a Shopee põe o % no anúncio inteiro — as variações vêm juntas.
@@ -162,13 +164,13 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
     const l = ehLoja ? null : linhas.find((x) => `item|${x.tipo}|${x.id}|${canal.id}` === k);
     const atual = ehLoja ? naShopee : l?.propria;
     if (!atual || Math.round(atual * 100) !== Math.round(Number(t.pct) * 100)) return false;
-    const e = estadoTeste(t, hoje, ehLoja ? sug.sugerida : maxSeguroDoItem(l));
-    return e?.estado === "avaliar" || e?.estado === "subir";
+    const e = estadoTeste(t, hoje, ehLoja ? sug.sugerida : maxSeguroDoItem(l), DIAS_TESTE, autoTeste ? autoTeste(alvoDoTeste(k)) : null);
+    return e?.estado === "avaliar" || e?.estado === "subir" || e?.estado === "importar";
   });
 
   if (!canal) return <div className="panel"><div className="empty">Nenhum marketplace cadastrado.</div></div>;
 
-  const acompanhamento = <AcompanhamentoAfiliados testes={testes} linhas={linhas} canal={canal} comissaoLoja={naShopee} sugerida={sug.sugerida} hoje={hoje} onResponder={responderTeste} onSubir={subirTeste} />;
+  const acompanhamento = <AcompanhamentoAfiliados testes={testes} linhas={linhas} canal={canal} comissaoLoja={naShopee} sugerida={sug.sugerida} hoje={hoje} onResponder={responderTeste} onSubir={subirTeste} autoTeste={autoTeste} />;
 
   const inicial = sug.sugerida ? (sug.sugerida >= minPct ? minPct : null) : null;
   const naoAguenta = sug.decide > 0 && sug.sugerida != null && sug.sugerida < minPct;
@@ -482,7 +484,7 @@ function somar(iso, n) {
 
 // Acompanhamento: um teste de 15 dias por comissão registrada (loja e própria de anúncio) +
 // o histórico das mudanças (acoes_comerciais, tipo "afiliado").
-function AcompanhamentoAfiliados({ testes, linhas, canal, comissaoLoja, sugerida, hoje, onResponder, onSubir }) {
+function AcompanhamentoAfiliados({ testes, linhas, canal, comissaoLoja, sugerida, hoje, onResponder, onSubir, autoTeste = null }) {
   const { acoes } = useAcoesComerciais();
   // "Ver em Afiliados" do cartão do Início / Vender mais → Hoje: rola até o teste e destaca.
   const [destaque, setDestaque] = useState(() => {
@@ -521,16 +523,27 @@ function AcompanhamentoAfiliados({ testes, linhas, canal, comissaoLoja, sugerida
       const l = ehLoja ? null : linhas.find((x) => `item|${x.tipo}|${x.id}|${canal.id}` === k);
       const atual = ehLoja ? comissaoLoja : l?.propria;
       if (!atual || Math.round(atual * 100) !== Math.round(Number(t.pct) * 100)) return null;
-      return { k, t, nome: ehLoja ? "Comissão da loja" : l?.item.nome || "anúncio", e: estadoTeste(t, hoje, ehLoja ? sugerida : maxSeguroDoItem(l)) };
+      return { k, t, nome: ehLoja ? "Comissão da loja" : l?.item.nome || "anúncio", e: estadoTeste(t, hoje, ehLoja ? sugerida : maxSeguroDoItem(l), DIAS_TESTE, autoTeste ? autoTeste(alvoDoTeste(k)) : null) };
     })
     .filter(Boolean);
   const ROT = {
-    andamento: (e) => <span className="muted-cel">em teste · confere em {dm(e.avaliarEm)}</span>,
+    andamento: (e) => (
+      <span className="muted-cel">
+        em teste · confere em {dm(e.avaliarEm)}
+        {e.auto && e.parcial ? ` · até agora ${e.parcial.pedidos} pedido${e.parcial.pedidos === 1 ? "" : "s"} de afiliado` : ""}
+      </span>
+    ),
+    importar: (e) => <Estado tipo="atencao">⚠ importe o relatório de afiliados até {dm(e.ate)} (enviado até {dm(e.ateRel)})</Estado>,
     avaliar: () => <Estado tipo="atencao">⚠ avaliar</Estado>,
-    subir: (e) => <Estado tipo="oportunidade">↑ testar {e.proximo}%</Estado>,
-    maximo: () => <span className="muted-cel">já no máximo seguro — manter</span>,
+    subir: (e, t) => (
+      <>
+        <Estado tipo="oportunidade">↑ testar {e.proximo}%</Estado>
+        {e.auto && <div className="muted-cel">{textoMotivoTeste(e, Math.round(Number(t.pct) * 100))} · a Shopee pode não deixar voltar: suba só se aceitar ficar em {e.proximo}%</div>}
+      </>
+    ),
+    maximo: (e, t) => <span className="muted-cel">{e.auto ? `${textoMotivoTeste(e, Math.round(Number(t.pct) * 100))} · ` : ""}já no máximo seguro — manter</span>,
     ok: () => <Estado tipo="oportunidade">✓ teve afiliado — manter e acompanhar</Estado>,
-    mantido: () => <span className="muted-cel">mantido por você — o app não pergunta mais neste %</span>,
+    mantido: (e, t) => <span className="muted-cel">{e.auto && e.motivo === "nao-melhorou" ? textoMotivoTeste(e, Math.round(Number(t.pct) * 100)) : "mantido por você — o app não pergunta mais neste %"}</span>,
   };
   if (!lista.length && !hist.length) return null;
   return (
@@ -538,7 +551,7 @@ function AcompanhamentoAfiliados({ testes, linhas, canal, comissaoLoja, sugerida
       <h3 className="section-title">
         <span>
           Acompanhamento
-          <Ajuda texto={`Cada comissão registrada vira um teste de ${DIAS_TESTE} dias. No fim, confira no painel da Shopee (Afiliados) se alguém se afiliou ou vendeu: se ninguém, o app sugere subir 1 ponto — só se ainda couber na regra da metade do lucro. Ele nunca sugere subir só porque os dias passaram. Mudou na Shopee? Registre aqui e o teste recomeça.`} />
+          <Ajuda texto={`Cada comissão registrada vira um teste de ${DIAS_TESTE} dias. Com o relatório de afiliados importado (Atualizar dados → Shopee), o app responde sozinho: sem venda de afiliado no teste = como se não tivesse afiliado → sugere +1 ponto; com venda, sugere +1 só se o lucro desses pedidos (já sem a comissão) cresceu 10% ou mais sobre os ${DIAS_TESTE} dias antes — senão, manter (a Shopee pode não deixar voltar o %). Sempre dentro do máximo seguro (o afiliado nunca leva mais da metade do lucro). Sem o relatório, você responde à mão. Mudou na Shopee? Registre aqui e o teste recomeça.`} />
         </span>
       </h3>
       {lista.length > 0 && (
@@ -561,9 +574,9 @@ function AcompanhamentoAfiliados({ testes, linhas, canal, comissaoLoja, sugerida
                   <td>
                     {dm(t.inicio)} · {e.dias} dia{e.dias === 1 ? "" : "s"}
                   </td>
-                  <td>{ROT[e.estado](e)}</td>
+                  <td>{ROT[e.estado](e, t)}</td>
                   <td>
-                    {(e.estado === "avaliar" || e.estado === "andamento") && (
+                    {!e.auto && (e.estado === "avaliar" || e.estado === "andamento") && (
                       <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
                         <button type="button" className="btn btn-mini" onClick={() => onResponder(k, "nao")}>
                           Ninguém se afiliou/vendeu

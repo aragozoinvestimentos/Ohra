@@ -1733,3 +1733,40 @@ describe("afiliados — desconto no pedido", () => {
     expect(ls[0].recebe).toBeCloseTo(28.5, 6);
   });
 });
+
+// Teste de 15 dias respondido pelo relatório de afiliados (29/11/2026).
+import { estadoTeste } from "../src/lib/comissaoLoja.js";
+import { contaAfiliadosNoPeriodo, coberturaAfiliados } from "../src/lib/afiliadosShopee.js";
+describe("teste de comissão pelo relatório", () => {
+  const t = { pct: 0.04, inicio: "2026-11-01" };
+  const auto = (agora, antes, ateRel = "2026-11-20") => ({ ateRel, conta: (de) => (de === "2026-11-01" ? agora : antes) });
+  it("antes dos 15 dias = andamento; relatório não cobre = importar", () => {
+    expect(estadoTeste(t, "2026-11-10", 6, 15, auto({ pedidos: 1, lucro: 5 }, { pedidos: 0, lucro: 0 })).estado).toBe("andamento");
+    const e = estadoTeste(t, "2026-11-20", 6, 15, auto({ pedidos: 0, lucro: 0 }, { pedidos: 0, lucro: 0 }, "2026-11-10"));
+    expect(e.estado).toBe("importar");
+    expect(e.ate).toBe("2026-11-15");
+  });
+  it("sem venda = sobe 1 ponto se couber; no máximo = manter", () => {
+    expect(estadoTeste(t, "2026-11-20", 6, 15, auto({ pedidos: 0, lucro: 0 }, { pedidos: 0, lucro: 0 }))).toMatchObject({ estado: "subir", motivo: "sem-venda", proximo: 5 });
+    expect(estadoTeste(t, "2026-11-20", 4, 15, auto({ pedidos: 0, lucro: 0 }, { pedidos: 0, lucro: 0 })).estado).toBe("maximo");
+  });
+  it("com venda: sobe só se o lucro cresceu 10%; senão manter", () => {
+    expect(estadoTeste(t, "2026-11-20", 6, 15, auto({ pedidos: 5, lucro: 60 }, { pedidos: 4, lucro: 50 }))).toMatchObject({ estado: "subir", motivo: "vendeu-mais" });
+    expect(estadoTeste(t, "2026-11-20", 6, 15, auto({ pedidos: 5, lucro: 52 }, { pedidos: 4, lucro: 50 }))).toMatchObject({ estado: "mantido", motivo: "nao-melhorou" });
+    expect(estadoTeste({ ...t, resposta: "manter" }, "2026-11-20", 6, 15, auto({ pedidos: 0, lucro: 0 }, { pedidos: 0, lucro: 0 })).estado).toBe("mantido");
+  });
+  it("conta pedidos de afiliado do anúncio e cobertura do relatório", () => {
+    const conv = [
+      { pedido: "P1", status: "concluido", data: "2026-11-05", compra: 30 },
+      { pedido: "P2", status: "pendente", data: "2026-11-06", compra: 20 },
+      { pedido: "P3", status: "cancelado", data: "2026-11-07", compra: 20 },
+    ];
+    const ped = [
+      { ordem_compra: "P1", valido: true, lucro: 8, item: { produtoId: "a" }, id_item: "p:a" },
+      { ordem_compra: "P2", valido: true, lucro: 5, item: { produtoId: "b" }, id_item: "p:b" },
+    ];
+    expect(contaAfiliadosNoPeriodo({ conversoes: conv, pedidos: ped, de: "2026-11-01", ate: "2026-11-15" })).toMatchObject({ pedidos: 2, lucro: 13 });
+    expect(contaAfiliadosNoPeriodo({ conversoes: conv, pedidos: ped, de: "2026-11-01", ate: "2026-11-15", alvo: { tipo: "produto", id: "a" } })).toMatchObject({ pedidos: 1, lucro: 8 });
+    expect(coberturaAfiliados([{ relatorio: "shopee:afiliados", ok: true, periodo_ate: "2026-11-23", criado_em: "2026-11-29T14:21:00Z" }])).toBe("2026-11-28");
+  });
+});
