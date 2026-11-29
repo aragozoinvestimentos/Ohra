@@ -3104,3 +3104,16 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .consultor-ads-tab { width: 100%; margin-top: 6px; font-size: 12px; border-collapse: collapse; }
 .consultor-ads-tab th, .consultor-ads-tab td { padding: 3px 6px; border-bottom: 1px solid var(--border); text-align: left; }
 .consultor-ads-tab .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Cupom de recuperação (Análise → Carrinhos abandonados, 29/11/2026) */
+.cupom-rec { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+.cupom-rec-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cupom-rec-topo .link-btn { margin-left: auto; }
+.cupom-rec-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.cupom-rec-nums > div { display: flex; flex-direction: column; gap: 2px; }
+.cupom-rec-nums span { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); }
+.cupom-rec-nums b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.cupom-rec-nums b.neg { color: var(--st-resolver); }
+.cupom-rec-nums small { color: var(--ink-faint); font-size: 12px; }
+.cupom-rec-shopee input { max-width: 140px; }
+.cupom-rec-lista { margin: 6px 0 0 18px; font-size: 13px; }

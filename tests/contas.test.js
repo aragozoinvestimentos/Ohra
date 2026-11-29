@@ -1594,3 +1594,37 @@ describe("consultor por anúncio (28/11/2026)", () => {
     expect(l[1].sobrou).toBeGreaterThan(0);
   });
 });
+
+// Cupom de recuperação de carrinho (29/11/2026): pedido com desconto do pedido ≈ % do cupom = usou.
+import { resultadoCupom, cupomAmbiguo } from "../src/lib/cupomRecuperacao.js";
+describe("cupom de recuperação", () => {
+  const lin = (pedido, data, bruto, descPed, extra = {}) => ({ pedido, data, canal_id: "s", valido: true, quantidade: 1, valor_unitario: bruto, desconto_item: 0, desconto_pedido: descPed, pago: bruto - descPed, recebe: bruto - descPed - 3, imposto: 0, custo: 4, ...extra });
+  const linhas = [
+    lin("A", "2026-11-29", 30, 2.1), // 7% → usou
+    lin("B", "2026-11-30", 25, 1.25), // 5% (cupom ativo) → não
+    lin("C", "2026-12-01", 15.9, 1.11), // 7% → usou
+    lin("D", "2026-12-02", 20, 1.4), // 7% mas fora da validade
+    lin("E", "2026-11-25", 20, 0), // antes
+    lin("F", "2026-11-26", 20, 0, { canal_id: "t" }), // outro canal
+  ];
+  const cupom = { canalId: "s", pct: 0.07, de: "2026-11-29", ate: "2026-12-01", qtd: 10 };
+  it("conta só os pedidos de ~7% dentro da validade e do canal", () => {
+    const r = resultadoCupom({ linhas, cupom, hoje: "2026-12-02", ultimoDia: "2026-12-02" });
+    expect(r.usos).toBe(2);
+    expect(r.qtd).toBe(10);
+    expect(r.estado).toBe("encerrado");
+    expect(r.desconto).toBeCloseTo(3.21, 2);
+    expect(r.durante.pedidos).toBe(3);
+    expect(r.antes.pedidos).toBe(1);
+  });
+  it("sem pedidos importados dos dias = sem cobertura", () => {
+    const r = resultadoCupom({ linhas, cupom, hoje: "2026-11-29", ultimoDia: "2026-11-28" });
+    expect(r.cobreAte).toBeNull();
+    expect(r.usos).toBe(0);
+    expect(r.estado).toBe("andamento");
+  });
+  it("avisa quando o % é igual a um cupom ativo", () => {
+    expect(cupomAmbiguo(0.05, [{ tipo: "pct", valor: 5, minimo: 20 }])).toBeTruthy();
+    expect(cupomAmbiguo(0.07, [{ tipo: "pct", valor: 2, minimo: 5 }, { tipo: "pct", valor: 5, minimo: 20 }])).toBeNull();
+  });
+});

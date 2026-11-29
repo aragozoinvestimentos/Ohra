@@ -9,6 +9,8 @@ import CanalTag from "./CanalTag.jsx";
 import Estado from "./Estado.jsx";
 import Kpis from "./Kpis.jsx";
 import Ajuda from "./Ajuda.jsx";
+import CupomRecuperacao from "./CupomRecuperacao.jsx";
+import { useEscada } from "../hooks/useEscada.js";
 
 // Análise → Carrinhos abandonados (23/10/2026): pedidos fechados e não pagos
 // ("Dados incompletos" na Olist) — fora das vendas no app todo — e quantos
@@ -26,8 +28,9 @@ const PERIODOS = [
   { k: "tudo", rot: "Tudo", dias: null },
 ];
 
-export default function CarrinhosAbandonados() {
+export default function CarrinhosAbandonados({ onToast }) {
   const cres = useCrescimento();
+  const esc = useEscada();
   const hoje = hojeSP();
   const [memoria, setMemoria, info] = usePreferencia(CHAVE_CARRINHOS, {});
   const [periodo, setPeriodo] = useLembrado("ohra:carrinhos:periodo", "30");
@@ -91,6 +94,7 @@ export default function CarrinhosAbandonados() {
           { label: "Valor recuperado", valor: BRL(r.valorRecuperado) },
         ]}
       />
+      <CupomRecuperacao dados={esc} linhas={linhas} hoje={hoje} onToast={onToast} />
       {vis.length ? (
         <div className="panel">
           <h3>Pedidos não pagos</h3>

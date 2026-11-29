@@ -852,7 +852,7 @@ export default function App() {
         <section className={`view ${tab === "carrinhos" ? "active" : ""}`}>
           {visitadas.has("carrinhos") && (
             <Suspense fallback={<div className="empty">Carregando…</div>}>
-              <CarrinhosAbandonados key={lojaId || "sem-loja"} />
+              <CarrinhosAbandonados key={lojaId || "sem-loja"} onToast={showToast} />
             </Suspense>
           )}
         </section>
