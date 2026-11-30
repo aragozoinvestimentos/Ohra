@@ -68,10 +68,30 @@ export async function gravarExtrato({ lojaId, plataforma, transacoes, importacao
     }
   }
   let saques = 0;
+  let jaAMao = 0;
+  // Saque que você JÁ registrou à mão (⇄ Sacar) não vira um 2º saque (30/11/2026):
+  // mesma carteira, mesmo valor, até 3 dias de diferença, sem vir do extrato.
+  let manuais = [];
+  {
+    let q = supabase.from("lancamentos_caixa").select("id, valor, data_prevista, origem_import, carteira, tipo, categoria").eq("categoria", "transferencia").eq("tipo", "saida").eq("carteira", plataforma);
+    if (lojaId) q = q.eq("loja_id", lojaId);
+    const r = await q;
+    manuais = (r.data || []).filter((l) => !l.origem_import);
+  }
+  const usados = new Set();
+  const dias = (a, b) => Math.abs(new Date(`${a}T12:00:00`) - new Date(`${b}T12:00:00`)) / 864e5;
   for (const t of transacoes.filter((x) => x.saque)) {
+    const v = Math.round(Math.abs(t.valor) * 100) / 100;
+    const d = t.data.slice(0, 10);
+    const m = manuais.find((l) => !usados.has(l.id) && Math.abs(Number(l.valor) - v) < 0.01 && dias(String(l.data_prevista).slice(0, 10), d) <= 3);
+    if (m) {
+      usados.add(m.id);
+      jaAMao++;
+      continue;
+    }
     const r = await registrarTransferencia({ lojaId, de: plataforma, valor: Math.abs(t.valor), data: t.data.slice(0, 10), observacao: `do extrato: ${t.descricao || t.tipo}`, origem: `extrato|${plataforma}|${t.chave}` });
     if (!r.ok) return r;
     saques++;
   }
-  return { ok: true, n: rows.length, saques, semControle };
+  return { ok: true, n: rows.length, saques, jaAMao, semControle };
 }

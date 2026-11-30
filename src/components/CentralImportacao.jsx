@@ -228,7 +228,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
         throw new Error(g.msg);
       }
       const lib = liberadoDoExtrato(r.transacoes.map((t) => ({ ...t, plataforma: "shopee" })), "shopee");
-      const resumo = `${dm(r.de)} a ${dm(r.ate)} · ${r.transacoes.length} transaç${r.transacoes.length === 1 ? "ão" : "ões"} · liberado ${BRL(lib?.saldo || 0)}${g.saques ? ` · ${g.saques} saque${g.saques > 1 ? "s" : ""} no Caixa` : ""}`;
+      const resumo = `${dm(r.de)} a ${dm(r.ate)} · ${r.transacoes.length} transaç${r.transacoes.length === 1 ? "ão" : "ões"} · liberado ${BRL(lib?.saldo || 0)}${g.saques ? ` · ${g.saques} saque${g.saques > 1 ? "s" : ""} no Caixa` : ""}${g.jaAMao ? ` · ${g.jaAMao} saque${g.jaAMao > 1 ? "s" : ""} já lançado${g.jaAMao > 1 ? "s" : ""} à mão (não duplicou)` : ""}`;
       if (impId) await atualizarImportacao(impId, { resumo, dados: { controle: !g.semControle } });
       else await registrarImportacao({ lojaId, relatorio: rel, arquivo: arquivo.name, periodo: { de: r.de, ate: r.ate }, ok: true, resumo });
       setResultado((x) => ({ ...x, [rel]: { t: "ok", txt: `${resumo} · agora` } }));
