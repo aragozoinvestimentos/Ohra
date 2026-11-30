@@ -1811,3 +1811,12 @@ describe("período do próximo envio de afiliados", () => {
     expect(sem.de).toBe("2026-11-24");
   });
 });
+
+describe("afiliados em dia com pendente", () => {
+  it("enviado até ontem com pendente = em dia (não amarelo)", () => {
+    const imp = [{ relatorio: "shopee:afiliados", ok: true, criado_em: "2026-11-30T15:00:00Z", periodo_ate: "2026-11-27", dados: { linhas: [{ chave: "A|1", pedido: "A", status: "pendente", data: "2026-11-21" }] } }];
+    const p = periodoAfiliados(imp, "2026-11-30");
+    expect(p.emDia).toBe(true);
+    expect(p.de).toBe("2026-11-21");
+  });
+});

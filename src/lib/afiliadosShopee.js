@@ -301,13 +301,16 @@ export function periodoAfiliados(importacoes = [], hoje) {
   const cobre = coberturaAfiliados(importacoes);
   const depois = cobre ? somarDiasT(cobre, 1) : ontem;
   const de = [pend[0], depois].filter(Boolean).sort()[0];
-  return { nunca: false, de: de > ontem ? ontem : de, ate: ontem, pendentes: new Set(conv.filter((x) => x.status === "pendente").map((x) => x.pedido)).size, pendenteDesde: pend[0] || null, cobre, emDia: !pend.length && cobre >= ontem };
+  const coberto = !!cobre && cobre >= ontem;
+  return { nunca: false, de: de > ontem ? ontem : de, ate: ontem, pendentes: new Set(conv.filter((x) => x.status === "pendente").map((x) => x.pedido)).size, pendenteDesde: pend[0] || null, cobre, coberto, emDia: coberto };
 }
 export function textoPeriodoAfiliados(p) {
   const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
   if (!p) return "";
   if (p.nunca) return `1º envio: exporte os últimos ${DIAS_PRIMEIRO_ENVIO_AF} dias (${dm(p.de)} a ${dm(p.ate)}).`;
-  if (p.emDia) return `✓ Em dia (até ${dm(p.cobre)}, nenhum pedido pendente). Próximo envio: o atalho "Ontem".`;
+  // Coberto até ontem = em dia (30/11/2026: com pendente ficava amarelo mesmo depois de enviar).
+  if (p.coberto && !p.pendentes) return `✓ Em dia (até ${dm(p.cobre)}, nenhum pedido pendente). Próximo envio: o atalho "Ontem".`;
+  if (p.coberto) return `✓ Em dia (até ${dm(p.cobre)}). ${p.pendentes} pedido${p.pendentes > 1 ? "s" : ""} de afiliado ainda pendente${p.pendentes > 1 ? "s" : ""} (o mais antigo de ${dm(p.pendenteDesde)}) — normal, a Shopee conclui depois da entrega. No próximo envio, exporte de ${dm(p.pendenteDesde)} até ontem.`;
   const pq = p.pendenteDesde && p.pendenteDesde <= p.de ? ` — começa no pedido pendente mais antigo (${p.pendentes} ainda pendente${p.pendentes > 1 ? "s" : ""}), pra ele atualizar` : "";
   return `Próximo envio: exporte de ${dm(p.de)} a ${dm(p.ate)}${pq}. Repetir dias não soma 2×.`;
 }
