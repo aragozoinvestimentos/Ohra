@@ -1,4 +1,4 @@
-import { REL_AFILIADOS, despesasPorPedido, interpretarConversoesAfiliado, juntarConversoes, ROTULO_STATUS_AF } from "../lib/afiliadosShopee.js";
+import { REL_AFILIADOS, despesasPorPedido, interpretarConversoesAfiliado, juntarConversoes, periodoAfiliados, ROTULO_STATUS_AF, textoPeriodoAfiliados } from "../lib/afiliadosShopee.js";
 import { useMemo, useState } from "react";
 import { BRL } from "../lib/format.js";
 import { useLoja } from "../lib/LojaContext.jsx";
@@ -711,6 +711,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
   // Próximo envio (23/10/2026): do dia seguinte ao último enviado até ontem.
   const proxAds = proximoEnvio(jAds, hoje);
   const proxGmv = proximoEnvio(ultimaImp("shopee:gmv")?.dados?.janelas || null, hoje);
+  const perAf = periodoAfiliados(ped.importacoes || [], hoje);
   const ProxEnvio = ({ p }) =>
     p?.ult ? <div className={`ana-prox-envio${p.emDia ? "" : " pendente"}`}>{textoProximoEnvio(p)}</div> : <div className="ana-prox-envio">1º envio: exporte do início do Ads até ontem. Depois, todo dia, o atalho “Ontem”.</div>;
   const pendentesN = PLATAFORMAS.filter((p) => canais.some((c) => c.tipo === p.tipo)).filter((p) => ["velho", "nunca"].includes(status(`pedidos:${p.id}`, 7).t) && ultimaImp(`pedidos:${p.id}`)).length;
@@ -795,6 +796,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
               onde: (
                 <>
                   Shopee → Central de Marketing → Afiliados do Vendedor → Relatórios → <b>Conversão de Pedidos → Exportar</b> (baixe na Central de exportação). Exporte <b>com todos os status</b> (concluídos e pendentes) e pode repetir o período — o pedido pendente que virar concluído ou cancelado se atualiza sozinho. A comissão sai do lucro e do repasse de cada pedido
+                  <div className={`ana-prox-envio${perAf.emDia ? "" : " pendente"}`}>{textoPeriodoAfiliados(perAf)}</div>
                 </>
               ),
               onArquivo: (f) => enviarAfiliados(f),

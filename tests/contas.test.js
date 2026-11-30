@@ -1797,3 +1797,17 @@ describe("custo mudou + o que mudou no cadastro", () => {
     expect(custoMudouNoAnuncio({ itens, canalId: "c", precoDe, custoDe: () => 3.22 })).toBeNull();
   });
 });
+
+import { periodoAfiliados } from "../src/lib/afiliadosShopee.js";
+describe("período do próximo envio de afiliados", () => {
+  it("1º envio = últimos 30 dias; depois começa no pendente mais antigo", () => {
+    expect(periodoAfiliados([], "2026-11-30")).toMatchObject({ nunca: true, de: "2026-10-31", ate: "2026-11-29" });
+    const imp = [{ relatorio: "shopee:afiliados", ok: true, criado_em: "2026-11-24T15:00:00Z", periodo_ate: "2026-11-23", dados: { linhas: [{ chave: "A|1", pedido: "A", status: "pendente", data: "2026-11-18" }, { chave: "B|1", pedido: "B", status: "concluido", data: "2026-11-05" }] } }];
+    const p = periodoAfiliados(imp, "2026-11-30");
+    expect(p.de).toBe("2026-11-18");
+    expect(p.ate).toBe("2026-11-29");
+    expect(p.pendentes).toBe(1);
+    const sem = periodoAfiliados([{ ...imp[0], dados: { linhas: [imp[0].dados.linhas[1]] } }], "2026-11-30");
+    expect(sem.de).toBe("2026-11-24");
+  });
+});

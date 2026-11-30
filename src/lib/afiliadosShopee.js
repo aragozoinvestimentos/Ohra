@@ -286,3 +286,28 @@ export function alvoDoTeste(chave) {
   const p = String(chave || "").split("|");
   return p[0] === "item" ? { tipo: p[1], id: p[2] } : null;
 }
+
+// ---------- Que período exportar no próximo envio (30/11/2026) ----------
+// Repetir dias não soma (por pedido vale o envio mais novo), então o período só
+// precisa começar no pedido PENDENTE mais antigo (pra ele virar concluído/cancelado)
+// ou, sem pendente, no dia seguinte ao último envio. Termina ontem.
+export const DIAS_PRIMEIRO_ENVIO_AF = 30;
+export function periodoAfiliados(importacoes = [], hoje) {
+  const ontem = somarDiasT(hoje, -1);
+  const envs = (importacoes || []).filter((i) => i.relatorio === REL_AFILIADOS && i.ok !== false);
+  if (!envs.length) return { nunca: true, de: somarDiasT(hoje, -DIAS_PRIMEIRO_ENVIO_AF), ate: ontem, pendentes: 0 };
+  const conv = juntarConversoes(importacoes);
+  const pend = conv.filter((x) => x.status === "pendente" && x.data).map((x) => x.data).sort();
+  const cobre = coberturaAfiliados(importacoes);
+  const depois = cobre ? somarDiasT(cobre, 1) : ontem;
+  const de = [pend[0], depois].filter(Boolean).sort()[0];
+  return { nunca: false, de: de > ontem ? ontem : de, ate: ontem, pendentes: new Set(conv.filter((x) => x.status === "pendente").map((x) => x.pedido)).size, pendenteDesde: pend[0] || null, cobre, emDia: !pend.length && cobre >= ontem };
+}
+export function textoPeriodoAfiliados(p) {
+  const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+  if (!p) return "";
+  if (p.nunca) return `1º envio: exporte os últimos ${DIAS_PRIMEIRO_ENVIO_AF} dias (${dm(p.de)} a ${dm(p.ate)}).`;
+  if (p.emDia) return `✓ Em dia (até ${dm(p.cobre)}, nenhum pedido pendente). Próximo envio: o atalho "Ontem".`;
+  const pq = p.pendenteDesde && p.pendenteDesde <= p.de ? ` — começa no pedido pendente mais antigo (${p.pendentes} ainda pendente${p.pendentes > 1 ? "s" : ""}), pra ele atualizar` : "";
+  return `Próximo envio: exporte de ${dm(p.de)} a ${dm(p.ate)}${pq}. Repetir dias não soma 2×.`;
+}
