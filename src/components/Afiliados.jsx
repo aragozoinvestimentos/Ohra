@@ -571,6 +571,7 @@ function QuemVende({ vendem, temRelatorio, per, setPer, aberto, setAberto, onCon
                   <th className="num">Pedidos</th>
                   <th className="num">Unidades</th>
                   <th className="num">Vendeu</th>
+                  <th className="num">Comissão</th>
                   <th className="num">Seu lucro (depois da comissão)</th>
                   <th>O que vende</th>
                   <th>Última · tendência</th>
@@ -591,6 +592,10 @@ function QuemVende({ vendem, temRelatorio, per, setPer, aberto, setAberto, onCon
                       </td>
                       <td className="num">{f.unidades}</td>
                       <td className="num">{BRL(f.compra)}</td>
+                      <td className="num">
+                        {f.concluidos ? BRL(f.despesas) : "—"}
+                        {f.compra > 0 && f.despesas > 0 && <div className="muted-cel">{((f.despesas / f.compra) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do vendido</div>}
+                      </td>
                       <td className={`num${f.lucroDepois < 0 ? " neg" : ""}`}>
                         {f.concluidos ? BRL(f.lucroDepois) : "—"}
                         {f.semLucro && f.concluidos > 0 && <div className="muted-cel">pedido sem par na Olist</div>}
@@ -620,7 +625,7 @@ function QuemVende({ vendem, temRelatorio, per, setPer, aberto, setAberto, onCon
                     </tr>
                     {aberto === f.afiliado && (
                       <tr className="linha-detalhe">
-                        <td colSpan={8}>
+                        <td colSpan={9}>
                           <div className="detalhe-cel">
                             <div>
                               <b>Pedidos:</b> {f.diretos} direto{f.diretos === 1 ? "" : "s"} (vendeu o produto do link) · {f.indiretos} indireto{f.indiretos === 1 ? "" : "s"} (entrou pelo link e comprou outro) · comissão + taxa {BRL(f.despesas)}
