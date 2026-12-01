@@ -70,7 +70,8 @@ export const REGRAS_ADS = {
   metaFator: 1.3, // meta sugerida = equilíbrio × 1,3
   metaAltaFator: 2, // meta > 2× o equilíbrio = alta pra começar
   escada: { manterAte: 1.3, dobroAte: [2, 3] }, // SEM USO na decisão desde 05/11/2026 (Medidor ainda mostra as faixas)
-  minVendasAumento: 7, // aumentar só com ≥ 7 vendas pagas via Ads por semana (01/11/2026)
+  minVendasAumento: 7, // SEM USO desde 30/11/2026 (trocado pelo retornoSubir)
+  retornoSubir: 1.3, // aumentar só com retorno ≥ 1,3× (cada R$ 1 de Ads volta R$ 1,30 de lucro, pedidos pagos) — 30/11/2026
   cliquesConversao: 30, // cliques no período pra julgar a conversão
   conversaoMin: 0.01, // vendas ÷ cliques abaixo disso = problema é o anúncio
   constanciaDias: 3, // média de 3 dias × os 3 anteriores
@@ -704,7 +705,7 @@ export function degrauAnterior(periodo, orcamento, regras = REGRAS_ADS) {
 // de data, qualquer formato com vendas/ads_*/data/periodo_inicio).
 // `anuncio` = aviso de Revisar anúncio da Rampa (funil/teste), se houver.
 // `capacidadeDia` = quanto a farm produz por dia deste item (null = sem dado).
-export function avaliarAds({ efeito = null, preco, lucro, lucroEm = null, semanas = [], periodos = [], anuncio = null, hoje, regras = REGRAS_ADS, tetoLoja = null, sazonal = null, capacidadeDia = null, classe = null, margemMin = null }) {
+export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucroEm = null, semanas = [], periodos = [], anuncio = null, hoje, regras = REGRAS_ADS, tetoLoja = null, sazonal = null, capacidadeDia = null, classe = null, margemMin = null }) {
   const ss = (semanas || []).map(porSemana).sort((a, b) => String(a.data).localeCompare(String(b.data)));
   const empate = roasEmpate(preco, lucro);
   // Régua ÚNICA = o ROAS de equilíbrio, pra todos os produtos (21/10/2026,
@@ -959,13 +960,28 @@ export function avaliarAds({ efeito = null, preco, lucro, lucroEm = null, semana
       return sitA("segurar-producao", "atencao", "Segurar: a produção não acompanha", `As vendas via Ads subiram ${Math.round(const3.variacao * 100)}% nos últimos 3 dias (${um(const3.agora)}/dia) e a farm faz ~${capacidadeDia} por dia deste item. Mantenha o orçamento até a produção dar conta.${retTxt}`, { numeros: semanaC });
     // 1) Bateu e gastou tudo → +20% no orçamento E na meta.
     if (bateu && gastou) {
-      const vendasSem = m.dias ? (num(m.vendas) * 7) / m.dias : num(m.vendas);
-      if (!alavancar && vendasSem < num(regras.minVendasAumento ?? 7))
-        return sitA("manter", "ok", "Manter (poucas vendas pra subir)", `Bateu a meta (Shopee ${um(roasShopee)} × ${um(meta)}) e gastou ${usoTxt(usoOrc ?? 1)}, mas só ~${Math.round(vendasSem)} venda${Math.round(vendasSem) === 1 ? "" : "s"} paga${Math.round(vendasSem) === 1 ? "" : "s"} via Ads por semana: com tão pouco, o resultado pode ser sorte. Mantenha até passar de ${num(regras.minVendasAumento ?? 7)} vendas/semana.${retTxt}`, { numeros: semanaC, caso: { chave: "aumentar", ...ctx, segurado: true } });
+      // 30/11/2026 (Gustavo): o que vale é o lucro, não a contagem de vendas — 2 vendas
+      // de lucro alto podem pagar o Ads da semana. Sobe com retorno ≥ 1,3× (pedidos pagos).
+      const rSub = num(regras.retornoSubir) || 1.3;
+      if (!alavancar && (lucroReal == null || lucroReal < rSub - 1e-9))
+        return sitA("manter", "ok", "Manter (o Ads se paga, mas com pouca folga)", `Bateu a meta (Shopee ${um(roasShopee)} × ${um(meta)}) e gastou ${usoTxt(usoOrc ?? 1)}, mas o retorno pelos pedidos pagos é ${lucroReal != null ? `${um(lucroReal)}×` : "—"} — pra subir precisa de pelo menos ${um(rSub)}× (cada R$ 1 de Ads voltando R$ ${um(rSub)} de lucro). Abaixo disso, uma semana ruim já leva o Ads pro prejuízo.${retTxt}`, { numeros: semanaC, caso: { chave: "aumentar", ...ctx, segurado: true } });
       const p = alavancar ? Math.max(num(regras.aumentoMeta) || 0.2, num(rAum.aumento) || 0.2) : num(regras.aumentoMeta) || 0.2;
       const novo = orcN(num(orcamento) * (1 + p));
       const novaMeta = meta ? Math.ceil(num(meta) * (1 + (num(regras.aumentoMeta) || 0.2)) * 10 - 1e-9) / 10 : null;
-      if (tetoLoja && (tetoLoja.diasRestantes != null ? tetoLoja.passaria(novo - orcamento) : tetoLoja.passaria((novo - orcamento) * 30)))
+      // Teto da loja = REFERÊNCIA (30/11/2026): anúncio que comprovadamente se paga
+      // (retorno ≥ 1,3×, sobrou/dia do anúncio positivo e não caindo, 7 dias medidos
+      // pelos pedidos) passa sozinho. Só barra quem ainda não provou.
+      const passaTeto = tetoLoja && (tetoLoja.diasRestantes != null ? tetoLoja.passaria(novo - orcamento) : tetoLoja.passaria((novo - orcamento) * 30));
+      const sePaga = passaTeto && tetoAuto ? tetoAuto(lucroReal) : null;
+      if (passaTeto && sePaga?.ok)
+        return sitA(
+          "aumentar",
+          "oportunidade",
+          `Aumentar: orçamento ${moeda(novo)}/dia${novaMeta ? ` e meta ${um(novaMeta)}` : ""}`,
+          `Bateu a meta (Shopee ${um(roasShopee)}${meta ? ` × meta ${um(meta)}` : ""}) e gastou ${usoTxt(usoOrc ?? 1)}${retTxt}. Passa do teto de Ads da loja (${moeda(tetoLoja.teto)} no mês), mas este anúncio se paga — sobrou ${moeda(sePaga.sobrouDia)}/dia depois do Ads nos últimos 7 dias: o teto é referência, não trava. Mude o orçamento de ${moeda(orcamento)} pra ${moeda(novo)}/dia${novaMeta ? ` e a meta de ${um(meta)} pra ${um(novaMeta)}` : ""} (+${Math.round(p * 100)}%) e espere ${num(regras.decisaoDias) || 7} dias.`,
+          { numeros: semanaC, novoOrcamento: novo, novaMeta, passo: p, tetoAuto: sePaga, caso: { chave: "aumentar", ...ctx, novoOrcamento: novo, novaMeta } }
+        );
+      if (passaTeto)
         return sitA("teto", "info", "Bom resultado, mas no teto da loja", `Bateu a meta e gastou o orçamento${retTxt}, mas aumentar passaria do teto de Ads da loja (${moeda(tetoLoja.teto)} no mês, fase ${tetoLoja.fase}). Mantenha ${moeda(orcamento)}/dia.`, { numeros: semanaC, caso: { chave: "aumentar", ...ctx, segurado: true } });
       return sitA(
         "aumentar",

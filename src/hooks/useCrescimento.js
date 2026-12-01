@@ -36,6 +36,7 @@ import { cruzarGrupos, normSku, relatorioDoGuardado } from "../lib/relatorioShop
 import { fichaDoGrupo } from "../lib/anunciosGrupo.js";
 import { PLATAFORMAS } from "../lib/pedidos.js";
 import { furosDasJanelas, janelasDoPeriodo, produtosDaGmv } from "../lib/gmvLoja.js";
+import { adsVoltouDepoisDeJuntos, anuncioSePaga, combinarPrecoEAds } from "../lib/precoEAds.js";
 
 const num = (v) => {
   const x = Number(String(v ?? "").replace(",", "."));
@@ -864,9 +865,15 @@ function useCalculoCrescimento() {
       const est = rl?.est;
       return {
         rl, ot: lerOtimizar(rl?.r?.checklist), atual, alvo, grupo, hoje, ultimoDia, medir, controle: controleDe(b), sazonal,
-        notaOk: !est?.alertaNota, nota: est?.nota || null, ruins7: est?.ruins7 || 0, adsMudouEm, campanha, espacoRiscado, capacidadeUso,
+        notaOk: !est?.alertaNota, nota: est?.nota || null, ruins7: est?.ruins7 || 0, adsMudouEm, adsVoltouEm: adsVoltouDepoisDeJuntos(periodoLigadoDe(b), ultimaSubidaOt(lerOtimizar(rl?.r?.checklist))), campanha, espacoRiscado, capacidadeUso,
         semRampaNoCanal: !rampaNoCanal(b.canal, cfgLoja),
       };
+    };
+    // Preço × Ads (30/11/2026, lib/precoEAds.js): período ligado e última subida do Otimizar.
+    const periodoLigadoDe = (b) => (b.periodos || []).find((p) => p.item_tipo !== "loja" && periodoLigado(p, hoje)) || null;
+    const ultimaSubidaOt = (ot) => {
+      const ps = (ot?.passos || []).filter((x) => x.tipo === "subir");
+      return ps.length ? String(ps[ps.length - 1].data).slice(0, 10) : null;
     };
     const otimizarDe = (b) => {
       const c = otimizarCtx(b);
@@ -880,9 +887,14 @@ function useCalculoCrescimento() {
       return { ...b, ...economiaRealAds(b.periodos, hoje, { preco: b.preco, lucro: b.lucro }), limitado: lim, efeito: lim?.ativo ? null : efeitoDaLinha(b), crescer: crescerDe(b), classe: classes[b.chave] || null, umaEstrela: umaEstrelaRuim(b), otimizar: ot };
     }).map((b) => ({
       ...b,
-      av: avDoLimitado(aplicarCrescer(avaliarAds({ efeito: b.efeito, preco: b.precoAds, lucro: b.lucroAds, lucroEm: b.lucroEm, semanas: b.semanas, periodos: b.periodos, anuncio: (b.rampa || b.rampaGrupo)?.est.anuncio || (b.umaEstrela ? { titulo: "Uma única avaliação, e ela é de 1★", porOnde: "recriar o anúncio do zero (o Luan: \"essa avaliação mata o anúncio\")" } : null), hoje, regras: regrasA, tetoLoja: ignorarTeto?.[b.chave] ? null : teto, sazonal: b.sazonal, capacidadeDia: b.capacidadeDia, classe: classes[b.chave] || null, margemMin: num(cfgDoProduto(b.tipo === "produto" ? b.id : null)?.margemMin) || null }), b.crescer), b.limitado),
+      av: avDoLimitado(aplicarCrescer(avaliarAds({ tetoAuto: (ret) => anuncioSePaga({ retorno: ret, ...medidorDe(b) }), efeito: b.efeito, preco: b.precoAds, lucro: b.lucroAds, lucroEm: b.lucroEm, semanas: b.semanas, periodos: b.periodos, anuncio: (b.rampa || b.rampaGrupo)?.est.anuncio || (b.umaEstrela ? { titulo: "Uma única avaliação, e ela é de 1★", porOnde: "recriar o anúncio do zero (o Luan: \"essa avaliação mata o anúncio\")" } : null), hoje, regras: regrasA, tetoLoja: ignorarTeto?.[b.chave] ? null : teto, sazonal: b.sazonal, capacidadeDia: b.capacidadeDia, classe: classes[b.chave] || null, margemMin: num(cfgDoProduto(b.tipo === "produto" ? b.id : null)?.margemMin) || null }), b.crescer), b.limitado),
       tetoIgnorado: !!ignorarTeto?.[b.chave],
-    }));
+    })).map((b) => {
+      // Anda quem tem espaço: os dois juntos, o Ads esperando o preço, ou voltar o suspeito.
+      if (!b.otimizar?.estado || b.limitado?.ativo) return b;
+      const c = combinarPrecoEAds({ av: b.av, estado: b.otimizar.estado, periodo: b.av?.ativo || periodoLigadoDe(b) });
+      return { ...b, av: c.av, otimizar: { ...b.otimizar, estado: c.estado }, juntos: c.juntos, juntosEm: c.juntosEm, suspeito: c.suspeito };
+    });
     // Lembretes de virada de fase do Ads sazonal (Início): na 1ª semana de cada fase.
     const sazonal = [];
     for (const l of linhasA) {

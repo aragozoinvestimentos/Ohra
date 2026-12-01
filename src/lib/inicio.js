@@ -410,7 +410,24 @@ export function montarPendencias({
   for (const l of ads?.linhas || []) {
     const oe = l.otimizar?.estado;
     const rid = l.otimizar?.rampaLinha?.r?.id;
-    if (!oe || !rid || !["pronto", "subir", "confirmar", "voltar", "voltar-ja", "manter", "menos-trabalho", "pouca-venda"].includes(oe.chave)) continue;
+    if (!oe || !rid) continue;
+    // Preço e Ads pedem subir juntos (30/11/2026, lib/precoEAds.js): UM aviso só.
+    if (l.juntos) {
+      const j = l.juntos;
+      const brlJ = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      add({
+        id: `juntos|${l.chave}|${oe.med?.data || l.otimizar.ot?.desde || ""}`,
+        grupo: "oportunidade",
+        ordem: 1,
+        tom: "good",
+        titulo: `${l.item.nome}: subir o preço e o Ads juntos`,
+        texto: `${l.canal.nome} · os dois pedem subir (${j.amostra} vendas pagas): preço → ${oe.grupo ? `${Math.round(j.novoPreco)}% do salvo` : brlJ(j.novoPreco)} e Ads → ${brlJ(j.novoOrcamento)}/dia${j.novaMeta ? ` · meta ${String(j.novaMeta).replace(".", ",")}` : ""} · mude os dois hoje entre 22h e meia-noite`,
+        ir: { aba: "anuncio", pedido: { itemId: l.item.id, canalId: l.canal.id, aba: "resumo" } },
+        rotulo: "Abrir o anúncio",
+      });
+      continue;
+    }
+    if (!["pronto", "subir", "confirmar", "voltar", "voltar-ja", "manter", "menos-trabalho", "pouca-venda"].includes(oe.chave)) continue;
     const grupo = oe.tipo === "resolver" ? "resolver" : oe.tipo === "oportunidade" ? "oportunidade" : "rotina";
     add({
       id: `otimizar|${l.chave}|${oe.chave}|${oe.med?.data || l.otimizar.ot?.desde || ""}`,
@@ -447,6 +464,11 @@ export function montarPendencias({
     const av = l.av;
     if (!av.ativo) continue;
     const irL = { aba: "crescimento", pedido: { sub: "ads", adsChave: l.chave } };
+    if (l.juntos && av.chave === "aumentar") continue; // já está no aviso "subir os dois juntos"
+    if (av.chave === "voltar-efeito" && av.juntos) {
+      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|voltar-juntos|${l.juntosEm || ""}`, grupo: av.estado === "resolver" ? "resolver" : "rotina", ordem: 2, tom: av.estado === "resolver" ? "bad" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.texto}`, ir: irL, rotulo: "Abrir Ads" });
+      continue;
+    }
     // Crescer de propósito (01/11/2026): passou do limite = Resolver; 7º dia = conferir.
     if (av.chave === "crescer-limite") {
       add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|crescer-limite`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: crescer de propósito passou do limite`, texto: `${l.canal.nome} · ${av.titulo.split(" — ")[1] || ""} de prejuízo em 7 dias — volte 1 degrau, suba a meta ou pause`, ir: irL, rotulo: "Abrir Ads" });

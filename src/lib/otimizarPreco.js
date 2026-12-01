@@ -150,7 +150,7 @@ export function decisaoInicial({ atual, grupo = false, medir, hoje, ultimoDia, s
  * chave: espera-alvo | aguardar | nao-agora | pronto | medindo | voltar-ja | subir |
  *        voltar | manter | menos-trabalho | pouca-venda | confirmar | parado
  */
-export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia, medir, controle = null, sazonal = false, notaOk = true, nota = null, ruins7 = 0, adsMudouEm = null, campanha = null, espacoRiscado = null, capacidadeUso = null, regras = REGRAS_OTIMIZAR }) {
+export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia, medir, controle = null, sazonal = false, notaOk = true, nota = null, ruins7 = 0, adsMudouEm = null, adsVoltouEm = null, campanha = null, espacoRiscado = null, capacidadeUso = null, regras = REGRAS_OTIMIZAR }) {
   if (!ot?.ligado) return null;
   const a = num(atual);
   const base = num(ot.base) > 0 ? num(ot.base) : num(alvo) || a;
@@ -170,22 +170,31 @@ export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia
     return { ...comum, chave: "nao-agora", tipo: "info", titulo: "Ainda não dá pra subir", texto: ini.motivos.filter((m) => m.bloqueia).map((m) => m.texto).join(" · "), inicial: ini };
   }
   // ---- Medindo a subida ----
-  const d = String(ult.data).slice(0, 10);
+  // Relógio único (30/11/2026): se o Ads mudou DEPOIS da subida, a medição recomeça
+  // no dia da mudança do Ads (os dois são julgados juntos, no mesmo dia). O "antes"
+  // continua sendo o de antes da subida do preço. Ads reduzido depois de uma subida
+  // junta (o "volte o Ads primeiro") = mede de novo em 3 dias.
+  const dPreco = String(ult.data).slice(0, 10);
+  const refAds = adsMudouEm && adsMudouEm > dPreco && adsMudouEm <= hoje ? adsMudouEm : null;
+  const d = refAds || dPreco;
+  const curto = !!refAds && adsVoltouEm === refAds;
+  const leit = curto ? 3 : regras.leituraDias;
+  const minV = curto ? Math.ceil((regras.minVendas * 3) / 7) : regras.minVendas;
   const ontem = somarDias(hoje, -1);
   const fimDados = ultimoDia && ultimoDia < ontem ? ultimoDia : ontem;
   const nAntes = sazonal ? regras.antesSazonal : regras.antesDias;
   const ant = ot.passos.length > 1 ? ot.passos[ot.passos.length - 2] : null;
-  let antesDe = somarDias(d, -nAntes);
+  let antesDe = somarDias(dPreco, -nAntes);
   if (ant?.data && String(ant.data).slice(0, 10) >= antesDe) antesDe = somarDias(String(ant.data).slice(0, 10), 1);
-  const antesAte = somarDias(d, -1);
+  const antesAte = somarDias(dPreco, -1);
   const nA = Math.max(1, dias(antesDe, antesAte) + 1);
   const depoisDe = somarDias(d, 1);
   const n = Math.max(0, dias(depoisDe, fimDados) + 1);
   const antes = porDia(medir ? medir(antesDe, antesAte) : null, nA);
-  const leituraEm = somarDias(d, regras.leituraDias);
+  const leituraEm = somarDias(d, leit);
   const confirmaEm = somarDias(d, regras.meioDias);
   if (n < 1)
-    return { ...comum, chave: "medindo", tipo: "decisao", titulo: `Medindo ${pt(a)} — começa amanhã`, texto: `O preço subiu em ${dm(d)}. A medição começa no dia seguinte; não mexa no Ads até a decisão.`, decideEm: leituraEm, med: { antes, depois: null, dias: 0, vendas: 0, antesDe, antesAte, depoisDe, de: ult.de, para: ult.para, data: d } };
+    return { ...comum, chave: "medindo", tipo: "decisao", titulo: `Medindo ${pt(a)} — começa amanhã`, texto: refAds ? `O Ads mudou em ${dm(refAds)}: a medição dos dois recomeça no dia seguinte.` : `O preço subiu em ${dm(d)}. A medição começa no dia seguinte; não mexa no Ads até a decisão.`, decideEm: leituraEm, med: { antes, depois: null, dias: 0, vendas: 0, antesDe, antesAte, depoisDe, de: ult.de, para: ult.para, data: dPreco, refAds } };
   const depois = porDia(medir ? medir(depoisDe, fimDados) : null, n);
   // Temporada: corrige pelo crescimento dos outros produtos de época.
   let fator = null;
@@ -199,17 +208,17 @@ export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia
   const sobrouCorr = depois.sobrouDia / f;
   const r = antes.sobrouDia > 0 ? sobrouCorr / antes.sobrouDia : sobrouCorr > antes.sobrouDia ? 1.5 : null;
   const v = depois.vendas;
-  const med = { antes, depois, dias: n, vendas: v, razao: r, razaoBruta: antes.sobrouDia > 0 ? depois.sobrouDia / antes.sobrouDia : null, vendasRazao: vr, fator, antesDe, antesAte, depoisDe, depoisAte: fimDados, de: ult.de, para: ult.para, data: d, leituraEm, confirmaEm };
+  const med = { antes, depois, dias: n, vendas: v, razao: r, razaoBruta: antes.sobrouDia > 0 ? depois.sobrouDia / antes.sobrouDia : null, vendasRazao: vr, fator, antesDe, antesAte, depoisDe, depoisAte: fimDados, de: ult.de, para: ult.para, data: dPreco, refAds, leituraEm, confirmaEm };
   const linha = `Sobrou ${BRL(depois.sobrouDia)}/dia × ${BRL(antes.sobrouDia)}/dia antes${r != null ? ` (${pctTxt(r)}${fator ? " corrigido pela temporada" : ""})` : ""} · vendas ${depois.vendasDia.toFixed(1).replace(".", ",")}/dia × ${antes.vendasDia.toFixed(1).replace(".", ",")}/dia.`;
   const voltar = { acao: "voltar", novo: num(ult.de) };
   // Emergência (a partir do 3º dia).
   if (n >= regras.emergenciaDias && ((depois.sobrouDia < 0 && antes.sobrouDia >= 0) || (antes.vendasDia > 0 && vr != null && vr < 0.5)))
     return { ...comum, ...voltar, med, chave: "voltar-ja", tipo: "resolver", titulo: `Voltar já pra ${pt(ult.de)}`, texto: `${depois.sobrouDia < 0 ? "Depois da subida o anúncio está no prejuízo." : "As vendas caíram mais da metade."} ${linha}` };
-  if (v < regras.minVendas && n >= regras.maxDias)
+  if (v < minV && n >= regras.maxDias)
     return { ...comum, med, chave: "pouca-venda", tipo: "decisao", acao: "manter", titulo: `Manter ${pt(a)}: pouca venda pra saber`, texto: `${v} vendas em ${n} dias no preço novo — não dá pra separar o efeito do preço do acaso. ${linha}` };
-  if (n < regras.leituraDias || v < regras.minVendas) {
-    const falta = [n < regras.leituraDias ? `dia ${n} de ${regras.leituraDias}` : null, v < regras.minVendas ? `${v} de ${regras.minVendas} vendas` : null].filter(Boolean).join(" · ");
-    return { ...comum, med, chave: "medindo", tipo: "decisao", titulo: `Medindo ${pt(a)} · ${falta}`, texto: `Parcial: ${linha} Decide com ${regras.leituraDias} dias e ${regras.minVendas} vendas pagas. Não mexa no Ads até lá.`, decideEm: n < regras.leituraDias ? leituraEm : null };
+  if (n < leit || v < minV) {
+    const falta = [n < leit ? `dia ${n} de ${leit}` : null, v < minV ? `${v} de ${minV} vendas` : null].filter(Boolean).join(" · ");
+    return { ...comum, med, chave: "medindo", tipo: "decisao", titulo: `Medindo ${pt(a)} · ${falta}`, texto: `Parcial: ${linha} Decide com ${leit} dias e ${minV} vendas pagas${refAds ? ` (contando de ${dm(refAds)}, quando o Ads mudou — os dois decidem juntos)` : ""}.`, decideEm: n < leit ? leituraEm : null };
   }
   if (r != null && r >= regras.sobe) {
     const forte = vr != null && vr >= regras.procuraForte;

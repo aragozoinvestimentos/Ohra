@@ -174,7 +174,9 @@ describe("Ads", () => {
       return p;
     };
     const av = (g, v, s) => avaliarAds({ preco: 30.68, lucro: 8.75, periodos: [mk(g, v, s)], hoje, margemMin: 0.15 });
-    const a = av(29, 72, 77);
+    // 30/11/2026: sobe só com retorno ≥ 1,3× (72 vendas = retorno ~1,1× → manter)
+    expect(av(29, 72, 77).chave).toBe("manter");
+    const a = av(29, 82, 85);
     expect(a.chave).toBe("aumentar");
     expect(a.novoOrcamento).toBe(36);
     expect(a.novaMeta).toBe(4.5);
@@ -1818,5 +1820,32 @@ describe("afiliados em dia com pendente", () => {
     const p = periodoAfiliados(imp, "2026-11-30");
     expect(p.emDia).toBe(true);
     expect(p.de).toBe("2026-11-21");
+  });
+});
+
+import { anuncioSePaga, combinarPrecoEAds, suspeitoDaPiora } from "../src/lib/precoEAds.js";
+describe("preço × Ads juntos", () => {
+  it("teto: anúncio que se paga passa (retorno ≥ 1,3 e sobrou/dia não caindo)", () => {
+    const medir = (de) => (de >= "2026-11-23" ? { un: 10, lucro: 100, ads: 40 } : { un: 9, lucro: 90, ads: 35 });
+    expect(anuncioSePaga({ retorno: 1.6, medir, ultimoDia: "2026-11-29" }).ok).toBe(true);
+    expect(anuncioSePaga({ retorno: 1.2, medir, ultimoDia: "2026-11-29" }).ok).toBe(false);
+    const caindo = (de) => (de >= "2026-11-23" ? { lucro: 60, ads: 40 } : { lucro: 100, ads: 30 });
+    expect(anuncioSePaga({ retorno: 1.6, medir: caindo, ultimoDia: "2026-11-29" }).ok).toBe(false);
+  });
+  it("os dois pedem subir + 15 vendas = juntos; preço voltando = Ads espera", () => {
+    const av = { chave: "aumentar", titulo: "Aumentar: orçamento R$ 18,00/dia", novoOrcamento: 18, novaMeta: 8 };
+    const e = { chave: "subir", acao: "subir", novo: 42.49, passo: 0.08, med: { vendas: 17, data: "2026-11-20" } };
+    expect(combinarPrecoEAds({ av, estado: e, periodo: { ajustes: [] } }).juntos.novoOrcamento).toBe(18);
+    expect(combinarPrecoEAds({ av, estado: { ...e, med: { vendas: 9, data: "2026-11-20" } }, periodo: { ajustes: [] } }).juntos).toBeNull();
+    expect(combinarPrecoEAds({ av, estado: { chave: "voltar", med: { data: "2026-11-20" } }, periodo: { ajustes: [] } }).av.chave).toBe("esperar-preco");
+  });
+  it("piorou depois da subida junta: vendas mantidas = volta o Ads primeiro", () => {
+    expect(suspeitoDaPiora({ vendasRazao: 0.8 })).toBe("preco");
+    expect(suspeitoDaPiora({ vendasRazao: 1 })).toBe("ads");
+    const periodo = { orcamento_diario: 15, meta_roas: 6.7, ajustes: [{ data: "2026-11-21", orcamento: 18, meta: 8 }] };
+    const c = combinarPrecoEAds({ av: { chave: "manter", titulo: "x" }, estado: { chave: "voltar", med: { data: "2026-11-20", vendasRazao: 1.02 } }, periodo });
+    expect(c.av.chave).toBe("voltar-efeito");
+    expect(c.av.novoOrcamento).toBe(15);
+    expect(c.estado.chave).toBe("aguardar");
   });
 });

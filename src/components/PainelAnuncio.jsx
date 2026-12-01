@@ -33,6 +33,7 @@ import { configCalendario, proximaCampanha } from "../lib/calendario.js";
 import HistoricoAcoes from "./HistoricoAcoes.jsx";
 import SurtiuEfeito from "./SurtiuEfeito.jsx";
 import AnuncioLimitado from "./AnuncioLimitado.jsx";
+import JuntosPrecoAds from "./JuntosPrecoAds.jsx";
 
 // Painel do anúncio (remap 21/10/2026, aprovado pela prévia): TUDO de um
 // produto (ou kit / anúncio com vários itens) NUM canal — resumo, vendas,
@@ -258,7 +259,7 @@ export default function PainelAnuncio({ onToast }) {
         ))}
       </div>
 
-      {abaV === "resumo" && <AbaResumo l={l} v={v} vAnt={vAnt} adsJ={adsJ} pedP={pedP} de={de} hoje={hoje} dias={dias} irAba={setAba} cfgLoja={lojaCfg} />}
+      {abaV === "resumo" && <AbaResumo l={l} v={v} vAnt={vAnt} adsJ={adsJ} pedP={pedP} de={de} hoje={hoje} dias={dias} irAba={setAba} cfgLoja={lojaCfg} onToast={onToast} />}
       {abaV === "vendas" && <AbaVendas l={l} v={v} vAnt={vAnt} pedP={pedP} de={de} hoje={hoje} dias={dias} esc={esc} />}
       {abaV === "preco" && <AbaPreco l={l} esc={esc} onToast={onToast} />}
       {abaV === "rampa" && <AbaRampa l={l} cfgLoja={lojaCfg} />}
@@ -378,7 +379,7 @@ function LinhaCusto({ l, irAba }) {
   );
 }
 
-function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja }) {
+function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja, onToast }) {
   // "Ignorar" (05/11/2026): o aviso some daqui até a situação mudar.
   const ign = useAlertasIgnorados();
   const idDe = (a) => `painel|${l.itemId}|${l.canal?.id}|${a.area}`;
@@ -390,6 +391,7 @@ function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja }) {
   const est = l.rampa?.est;
   return (
     <>
+      {l.ads?.juntos && <JuntosPrecoAds b={l.ads} onToast={onToast} />}
       {top ? (
         <div className={`pa-agora st-borda-${top.tipo}`}>
           <Estado tipo={top.tipo}>{`${top.area} · ${ROTULO_ESTADO[top.tipo]}`}</Estado>
@@ -735,6 +737,7 @@ function AbaPreco({ l, esc, onToast }) {
   };
   return (
     <>
+      {l.ads?.juntos && <JuntosPrecoAds b={l.ads} onToast={onToast} />}
       {l.ads?.otimizar && <OtimizarCartao b={l.ads} onToast={onToast} />}
       <div className="pa-grid2">
         <div className="panel">

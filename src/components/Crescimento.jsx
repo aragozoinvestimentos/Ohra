@@ -55,6 +55,7 @@ import { saudeRampa } from "../lib/estados.js";
 import { useLembretes } from "../hooks/useLembretes.js";
 import { PRAZOS_PAUSA, pausaAtiva, pausarRampa, pausasDeRampa, retomarRampa } from "../lib/pausaRampa.js";
 import PromoAviso from "./PromoAviso.jsx";
+import JuntosPrecoAds from "./JuntosPrecoAds.jsx";
 
 const num = (v) => {
   const x = Number(String(v ?? "").replace(",", "."));
@@ -673,10 +674,16 @@ function RampaPreco({ dados, linhasAds, onVerAds, rampasH, regras, linhas, linha
       {selEhGrupo && (() => {
         const lg = linhasGrupo.find((g) => g.r.id === selId);
         const b = lg ? adsLinhaDe(lg, true) : null;
-        return b ? <OtimizarCartao b={b} onToast={onToast} /> : null;
+        return b ? (
+          <>
+            {b.juntos && <JuntosPrecoAds b={b} onToast={onToast} />}
+            <OtimizarCartao b={b} onToast={onToast} />
+          </>
+        ) : null;
       })()}
       <RampaGrupo linhasGrupo={linhasGrupo} dados={dados} hoje={hoje} onToast={onToast} selId={selId} setSelId={setSelId} linhasAds={linhasAds} onVerAds={onVerAds} soDetalhe />
 
+      {sel && adsLinhaDe(sel, false)?.juntos && <JuntosPrecoAds b={adsLinhaDe(sel, false)} onToast={onToast} />}
       {sel && adsLinhaDe(sel, false) && (sel.est.noAlvo || sel.est.acimaAtivo || sel.r.checklist?.otimizar?.ligado) && <OtimizarCartao b={adsLinhaDe(sel, false)} onToast={onToast} />}
       {escolherOtim && <EscolherOtimizarDialog linhas={linhasAds?.linhas || []} onCancelar={() => setEscolherOtim(false)} onEscolher={(b) => (setEscolherOtim(false), setLigarOtim(b.chave))} />}
       {ligarOtim && (() => {
