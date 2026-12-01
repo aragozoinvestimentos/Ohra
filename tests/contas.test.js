@@ -1849,3 +1849,15 @@ describe("preço × Ads juntos", () => {
     expect(c.estado.chave).toBe("aguardar");
   });
 });
+
+import { decisaoInicial } from "../src/lib/otimizarPreco.js";
+describe("Otimizar pra quem vende pouco mas sempre", () => {
+  it("11 vendas em 14 dias já entra (passo +5%)", () => {
+    const medir = (de, ate) => ({ un: de >= "2026-11-23" ? 6 : de >= "2026-11-16" ? (ate >= "2026-11-23" ? 11 : 5) : 20, lucro: 50, ads: 0 });
+    const d = decisaoInicial({ atual: 10.9, medir, hoje: "2026-11-30", ultimoDia: "2026-11-29" });
+    expect(d.v14).toBe(11);
+    expect(d.devagar).toBe(true);
+    expect(d.pode).toBe(true);
+    expect(d.passo).toBe(0.05);
+  });
+});

@@ -28,6 +28,7 @@ export const REGRAS_OTIMIZAR = {
   passoForte: 0.08,
   leituraDias: 7,
   minVendas: 15,
+  minVendasEntrada: 10, // 30/11/2026: vende pouco mas sempre (10–14 em 14 dias) também entra — passo +5%, decide com 15 vendas ou 21 dias
   meioDias: 14,
   meioVendas: 40,
   maxDias: 21,
@@ -115,8 +116,10 @@ export function decisaoInicial({ atual, grupo = false, medir, hoje, ultimoDia, s
   const hist = medir ? porDia(medir(somarDias(fim, -(nHist - 1)), fim), nHist) : null;
   const motivos = [];
   let bloqueio = null;
-  const okVendas = v14 >= regras.minVendas;
-  motivos.push({ ok: okVendas, bloqueia: !okVendas, texto: okVendas ? `${v14} vendas pagas nos últimos 14 dias` : `Só ${v14} vendas pagas nos últimos 14 dias (precisa de ${regras.minVendas} pra medir o efeito do preço)` });
+  const minEnt = num(regras.minVendasEntrada) || regras.minVendas;
+  const okVendas = v14 >= minEnt;
+  const devagar = okVendas && v14 < regras.minVendas;
+  motivos.push({ ok: okVendas, bloqueia: !okVendas, texto: okVendas ? `${v14} vendas pagas nos últimos 14 dias${devagar ? ` — vende pouco mas sempre: a medição vai até ${regras.minVendas} vendas ou ${regras.maxDias} dias` : ""}` : `Só ${v14} vendas pagas nos últimos 14 dias (precisa de ${minEnt} pra medir o efeito do preço)` });
   const okRitmo = ritmo != null && ritmo >= regras.ritmoEstavel;
   if (okVendas) motivos.push({ ok: okRitmo, bloqueia: !okRitmo, texto: okRitmo ? `Ritmo estável ou subindo (7 dias: ${u7} × ${a7} nos 7 antes)` : `Vendas caindo (7 dias: ${u7} × ${a7} nos 7 antes) — subir agora misturaria os efeitos` });
   const okNota = notaOk !== false && !(num(ruins7) > 0);
@@ -139,7 +142,7 @@ export function decisaoInicial({ atual, grupo = false, medir, hoje, ultimoDia, s
   const pode = motivos.every((m) => !m.bloqueia);
   const passo = regras.passo;
   const novo = proximoPreco(atual, passo, grupo);
-  return { pode, passo, novo, motivos, bloqueio, v14, ritmo, hist, fim };
+  return { pode, passo, novo, motivos, bloqueio, v14, ritmo, hist, fim, devagar };
 }
 
 /**
@@ -208,17 +211,21 @@ export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia
   const sobrouCorr = depois.sobrouDia / f;
   const r = antes.sobrouDia > 0 ? sobrouCorr / antes.sobrouDia : sobrouCorr > antes.sobrouDia ? 1.5 : null;
   const v = depois.vendas;
+  // Vende pouco mas sempre (antes com menos de 15 vendas em 14 dias): decide com 15 vendas
+  // ou aos 21 dias (se tiver pelo menos 10); sem isso, "pouca venda pra saber".
+  const devagar = !curto && antes.vendas * (14 / nA) < regras.minVendas;
+  const minEnt = num(regras.minVendasEntrada) || regras.minVendas;
   const med = { antes, depois, dias: n, vendas: v, razao: r, razaoBruta: antes.sobrouDia > 0 ? depois.sobrouDia / antes.sobrouDia : null, vendasRazao: vr, fator, antesDe, antesAte, depoisDe, depoisAte: fimDados, de: ult.de, para: ult.para, data: dPreco, refAds, leituraEm, confirmaEm };
   const linha = `Sobrou ${BRL(depois.sobrouDia)}/dia × ${BRL(antes.sobrouDia)}/dia antes${r != null ? ` (${pctTxt(r)}${fator ? " corrigido pela temporada" : ""})` : ""} · vendas ${depois.vendasDia.toFixed(1).replace(".", ",")}/dia × ${antes.vendasDia.toFixed(1).replace(".", ",")}/dia.`;
   const voltar = { acao: "voltar", novo: num(ult.de) };
   // Emergência (a partir do 3º dia).
   if (n >= regras.emergenciaDias && ((depois.sobrouDia < 0 && antes.sobrouDia >= 0) || (antes.vendasDia > 0 && vr != null && vr < 0.5)))
     return { ...comum, ...voltar, med, chave: "voltar-ja", tipo: "resolver", titulo: `Voltar já pra ${pt(ult.de)}`, texto: `${depois.sobrouDia < 0 ? "Depois da subida o anúncio está no prejuízo." : "As vendas caíram mais da metade."} ${linha}` };
-  if (v < minV && n >= regras.maxDias)
+  if (v < (devagar ? minEnt : minV) && n >= regras.maxDias)
     return { ...comum, med, chave: "pouca-venda", tipo: "decisao", acao: "manter", titulo: `Manter ${pt(a)}: pouca venda pra saber`, texto: `${v} vendas em ${n} dias no preço novo — não dá pra separar o efeito do preço do acaso. ${linha}` };
-  if (n < leit || v < minV) {
+  if (n < leit || (v < minV && !(devagar && n >= regras.maxDias))) {
     const falta = [n < leit ? `dia ${n} de ${leit}` : null, v < minV ? `${v} de ${minV} vendas` : null].filter(Boolean).join(" · ");
-    return { ...comum, med, chave: "medindo", tipo: "decisao", titulo: `Medindo ${pt(a)} · ${falta}`, texto: `Parcial: ${linha} Decide com ${leit} dias e ${minV} vendas pagas${refAds ? ` (contando de ${dm(refAds)}, quando o Ads mudou — os dois decidem juntos)` : ""}.`, decideEm: n < leit ? leituraEm : null };
+    return { ...comum, med, chave: "medindo", tipo: "decisao", titulo: `Medindo ${pt(a)} · ${falta}`, texto: `Parcial: ${linha} Decide com ${leit} dias e ${minV} vendas pagas${devagar ? ` (ou aos ${regras.maxDias} dias, com pelo menos ${minEnt})` : ""}${refAds ? ` (contando de ${dm(refAds)}, quando o Ads mudou — os dois decidem juntos)` : ""}.`, decideEm: n < leit ? leituraEm : null };
   }
   if (r != null && r >= regras.sobe) {
     const forte = vr != null && vr >= regras.procuraForte;

@@ -751,6 +751,39 @@ function useCalculoCrescimento() {
       const est = estadoLimitado({ cfg: limitadosCfg, chave, hoje, suspeita, gastoHoje });
       return est ? { ...est, chave, devolucoes: devol.size } : null;
     };
+    // GMV Max da Loja por produto (30/11/2026, lib/gmvLoja.js): o que a campanha da loja
+    // gastou em CADA produto entra no "sobrou por dia" do anúncio dele (Otimizar, efeito,
+    // teto) — pro produto que vende pela campanha da loja a medição também ser honesta.
+    const gmvPorSku = (() => {
+      const imp = [...(reais.importacoes || [])].filter((i) => i.ok && i.relatorio === "shopee:gmv" && i.dados?.janelas).sort((a2, b2) => String(b2.criado_em).localeCompare(String(a2.criado_em)))[0];
+      const m = new Map();
+      if (!imp) return m;
+      const skuDoId = new Map();
+      for (const d of desempenhos) for (const it of d.r?.itens || []) if (it.itemId && it.sku) skuDoId.set(String(it.itemId), normSku(it.sku));
+      for (const j of imp.dados.janelas || [])
+        for (const p of j.porItem || []) {
+          const sku = skuDoId.get(String(p.id));
+          if (!sku || !(Number(p.gasto) > 0)) continue;
+          const arr = m.get(sku) || [];
+          arr.push({ de: j.de, ate: j.ate, gasto: Number(p.gasto) || 0 });
+          m.set(sku, arr);
+        }
+      return m;
+    })();
+    const gmvNaJanela = (b, de, ate) => {
+      if (b.canal?.tipo !== "shopee" || b.tipo === "grupo") return 0;
+      const js = gmvPorSku.get(normSku(b.item?.sku)) || [];
+      let t = 0;
+      for (const j of js) {
+        const ini = j.de > de ? j.de : de;
+        const fim = j.ate < ate ? j.ate : ate;
+        if (fim < ini) continue;
+        const nJ = Math.max(1, (new Date(`${j.ate}T12:00:00`) - new Date(`${j.de}T12:00:00`)) / 864e5 + 1);
+        const nO = (new Date(`${fim}T12:00:00`) - new Date(`${ini}T12:00:00`)) / 864e5 + 1;
+        t += (j.gasto * nO) / nJ;
+      }
+      return t;
+    };
     const medidorDe = (b) => {
       const canal = b.canal;
       const casa = casaDe(b);
@@ -766,6 +799,8 @@ function useCalculoCrescimento() {
         const a = adsDaSemana(b.periodos, de, ate);
         if (a?.desconhecido) t.adsDesconhecido = true;
         else if (a) t.ads = Number(a.gasto) || 0;
+        t.gmvLoja = gmvNaJanela(b, de, ate);
+        t.ads += t.gmvLoja;
         return t;
       };
       let ultimoDia = null;

@@ -92,6 +92,7 @@ export function diagnosticoDoAnuncio({ l, d, ref, cfg, sazonal = null, v7 = 0, v
   const lucro = l.agora?.lucro ?? l.ads?.lucro ?? null;
   const preco = l.agora?.preco ?? l.ads?.preco ?? null;
   const vendas30 = num(l.vendas?.unidades);
+  const temKit = l.tipo === "kit" || (l.variacoes || []).length > 0;
   const irAnuncio = { aba: "anuncio", pedido: { itemId: l.itemId, canalId: l.canal?.id, aba: "anuncio" } };
   const irPreco = { aba: "anuncio", pedido: { itemId: l.itemId, canalId: l.canal?.id, aba: "preco" } };
   const irAds = { aba: "anuncio", pedido: { itemId: l.itemId, canalId: l.canal?.id, aba: "ads" } };
@@ -267,8 +268,11 @@ export function diagnosticoDoAnuncio({ l, d, ref, cfg, sazonal = null, v7 = 0, v
         titulo: "Vende bastante, mas lucra pouco por venda",
         evidencia: [`${vendas30} vendas em 30 dias`, `margem ${pct(marg)} no preço de agora (desejada ${pct(num(cfg.margemDesejada))})`],
         impacto: `Subir R$ 1 de lucro por venda daria ≈ ${brl(vendas30)} a mais por mês nesse ritmo.`,
-        acao: "Revise custo e preço, e ofereça kit pra subir o valor do pedido.",
-        como: ["Confira o custo (filamento mais barato? Estoque e compras → Materiais)", "Veja se o preço salvo ainda está certo (Preços salvos)", "Kit 2/kit 3 no 2º Por quantidade"],
+        // 30/11/2026: anúncio que JÁ tem kit (variações no canal, ou é um kit) → o caminho é o preço.
+        acao: temKit ? "O anúncio já tem kit: teste subir o preço aos poucos com o Otimizar preço (o kit sobe junto)." : "Revise custo e preço, e ofereça kit pra subir o valor do pedido.",
+        como: temKit
+          ? ["Painel do anúncio → Preço → Otimizar preço: liga e sobe +5%, mede o que sobrou por dia antes × depois", "Confira o custo (filamento mais barato? Estoque e compras → Materiais)", "As variações do mesmo anúncio sobem no mesmo % — só a promo muda na plataforma"]
+          : ["Confira o custo (filamento mais barato? Estoque e compras → Materiais)", "Veja se o preço salvo ainda está certo (Preços salvos)", "Kit 2/kit 3 no 2º Por quantidade"],
         ir: irPreco,
         rotulo: "Ver preço",
         reavaliar: "30 dias",
