@@ -104,6 +104,14 @@ export default function Crescimento({ onToast }) {
       if (p.sub) trocarSubAba("ohra:crescimento-sub", p.sub);
       if (p.rampaId) setSelId(p.rampaId);
       if (p.adsChave) setAdsChave(p.adsChave);
+      if (p.afSub) {
+        try {
+          localStorage.setItem("ohra:afiliados-sub", p.afSub);
+        } catch {
+          /* sem localStorage */
+        }
+        window.dispatchEvent(new CustomEvent("ohra:af-sub", { detail: p.afSub }));
+      }
     };
     aplicar(pegarPedido("crescimento"));
     const ouvir = (e) => e.detail.aba === "crescimento" && aplicar(pegarPedido("crescimento"));

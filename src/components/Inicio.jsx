@@ -1,4 +1,4 @@
-import { autoTesteAfiliados } from "../lib/afiliadosShopee.js";
+import { afiliadosQueVendem, autoTesteAfiliados, avisoConvidarAfiliados, juntarConversoes } from "../lib/afiliadosShopee.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { comCupomAtivo, cuponsAtivos } from "../lib/cupomLoja.js";
 import { anunciosDaCampanha, situacaoDosAnuncios, avisosCampanhas, campanhaVigente, RESERVA_LIVE_PADRAO } from "../lib/campanhas.js";
@@ -343,7 +343,13 @@ export default function Inicio({ onIrPara, onToast }) {
     const info = { canal: canalAf.nome, comissao, sugerida: sug.sugerida, teto: sug.teto, minimo: minimoAfiliado(dados.cfgLoja), resultado, amostras, linhas: linhasL.map((l) => ({ nome: l.item.nome, max: maxSeguroDoItem(l), propria: l.propria, desligado: !!l.desligado })) };
     return { avisos: avisosComissaoLoja({ linhas: linhasL, canal: canalAf, comissao, resultado, testes: afTestes, hoje, autoTeste: autoTesteAfiliados({ importacoes: pedImpAf.importacoes || [], pedidos: pedidosValidos }) }), info };
   }, [dados.canais, dados.cfgLoja, linhasAf, pedidosValidos, af.config, af.registros, af.parceiros, itens, afTestes, hoje, gruposAnuncio, soNoGrupo, cobraNoCanal, pedImpAf.importacoes]);
-  const afLoja = afLojaTudo.avisos;
+  // "Vale convidar" (01/12/2026): afiliados do relatório da Shopee que vendem bem e não são parceiros.
+  const afConvidar = useMemo(() => {
+    const conv = juntarConversoes(pedImpAf.importacoes || []);
+    if (!conv.length) return null;
+    return avisoConvidarAfiliados(afiliadosQueVendem({ conversoes: conv, pedidos: pedidosValidos, parceiros: af.parceiros, hoje }));
+  }, [pedImpAf.importacoes, pedidosValidos, af.parceiros, hoje]);
+  const afLoja = useMemo(() => (afConvidar ? [...afLojaTudo.avisos, afConvidar] : afLojaTudo.avisos), [afLojaTudo.avisos, afConvidar]);
 
   // --- Pra fazer + status ---
   // Venda direta (Orgânico): preço velho ou custo subiu → "vale revisar o preço?"

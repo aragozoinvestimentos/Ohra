@@ -314,3 +314,120 @@ export function textoPeriodoAfiliados(p) {
   const pq = p.pendenteDesde && p.pendenteDesde <= p.de ? ` — começa no pedido pendente mais antigo (${p.pendentes} ainda pendente${p.pendentes > 1 ? "s" : ""}), pra ele atualizar` : "";
   return `Próximo envio: exporte de ${dm(p.de)} a ${dm(p.ate)}${pq}. Repetir dias não soma 2×.`;
 }
+
+// ---------- Quem já vende pra você (01/12/2026, pedido do Gustavo) ----------
+// Pelo relatório de conversão: cada afiliado (nome de usuário) com pedidos, unidades,
+// valor, lucro depois da comissão (pedidos da Olist pela ordem_compra), produtos, origem,
+// última venda e tendência (30 dias × 30 antes). "Vale convidar" = ≥ CONVIDAR_PEDIDOS
+// pedidos concluídos na janela, lucro depois da comissão > 0 e ainda não é parceiro.
+export const CONVIDAR_PEDIDOS = 3;
+export const CONVIDAR_DIAS = 90;
+export const normArroba = (s) => norm(String(s || "").replace(/^@+/, "")).replace(/\s+/g, "");
+
+/**
+ * conversoes = juntarConversoes(...); pedidos = linhas enriquecidas; parceiros = tabela afiliados.
+ * dias = janela (null = tudo). → [{ afiliado, concluidos, pendentes, unidades, compra, despesas,
+ *   lucroDepois, semLucro, diretos, indiretos, produtos [{ id, nome, unidades }], origens [{ nome, n }],
+ *   ultima, recente, antes, tendencia "subindo"|"caindo"|"igual"|null, parceiro, vale }]
+ */
+export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = [], hoje, dias = CONVIDAR_DIAS, nomeDe = null }) {
+  const de = dias && hoje ? somarDiasT(hoje, -(dias - 1)) : null;
+  const d30 = hoje ? somarDiasT(hoje, -29) : null;
+  const d60 = hoje ? somarDiasT(hoje, -59) : null;
+  const porOrdem = new Map();
+  for (const p of pedidos || []) {
+    if (!p.ordem_compra || !p.valido) continue;
+    const k = String(p.ordem_compra).trim();
+    if (!porOrdem.has(k)) porOrdem.set(k, []);
+    porOrdem.get(k).push(p);
+  }
+  const parc = new Map((parceiros || []).map((p) => [normArroba(p.nome), p]));
+  // Pedido → estado (um pedido com várias linhas conta uma vez).
+  const ped = new Map();
+  for (const x of conversoes || []) {
+    if (!x.afiliado) continue;
+    const a = ped.get(x.pedido) || { pedido: x.pedido, afiliado: x.afiliado, data: x.data, status: x.status, compra: 0, despesas: 0, direto: false, origem: x.origem, linhas: [] };
+    if (x.status === "concluido") a.status = "concluido";
+    else if (a.status !== "concluido" && x.status === "pendente") a.status = "pendente";
+    a.compra += x.compra;
+    a.despesas += x.despesas;
+    a.direto = a.direto || x.direto;
+    a.linhas.push(x);
+    ped.set(x.pedido, a);
+  }
+  const afs = new Map();
+  for (const a of ped.values()) {
+    if (a.status !== "concluido" && a.status !== "pendente") continue;
+    const f = afs.get(a.afiliado) || { afiliado: a.afiliado, concluidos: 0, pendentes: 0, unidades: 0, compra: 0, despesas: 0, lucroDepois: 0, semLucro: false, diretos: 0, indiretos: 0, produtos: new Map(), origens: new Map(), ultima: null, recente: 0, antes: 0 };
+    // Tendência: pedidos (concluídos + pendentes) nos últimos 30 dias × os 30 antes.
+    if (d30 && a.data >= d30) f.recente++;
+    else if (d60 && a.data >= d60) f.antes++;
+    if (!f.ultima || a.data > f.ultima) f.ultima = a.data;
+    afs.set(a.afiliado, f);
+    if (de && a.data < de) continue;
+    if (a.status === "pendente") {
+      f.pendentes++;
+      continue;
+    }
+    f.concluidos++;
+    f.compra += a.compra;
+    f.despesas += a.despesas;
+    if (a.direto) f.diretos++;
+    else f.indiretos++;
+    if (a.origem) f.origens.set(a.origem, (f.origens.get(a.origem) || 0) + 1);
+    const ls = porOrdem.get(a.pedido) || [];
+    if (!ls.length) f.semLucro = true;
+    f.lucroDepois += ls.reduce((t, p) => t + (Number(p.lucro) || 0), 0);
+    if (ls.length)
+      for (const p of ls) {
+        const id = p.id_item || p.item?.id || `shopee:${a.linhas[0]?.produto}`;
+        const nome = (nomeDe && nomeDe(p)) || p.item?.nome || a.linhas[0]?.produto || "—";
+        const x = f.produtos.get(id) || { id, nome, unidades: 0 };
+        x.unidades += Number(p.q) || 0;
+        f.produtos.set(id, x);
+      }
+    else
+      for (const l of a.linhas) {
+        const id = `shopee:${l.produto}`;
+        const x = f.produtos.get(id) || { id, nome: l.produto || "—", unidades: 0 };
+        x.unidades += Number(l.qtd) || 0;
+        f.produtos.set(id, x);
+      }
+    f.unidades += ls.length ? ls.reduce((t, p) => t + (Number(p.q) || 0), 0) : a.linhas.reduce((t, l) => t + (Number(l.qtd) || 0), 0);
+  }
+  return [...afs.values()]
+    .filter((f) => f.concluidos || f.pendentes)
+    .map((f) => {
+      const parceiro = parc.get(normArroba(f.afiliado)) || null;
+      const tendencia = f.recente + f.antes < 2 ? null : f.recente > f.antes * 1.2 ? "subindo" : f.recente < f.antes * 0.8 ? "caindo" : "igual";
+      return {
+        ...f,
+        compra: r2(f.compra),
+        despesas: r2(f.despesas),
+        lucroDepois: r2(f.lucroDepois),
+        produtos: [...f.produtos.values()].sort((a, b) => b.unidades - a.unidades),
+        origens: [...f.origens.entries()].map(([nome, n]) => ({ nome, n })).sort((a, b) => b.n - a.n),
+        tendencia,
+        parceiro,
+        vale: !parceiro && f.concluidos >= CONVIDAR_PEDIDOS && f.lucroDepois > 0,
+      };
+    })
+    .sort((a, b) => Number(b.vale) - Number(a.vale) || b.concluidos - a.concluidos || b.lucroDepois - a.lucroDepois);
+}
+
+/** Aviso único do Início: afiliados que valem convidar e venderam nos últimos 30 dias. */
+export function avisoConvidarAfiliados(lista, { ignorados = [] } = {}) {
+  const vale = (lista || []).filter((f) => f.vale && f.recente > 0 && !ignorados.includes(normArroba(f.afiliado)));
+  if (!vale.length) return null;
+  const nomes = vale.slice(0, 3).map((f) => `@${String(f.afiliado).replace(/^@+/, "")} (${f.concluidos} pedidos)`).join(", ");
+  return {
+    id: `af|convidar|${vale.map((f) => normArroba(f.afiliado)).sort().join(",")}`,
+    grupo: "oportunidade",
+    ordem: 4,
+    tom: "good",
+    titulo: vale.length === 1 ? `Afiliado: @${String(vale[0].afiliado).replace(/^@+/, "")} vende bem pra você — vale convidar?` : `Afiliados: ${vale.length} vendem bem pra você — vale convidar?`,
+    texto: `${nomes}${vale.length > 3 ? ` e mais ${vale.length - 3}` : ""} nos últimos ${CONVIDAR_DIAS} dias, com lucro depois da comissão. Convide como parceiro e mande uma amostra.`,
+    ir: { aba: "crescimento", pedido: { sub: "afiliados", afSub: "parceiros" } },
+    rotulo: "Ver quem vende",
+  };
+}

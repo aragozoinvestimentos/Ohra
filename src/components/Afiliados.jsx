@@ -1,10 +1,10 @@
 import { useLembrado } from "../hooks/useLembrado.js";
 import { usePedidos } from "../hooks/usePedidos.js";
-import { juntarConversoes } from "../lib/afiliadosShopee.js";
+import { CONVIDAR_DIAS, CONVIDAR_PEDIDOS, afiliadosQueVendem, juntarConversoes } from "../lib/afiliadosShopee.js";
 import { assinarSede, lerSede } from "../lib/sedeDados.js";
 import { MarcaAba } from "./RampaAgora.jsx";
 import GraficoOrigem from "./GraficoOrigem.jsx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { supabase } from "../lib/supabaseClient.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { BRL } from "../lib/format.js";
@@ -18,6 +18,7 @@ import {
   resumoParceiro,
   statusEfetivo,
   sugestoesAfiliado,
+  padraoDoCanal,
   periodosDeAdsDaLoja,
   vendasPorOrigemReais,
 } from "../lib/afiliados.js";
@@ -59,6 +60,12 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
       return false;
     }
   });
+  // Aviso "vale convidar" do Início abre direto a aba Parceiros (Crescimento grava a sub e avisa).
+  useEffect(() => {
+    const ouvir = (e) => e.detail && (setIrTeste(false), setSubLembrada(e.detail));
+    window.addEventListener("ohra:af-sub", ouvir);
+    return () => window.removeEventListener("ohra:af-sub", ouvir);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ouvir = () => setIrTeste(true);
     window.addEventListener("ohra:af-teste", ouvir);
@@ -75,7 +82,7 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
     const ORD = { resolver: 3, atencao: 2, oportunidade: 1 };
     for (const p of sede.pendencias || []) {
       if (!String(p.id).startsWith("af|")) continue;
-      const k = /^af\|(divulgou|amostra)\|/.test(p.id) ? "parceiros" : /^af\|prejuizo/.test(p.id) ? "resultado" : "comissao";
+      const k = /^af\|(divulgou|amostra|convidar)\|/.test(p.id) ? "parceiros" : /^af\|prejuizo/.test(p.id) ? "resultado" : "comissao";
       const t = p.grupo === "resolver" ? "resolver" : p.grupo === "oportunidade" ? "oportunidade" : "atencao";
       if (!m[k] || ORD[t] > ORD[m[k]]) m[k] = t;
     }
@@ -84,6 +91,28 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
   const ped = usePedidos();
   const conversoes = useMemo(() => juntarConversoes(ped.importacoes || []), [ped.importacoes]);
   const [excluir, setExcluir] = useState(null);
+  const [perVende, setPerVende] = useState(String(CONVIDAR_DIAS));
+  const [abertoAf, setAbertoAf] = useState(null);
+  const vendem = useMemo(
+    () => afiliadosQueVendem({ conversoes, pedidos, parceiros, hoje, dias: perVende === "tudo" ? null : Number(perVende) }),
+    [conversoes, pedidos, parceiros, hoje, perVende]
+  );
+  const canalShopee = (canais || []).find((c) => c.tipo === "shopee") || null;
+  function convidar(f) {
+    const am = f.produtos.find((x) => /^[pvk]:/.test(x.id));
+    const rede = f.origens[0]?.nome || "";
+    setParceiroForm({
+      inicial: {
+        nome: `@${String(f.afiliado).replace(/^@+/, "")}`,
+        rede,
+        canal_id: canalShopee?.id,
+        comissao: canalShopee ? padraoDoCanal(config, canalShopee.id).comissao ?? null : null,
+        amostra_item: am?.id || "",
+        status: "convidado",
+        observacao: `Já vendia pra loja antes da parceria: ${f.concluidos} pedidos (${BRL(f.compra)}) — ${f.produtos.slice(0, 3).map((x) => `${x.nome} ${x.unidades}`).join(", ")}`,
+      },
+    });
+  }
 
   // Comissão da LOJA (29/10/2026): as sugestões de item (ativar/usar/subir/descer) saíram — ficam
   // só as dos parceiros (amostra, marcar divulgou).
@@ -184,6 +213,7 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
       {sub === "comissao" && <ComissaoLoja dados={dados} linhasAf={linhasAf} config={config} pedidos={pedidos} registros={registros} mapaAf={mapaAf} lojaId={lojaId} hoje={hoje} onToast={onToast} />}
       {sub === "parceiros" && (
         <>
+      <QuemVende vendem={vendem} temRelatorio={conversoes.length > 0} per={perVende} setPer={setPerVende} aberto={abertoAf} setAberto={setAbertoAf} onConvidar={convidar} onVerParceiro={(p) => setParceiroForm({ parceiro: p })} />
       <div className="panel">
         <h3 className="section-title">
           <span>Sugestões</span>
@@ -373,17 +403,17 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
 function ParceiroDialog({ parceiro, inicial, itens, canais, mapaAf, hoje, lojaId, onToast, onClose }) {
   const base = parceiro || {};
   const [f, setF] = useState(() => ({
-    nome: base.nome || "",
-    rede: base.rede || "",
+    nome: base.nome || inicial.nome || "",
+    rede: base.rede || inicial.rede || "",
     nicho: base.nicho || "",
     canal_id: base.canal_id || inicial.canal_id || canais[0]?.id || "",
     comissao: base.comissao != null ? String(Math.round(num(base.comissao) * 1000) / 10).replace(".", ",") : inicial.comissao != null ? String(Math.round(inicial.comissao * 100)) : "",
-    status: base.status || (inicial.amostra_item ? "amostra" : "convidado"),
+    status: base.status || inicial.status || (inicial.amostra_item ? "amostra" : "convidado"),
     amostra_item: base.amostra_item_id ? idPrefixado(base.amostra_item_tipo, base.amostra_item_id) : inicial.amostra_item || "",
     amostra_qtd: String(base.amostra_qtd || 1),
-    amostra_data: base.amostra_data || (inicial.amostra_item ? hoje : ""),
+    amostra_data: base.amostra_data || (inicial.amostra_item && inicial.status !== "convidado" ? hoje : ""),
     amostra_frete: base.amostra_frete != null ? String(base.amostra_frete).replace(".", ",") : "",
-    observacao: base.observacao || "",
+    observacao: base.observacao || inicial.observacao || "",
   }));
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const grupos = useMemo(() => gruposDoSeletor(itens), [itens]);
@@ -496,5 +526,122 @@ function ParceiroDialog({ parceiro, inicial, itens, canais, mapaAf, hoje, lojaId
         <input type="text" value={f.observacao} onChange={set("observacao")} />
       </div>
     </EditarDialog>
+  );
+}
+
+// "Quem já vende pra você" (01/12/2026): afiliados do relatório de conversão da Shopee,
+// pra achar quem vale virar parceiro. Só lê (lib/afiliadosShopee.js → afiliadosQueVendem).
+const ROT_TEND = { subindo: "↑ subindo", caindo: "↓ caindo", igual: "→ estável" };
+function QuemVende({ vendem, temRelatorio, per, setPer, aberto, setAberto, onConvidar, onVerParceiro }) {
+  const vale = vendem.filter((f) => f.vale).length;
+  const arroba = (a) => `@${String(a).replace(/^@+/, "")}`;
+  return (
+    <div className="panel">
+      <h3 className="section-title">
+        <span>
+          Quem já vende pra você
+          <Ajuda texto={`Afiliados que já trouxeram pedidos, pelo relatório de conversão da Shopee (Atualizar dados → Shopee → Afiliados). “Vale convidar” = pelo menos ${CONVIDAR_PEDIDOS} pedidos concluídos no período, lucro depois da comissão e ainda não é seu parceiro. Direto = vendeu o produto do link dele; indireto = o cliente entrou pelo link e comprou outro produto seu. Só aparece quem já vendeu — quem divulga e não vende a Shopee não exporta. O arquivo não traz contato: o convite é pela Shopee ou pela rede dele.`} />
+        </span>
+        <span className="h3-contagem">
+          <select value={per} onChange={(e) => setPer(e.target.value)}>
+            <option value="30">últimos 30 dias</option>
+            <option value="90">últimos 90 dias</option>
+            <option value="tudo">tudo</option>
+          </select>
+        </span>
+      </h3>
+      {!temRelatorio ? (
+        <div className="alerta alerta-neutro">
+          <b>Importe o relatório de afiliados da Shopee</b> em Atualizar dados → Shopee → “Afiliados (conversão de pedidos)”: aí aparece aqui quem já vende os seus produtos.
+        </div>
+      ) : !vendem.length ? (
+        <div className="empty">Nenhum afiliado vendeu pra você neste período.</div>
+      ) : (
+        <>
+          {vale > 0 && (
+            <p className="hint">
+              <b className="st st-oportunidade">↑ {vale} {vale === 1 ? "vale convidar" : "valem convidar"}</b> — vendem bem e deixam lucro depois da comissão.
+            </p>
+          )}
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Afiliado</th>
+                  <th className="num">Pedidos</th>
+                  <th className="num">Unidades</th>
+                  <th className="num">Vendeu</th>
+                  <th className="num">Seu lucro (depois da comissão)</th>
+                  <th>O que vende</th>
+                  <th>Última · tendência</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {vendem.map((f) => (
+                  <Fragment key={f.afiliado}>
+                    <tr className="linha-clicavel" onClick={() => setAberto(aberto === f.afiliado ? null : f.afiliado)}>
+                      <td>
+                        <b>{arroba(f.afiliado)}</b>
+                        {f.origens.length > 0 && <div className="muted-cel">{f.origens.map((o) => o.nome).join(" · ")}</div>}
+                      </td>
+                      <td className="num">
+                        {f.concluidos}
+                        {f.pendentes > 0 && <div className="muted-cel">+{f.pendentes} pendente{f.pendentes === 1 ? "" : "s"}</div>}
+                      </td>
+                      <td className="num">{f.unidades}</td>
+                      <td className="num">{BRL(f.compra)}</td>
+                      <td className={`num${f.lucroDepois < 0 ? " neg" : ""}`}>
+                        {f.concluidos ? BRL(f.lucroDepois) : "—"}
+                        {f.semLucro && f.concluidos > 0 && <div className="muted-cel">pedido sem par na Olist</div>}
+                      </td>
+                      <td>
+                        {f.produtos.slice(0, 2).map((x) => `${x.nome} ${x.unidades}`).join(" · ")}
+                        {f.produtos.length > 2 && <span className="muted-cel"> +{f.produtos.length - 2}</span>}
+                      </td>
+                      <td>
+                        {dataBR(f.ultima)}
+                        {f.tendencia && <div className="muted-cel">{ROT_TEND[f.tendencia]}</div>}
+                      </td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {f.parceiro ? (
+                          <button type="button" className="link-btn" onClick={() => onVerParceiro(f.parceiro)}>
+                            <span className="st st-info">já é parceiro</span>
+                          </button>
+                        ) : (
+                          <>
+                            {f.vale && <span className="st st-oportunidade">↑ vale convidar</span>}{" "}
+                            <button type="button" className={`btn btn-mini${f.vale ? " primary" : ""}`} onClick={() => onConvidar(f)}>
+                              Convidar como parceiro
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                    {aberto === f.afiliado && (
+                      <tr className="linha-detalhe">
+                        <td colSpan={8}>
+                          <div className="detalhe-cel">
+                            <div>
+                              <b>Pedidos:</b> {f.diretos} direto{f.diretos === 1 ? "" : "s"} (vendeu o produto do link) · {f.indiretos} indireto{f.indiretos === 1 ? "" : "s"} (entrou pelo link e comprou outro) · comissão + taxa {BRL(f.despesas)}
+                            </div>
+                            <div>
+                              <b>Últimos 30 dias:</b> {f.recente} pedido{f.recente === 1 ? "" : "s"} · 30 dias antes: {f.antes}
+                            </div>
+                            <div>
+                              <b>Produtos:</b> {f.produtos.map((x) => `${x.nome} (${x.unidades})`).join(" · ") || "—"}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

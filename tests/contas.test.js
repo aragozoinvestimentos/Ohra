@@ -1874,3 +1874,38 @@ describe("sobra por venda depois de todo o Ads", () => {
     expect(sobraPorVenda({ porItem, principalId: "p:1", ads: {}, minimo: 1.5 }).estado).toBe("ok"); // sem Ads: o aviso de preço cuida
   });
 });
+
+describe("Quem já vende pra você (afiliados)", () => {
+  it("conta pedidos por afiliado, marca quem vale convidar e quem já é parceiro", async () => {
+    const { afiliadosQueVendem, avisoConvidarAfiliados } = await import("../src/lib/afiliadosShopee.js");
+    const conv = [];
+    const pedidos = [];
+    const add = (pedido, afiliado, data, status = "concluido") => {
+      conv.push({ chave: pedido, pedido, afiliado, data, status, compra: 30, despesas: 1.4, direto: true, origem: "Instagram", produto: "Kit", qtd: 1 });
+      pedidos.push({ ordem_compra: pedido, valido: true, lucro: 8, q: 1, id_item: "p:kit", item: { nome: "Kit Presépio" } });
+    };
+    add("A1", "fulana", "2026-11-25");
+    add("A2", "fulana", "2026-11-20");
+    add("A3", "fulana", "2026-11-10");
+    add("A4", "fulana", "2026-11-29", "pendente");
+    add("B1", "beltrano", "2026-11-26");
+    add("C1", "ciclano", "2026-11-01");
+    add("C2", "ciclano", "2026-11-02");
+    add("C3", "ciclano", "2026-11-03");
+    const lista = afiliadosQueVendem({ conversoes: conv, pedidos, parceiros: [{ nome: "@Ciclano" }], hoje: "2026-12-01" });
+    const f = lista.find((x) => x.afiliado === "fulana");
+    expect(f.concluidos).toBe(3);
+    expect(f.pendentes).toBe(1);
+    expect(f.lucroDepois).toBe(24);
+    expect(f.vale).toBe(true);
+    expect(f.produtos[0].nome).toBe("Kit Presépio");
+    expect(lista.find((x) => x.afiliado === "beltrano").vale).toBe(false);
+    const c = lista.find((x) => x.afiliado === "ciclano");
+    expect(c.parceiro).toBeTruthy();
+    expect(c.vale).toBe(false);
+    expect(lista[0].afiliado).toBe("fulana");
+    const av = avisoConvidarAfiliados(lista);
+    expect(av.titulo).toMatch(/@fulana/);
+    expect(av.grupo).toBe("oportunidade");
+  });
+});
