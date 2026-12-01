@@ -291,6 +291,17 @@ export default function PaginaProduto({ onToast, onEditar }) {
                       {l.vendasItem.via.length > 0 && ` (${l.vendasItem.via.map((g) => `${g.unidades} via ${g.nome}`).join(", ")})`}
                       {l.adsNum?.retorno != null ? ` · Ads ${String(Math.round(l.adsNum.retorno * 10) / 10).replace(".", ",")}×` : ""}
                     </span>
+                    {l.ads?.sobra && (() => {
+                      const sv = l.ads.sobra;
+                      const s1 = sv.decide === "item" && sv.principal ? sv.principal.sobra : sv.total.sobra;
+                      const cor = s1 <= 0 ? "neg" : s1 < sv.minimo - 0.004 ? "baixo-min" : "pos";
+                      return (
+                        <span className="muted-cel">
+                          por venda: lucro {BRL(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)} − Ads {BRL(sv.adsVenda)} = <b className={cor}>sobra {s1 < 0 ? "−" : ""}{BRL(Math.abs(s1))}</b>
+                          {sv.itens.length > 1 ? ` · anúncio inteiro ${sv.total.sobra < 0 ? "−" : ""}${BRL(Math.abs(sv.total.sobra))}` : ""}
+                        </span>
+                      );
+                    })()}
                     {l.variacoes?.length > 0 && <span className="muted-cel">{l.variacoes.map((v) => v.nomeVariacao || v.nome).join(" · ")}</span>}
                   </button>
                 );

@@ -323,6 +323,101 @@ function irPara(ir, irAba) {
   else if (ir.aba) irAba(ir.aba);
 }
 
+// Sobra por venda depois de todo o Ads (30/11/2026, lib/sobraVenda.js).
+const brlS = (v) => `${v < 0 ? "−" : ""}${BRL(Math.abs(v))}`;
+const corSobra = (sv, v) => (v <= 0 ? "neg" : v < sv.minimo - 0.004 ? "baixo-min" : "pos");
+function LinhaSobra({ sv, irAba }) {
+  if (!sv) return null;
+  const quem = sv.decide === "item" && sv.principal ? sv.principal : null;
+  const lucroV = quem ? quem.lucroVenda : sv.total.lucroVenda;
+  return (
+    <tr className="linha-clicavel" onClick={() => irAba("preco")}>
+      <td>Por venda</td>
+      <td>
+        <span className={corSobra(sv, sv.sobra)}>
+          <b>sobra {brlS(sv.sobra)}</b>
+        </span>{" "}
+        <span className="muted-cel">
+          {quem ? `${quem.nome}: ` : "anúncio inteiro: "}lucro {brlS(lucroV)} − Ads {brlS(sv.adsVenda)} (próprio {BRL(sv.adsProprio)} + GMV Max da Loja {BRL(sv.adsGmv)} em 30 dias) · {sv.vendas} venda{sv.vendas === 1 ? "" : "s"}
+          {sv.sobra < sv.minimo - 0.004 ? ` · abaixo do seu mínimo ${BRL(sv.minimo)}` : ""}
+        </span>
+      </td>
+    </tr>
+  );
+}
+function QuadroSobra({ sv }) {
+  if (!sv || !sv.itens.length) return null;
+  return (
+    <div className="panel">
+      <h3>
+        Por venda, depois de todo o Ads <span className="dir">últimos 30 dias · pedidos pagos</span>
+      </h3>
+      <div className="pa-corpo">
+        <div className="conta-sobra">
+          <div>
+            <small>Lucro por venda</small>
+            <b>{brlS(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)}</b>
+          </div>
+          <span className="op">−</span>
+          <div>
+            <small>Ads por venda</small>
+            <b>{brlS(sv.adsVenda)}</b>
+          </div>
+          <span className="op">=</span>
+          <div className={`fim ${corSobra(sv, sv.sobra)}`}>
+            <small>Sobra por venda</small>
+            <b>{brlS(sv.sobra)}</b>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item do anúncio</th>
+                <th className="num">Vendas 30d</th>
+                <th className="num">Lucro/venda</th>
+                <th className="num">Ads/venda</th>
+                <th className="num">Sobra/venda</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sv.itens.map((x) => (
+                <tr key={x.id}>
+                  <td>{x.nome}</td>
+                  <td className="num">{x.vendas}</td>
+                  <td className="num">{brlS(x.lucroVenda)}</td>
+                  <td className="num">{brlS(sv.adsVenda)}</td>
+                  <td className="num">
+                    <span className={corSobra(sv, x.sobra)}>{brlS(x.sobra)}</span>
+                  </td>
+                </tr>
+              ))}
+              {sv.itens.length > 1 && (
+                <tr>
+                  <td>
+                    <b>Anúncio inteiro</b> <span className="muted-cel">pelo mix real das vendas</span>
+                  </td>
+                  <td className="num">
+                    <b>{sv.vendas}</b>
+                  </td>
+                  <td className="num">{brlS(sv.total.lucroVenda)}</td>
+                  <td className="num">{brlS(sv.adsVenda)}</td>
+                  <td className="num">
+                    <b className={corSobra(sv, sv.total.sobra)}>{brlS(sv.total.sobra)}</b>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="hint">
+          Ads por venda = (Ads próprio {BRL(sv.adsProprio)} + o que a GMV Max da Loja gastou neste produto {BRL(sv.adsGmv)}) ÷ {sv.vendas} vendas pagas{sv.adsDesconhecido ? " — falta o CSV do Ads de alguns dias, o número pode estar baixo" : ""}. Mínimo de lucro por venda: {BRL(sv.minimo)}.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 // "Custo mudou" (29/11/2026): custo de hoje × custo do dia em que o preço foi salvo,
 // e o que mudou no cadastro desde então (lib/alteracoesCusto.js). "✓ visto" = o mesmo de Preços salvos.
 function LinhaCusto({ l, irAba }) {
@@ -450,6 +545,7 @@ function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja, onT
                 </tr>
               ))}
               <LinhaCusto l={l} irAba={irAba} />
+              <LinhaSobra sv={l.ads?.sobra} irAba={irAba} />
               {!acoes.some((a) => a.area === "Preço") && (
                 <tr className="linha-clicavel" onClick={() => irAba("preco")}>
                   <td>Preço</td>
@@ -522,6 +618,7 @@ function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja, onT
           <GraficoDiario pedidos={pedP} de={de} ate={hoje} altura={110} />
         </div>
       </div>
+      <QuadroSobra sv={l.ads?.sobra} />
       <div className="panel">
         <h3>
           Diagnóstico comercial{" "}

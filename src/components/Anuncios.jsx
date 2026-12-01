@@ -107,6 +107,7 @@ export default function Anuncios() {
                   <th>Anúncio</th>
                   <th className="num">Preço agora</th>
                   <th className="num">Lucro/venda</th>
+                  <th className="num" title="Lucro por venda − Ads por venda (próprio + GMV Max da Loja), últimos 30 dias">Sobra/venda</th>
                   <th className="num">Vendas 30 dias</th>
                   <th>Rampa</th>
                   <th className="num">Ads</th>
@@ -137,6 +138,21 @@ export default function Anuncios() {
                       <td className={`num${l.agora && l.agora.lucro < 0 ? " neg" : ""}`}>
                         {l.agora ? BRL(l.agora.lucro) : "—"}
                         {l.agora?.margem != null && <div className="sub-num">{PCT(l.agora.margem)}</div>}
+                      </td>
+                      <td className="num">
+                        {(() => {
+                          const sv = l.ads?.sobra;
+                          if (!sv) return <span className="muted-cel">—</span>;
+                          const cor = (v) => (v <= 0 ? "neg" : v < sv.minimo - 0.004 ? "baixo-min" : "");
+                          const s1 = sv.decide === "item" && sv.principal ? sv.principal.sobra : sv.total.sobra;
+                          return (
+                            <>
+                              <span className={cor(s1)}>{s1 < 0 ? "−" : ""}{BRL(Math.abs(s1))}</span>
+                              {sv.itens.length > 1 && <div className="sub-num">anúncio {sv.total.sobra < 0 ? "−" : ""}{BRL(Math.abs(sv.total.sobra))}</div>}
+                              {sv.adsGmv > 0 && <div className="sub-num">GMV da loja</div>}
+                            </>
+                          );
+                        })()}
                       </td>
                       <td className="num">
                         {l.vendas.unidades ? (

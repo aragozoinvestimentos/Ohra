@@ -715,6 +715,11 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - Otimizar: `REGRAS_OTIMIZAR.minVendasEntrada` 10 — 10–14 vendas pagas em 14 dias também entra (`decisaoInicial().devagar`, passo +5%); medindo com o "antes" < 15 vendas/14 dias (`devagar`) decide com 15 vendas OU aos 21 dias (com ≥ 10); sem isso = "pouca venda pra saber".
 - `useCrescimento`: `gmvPorSku` (janelas do arquivo GMV Max da Loja, ID → SKU pelos Desempenhos) + `gmvNaJanela` → `medidorDe(b).medir` soma o gasto da campanha da loja no produto (proporcional aos dias) em `ads` (e `gmvLoja`) — Otimizar, Surtiu efeito, teto (`anuncioSePaga`) e Preço × Ads usam.
 
+## Sobra por venda depois de todo o Ads (30/11/2026, aprovado pela prévia "Sobra por venda", sem SQL)
+
+- Conta ÚNICA PURA `src/lib/sobraVenda.js` (`sobraPorVenda`, `DIAS_SOBRA` 30, `MIN_VENDAS_SOBRA` 5, `MIN_VENDAS_ITEM` 3): por item do anúncio, lucro/venda dos pedidos pagos (`lucroDaLinha`) − Ads/venda (próprio + GMV Max da Loja do produto ÷ vendas do anúncio) = sobra; total pelo mix; decide pelo item principal (1 un. ou o kit) com ≥ 3 vendas, senão pelo anúncio inteiro; estado resolver (≤ 0) / atencao (< `lucroMinimoAceitavel` do preço de agora) só com ≥ 5 vendas, Ads/venda > 0 e CSV cobrindo. `useCrescimento` → `linhasAds.linhas[].sobra` (`sobraDe`, últimos 30 dias até o último dia coberto pelos pedidos).
+- Telas: Painel do anúncio → Resumo (`LinhaSobra` no "Tudo que o app está olhando" + `QuadroSobra` por item), lista de Anúncios (coluna "Sobra/venda"), Página do produto (linha "por venda" no cartão do canal). Início: `sobra|<chave>|<estado>` ("vendendo no prejuízo depois do Ads" Resolver / "quase no zero a zero depois do Ads" rotina) → Painel → Preço ("Ver e subir o preço").
+
 ## Preço da promoção DIGITADO + preço que atrai (20/11/2026, pedido do Gustavo, sem SQL) — vale sobre o "promo % inteiro" das seções antigas
 
 - Gustavo aprendeu que dá pra digitar o PREÇO da promoção na plataforma (vale em todos os canais, decisão dele): **cliente paga = o preço real, sem centavos a mais**. `calcularAnuncio` (escada.js), `anuncioFixo` e `anuncioNoRiscado` (rampaAnuncio.js) devolvem `clientePaga = real`; o `promo` continua (% pra baixo) só como o que a plataforma vai mostrar. Riscado fixo não muda. Acima do riscado continua: cliente paga o riscado + aviso.

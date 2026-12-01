@@ -3124,3 +3124,14 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .ciclo-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); }
 .ciclo-feito { color: var(--ink-soft); }
 .ciclo-lista > .btn { align-self: flex-start; margin-top: 4px; }
+
+/* Sobra por venda depois de todo o Ads (30/11/2026) */
+.baixo-min { color: var(--st-atencao); font-weight: 700; }
+.conta-sobra { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+.conta-sobra > div { background: var(--st-info-soft, rgba(0,0,0,.04)); border-radius: 10px; padding: 8px 12px; min-width: 120px; flex: 1; }
+.conta-sobra small { display: block; font-size: 11px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .05em; }
+.conta-sobra b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.conta-sobra .op { display: flex; align-items: center; font-size: 20px; color: var(--ink-faint); }
+.conta-sobra .fim.baixo-min { background: var(--st-atencao-soft); }
+.conta-sobra .fim.neg { background: var(--st-resolver-soft); color: var(--st-resolver); }
+.conta-sobra .fim.pos { background: var(--st-oportunidade-soft); }

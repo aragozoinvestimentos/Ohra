@@ -1850,7 +1850,6 @@ describe("preço × Ads juntos", () => {
   });
 });
 
-import { decisaoInicial } from "../src/lib/otimizarPreco.js";
 describe("Otimizar pra quem vende pouco mas sempre", () => {
   it("11 vendas em 14 dias já entra (passo +5%)", () => {
     const medir = (de, ate) => ({ un: de >= "2026-11-23" ? 6 : de >= "2026-11-16" ? (ate >= "2026-11-23" ? 11 : 5) : 20, lucro: 50, ads: 0 });
@@ -1859,5 +1858,19 @@ describe("Otimizar pra quem vende pouco mas sempre", () => {
     expect(d.devagar).toBe(true);
     expect(d.pode).toBe(true);
     expect(d.passo).toBe(0.05);
+  });
+});
+
+import { sobraPorVenda } from "../src/lib/sobraVenda.js";
+describe("sobra por venda depois de todo o Ads", () => {
+  it("Chaveiro: 1 un. lucro 2,10 − Ads 1,60 = 0,50 (abaixo do mínimo 1,50)", () => {
+    const porItem = [{ id: "p:1", nome: "1 un.", vendas: 18, lucro: 37.8 }, { id: "v:2", nome: "Kit 2", vendas: 4, lucro: 21.2 }, { id: "v:3", nome: "Kit 3", vendas: 2, lucro: 15.8 }];
+    const s = sobraPorVenda({ porItem, principalId: "p:1", ads: { proprio: 0, gmv: 38.4 }, minimo: 1.5 });
+    expect(s.adsVenda).toBe(1.6);
+    expect(s.sobra).toBe(0.5);
+    expect(s.estado).toBe("atencao");
+    expect(s.total.sobra).toBeCloseTo(1.52, 2);
+    expect(sobraPorVenda({ porItem, principalId: "p:1", ads: { proprio: 0, gmv: 60 }, minimo: 1.5 }).estado).toBe("resolver");
+    expect(sobraPorVenda({ porItem, principalId: "p:1", ads: {}, minimo: 1.5 }).estado).toBe("ok"); // sem Ads: o aviso de preço cuida
   });
 });

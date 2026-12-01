@@ -16,7 +16,8 @@ import { useLoja } from "../lib/LojaContext.jsx";
 import { equilibrioDoGrupo, estadoRampaGrupo, itensSoNoGrupo, mixDoGrupo, opcoesNoCanal } from "../lib/grupoRampa.js";
 import { gruposPorItem, idGrupo, idDoItemOpcao, opcoesDoGrupo } from "../lib/anunciosGrupo.js";
 import { useCatalogo } from "./useCatalogo.js";
-import { lucroNoPreco } from "../lib/escada.js";
+import { lucroNoPreco, lucroMinimoAceitavel } from "../lib/escada.js";
+import { DIAS_SOBRA, sobraPorVenda } from "../lib/sobraVenda.js";
 import { itemTipoDoId } from "../lib/variacoes.js";
 import { canalDireto } from "../lib/canais.js";
 import { useVendasReais } from "./useVendasReais.js";
@@ -915,11 +916,33 @@ function useCalculoCrescimento() {
       const ini = () => decisaoInicial(c);
       return { estado: c.ot?.ligado ? estadoOtimizar(c) : null, ot: c.ot, atual: c.atual, alvo: c.alvo, grupo: c.grupo, rampaLinha: c.rl, inicial: ini, semRampaNoCanal: c.semRampaNoCanal, espacoRiscado: c.espacoRiscado, sazonal: c.sazonal };
     };
+    // Sobra por venda depois de todo o Ads (30/11/2026, lib/sobraVenda.js): últimos 30 dias
+    // cobertos pelos pedidos, por item do anúncio; Ads = próprio + GMV Max da Loja.
+    const sobraDe = (b) => {
+      const { medir, ultimoDia } = medidorDe(b);
+      const ate = ultimoDia || somarDias(hoje, -1);
+      const de = somarDias(ate, -(DIAS_SOBRA - 1));
+      const casa = casaDe(b);
+      const por = new Map();
+      for (const l of pedidosPorCanal.get(b.canal.id) || []) {
+        if (l.data < de || l.data > ate || !casa(l)) continue;
+        const id = l.id_item || "?";
+        const x = por.get(id) || { id, nome: itens.find((i) => i.id === id)?.nome || l.item?.nome || id, vendas: 0, lucro: 0 };
+        x.vendas += Number(l.q) || 0;
+        x.lucro += lucroDaLinha(l);
+        por.set(id, x);
+      }
+      const t = medir(de, ate);
+      const principalId = b.tipo === "grupo" ? null : b.item?.id || null;
+      const cfgP = cfgDoProduto(b.tipo === "produto" ? b.id : null);
+      const s0 = sobraPorVenda({ porItem: [...por.values()], principalId, ads: { proprio: Math.max(0, (Number(t.ads) || 0) - (Number(t.gmvLoja) || 0)), gmv: t.gmvLoja }, minimo: lucroMinimoAceitavel(b.preco, cfgP), adsDesconhecido: !!t.adsDesconhecido });
+      return s0 ? { ...s0, de, ate } : null;
+    };
     const linhasA = base.map((b) => {
       const lim = limitadoDe(b);
       const ot = otimizarDe(b);
       if (lim?.ativo && ot) ot.estado = otimizarDoLimitado(ot.estado, lim);
-      return { ...b, ...economiaRealAds(b.periodos, hoje, { preco: b.preco, lucro: b.lucro }), limitado: lim, efeito: lim?.ativo ? null : efeitoDaLinha(b), crescer: crescerDe(b), classe: classes[b.chave] || null, umaEstrela: umaEstrelaRuim(b), otimizar: ot };
+      return { ...b, ...economiaRealAds(b.periodos, hoje, { preco: b.preco, lucro: b.lucro }), limitado: lim, efeito: lim?.ativo ? null : efeitoDaLinha(b), crescer: crescerDe(b), classe: classes[b.chave] || null, umaEstrela: umaEstrelaRuim(b), otimizar: ot, sobra: sobraDe(b) };
     }).map((b) => ({
       ...b,
       av: avDoLimitado(aplicarCrescer(avaliarAds({ tetoAuto: (ret) => anuncioSePaga({ retorno: ret, ...medidorDe(b) }), efeito: b.efeito, preco: b.precoAds, lucro: b.lucroAds, lucroEm: b.lucroEm, semanas: b.semanas, periodos: b.periodos, anuncio: (b.rampa || b.rampaGrupo)?.est.anuncio || (b.umaEstrela ? { titulo: "Uma única avaliação, e ela é de 1★", porOnde: "recriar o anúncio do zero (o Luan: \"essa avaliação mata o anúncio\")" } : null), hoje, regras: regrasA, tetoLoja: ignorarTeto?.[b.chave] ? null : teto, sazonal: b.sazonal, capacidadeDia: b.capacidadeDia, classe: classes[b.chave] || null, margemMin: num(cfgDoProduto(b.tipo === "produto" ? b.id : null)?.margemMin) || null }), b.crescer), b.limitado),
