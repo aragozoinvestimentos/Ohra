@@ -1,5 +1,5 @@
 import { trocarSubAba, useSubAba } from "../lib/subAbas.js";
-import { OtimizarCartao, LigarOtimizar, EscolherOtimizarDialog } from "./OtimizarPreco.jsx";
+import { OtimizarCartao, LigarOtimizar, EscolherOtimizarDialog, PreviaPasso } from "./OtimizarPreco.jsx";
 import { faseDoPrecoDinamico } from "../lib/otimizarPreco.js";
 import VenderHoje from "./VenderHoje.jsx";
 import { canalDireto } from "../lib/canais.js";
@@ -811,12 +811,18 @@ function RampaPreco({ dados, linhasAds, onVerAds, rampasH, regras, linhas, linha
           confirmarLabel={salvando ? "Salvando…" : mudar.dir > 0 ? "Subir" : "Voltar"}
           onConfirm={aplicarMudanca}
           onCancel={() => setMudar(null)}
+          xl
         >
           {(() => {
             const e = mudar.linha.est;
             const novo = e.degraus[Math.max(0, Math.min(e.degraus.length - 1, e.i + mudar.dir))];
             const lNovo = e.lucroEm(novo);
+            // Prévia "de quanto pra quanto" (02/12/2026, pedido do Gustavo): a MESMA tabela do
+            // Otimizar preço — avulso + variações anunciadas no canal (ou o kit).
+            const bA = adsLinhaDe(mudar.linha, false);
+            const bP = bA ? { ...bA, otimizar: { ...(bA.otimizar || {}), alvo: bA.otimizar?.alvo ?? e.alvo ?? e.degraus[e.degraus.length - 1] } } : null;
             return (
+              <>
               <p className="modal-msg">
                 {mudar.linha.produto.nome} em {mudar.linha.canal.nome}: <b>{BRL(e.preco)}</b> → <b>{BRL(novo)}</b> (lucro {BRL(e.lucroAtual)} → {BRL(lNovo)}).
                 Os kits e o preço original/promo são recalculados na tela pra você atualizar o anúncio. O preço salvo (alvo) não muda.
@@ -824,6 +830,8 @@ function RampaPreco({ dados, linhasAds, onVerAds, rampasH, regras, linhas, linha
                 {e.dias < e.diasMin ? ` Mudança recente: o preço mudou há ${e.dias} dia${e.dias === 1 ? "" : "s"} — o ideal é esperar ${e.diasMin} pra não mexer no preço o tempo todo.` : ""}
                 {mudar.dir > 0 && e.campanhaAviso ? ` ${e.campanhaAviso.nome} em ${e.campanhaAviso.dias} dia(s): a campanha costuma pedir preço abaixo do menor dos últimos 30 dias (${BRL(e.campanhaAviso.menor)}).` : ""}
               </p>
+              {bP && <PreviaPasso b={bP} de={e.preco} para={novo} />}
+              </>
             );
           })()}
         </ConfirmDialog>

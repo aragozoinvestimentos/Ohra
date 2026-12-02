@@ -259,7 +259,7 @@ function ConfirmaOtim({ confirma, grupo, b, salvando, onCancelar, onOk }) {
 
 /** Linhas do "O que digitar" do anúncio num preço (produto/kit em R$, grupo em %). Lucro pelo que o cliente PAGA. */
 function linhasNoPreco(b, preco, esc) {
-  const op = b.otimizar;
+  const op = b.otimizar || {};
   const { itens, produtos, kits, precos, concorrentes, cfgDoProduto, publicacoesCanal, anunciadoNoCanal } = esc;
   if (!(num(preco) > 0)) return [];
   // Lucro pelo que o cliente paga (= o preço da promoção digitado; acima do riscado, o riscado).
