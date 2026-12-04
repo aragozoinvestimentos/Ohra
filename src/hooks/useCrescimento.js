@@ -28,7 +28,7 @@ import { useAvaliacoes } from "./useAvaliacoes.js";
 import { adsDaSemana, juntarRegistros, registrosDeAvaliacao, semanasAutomaticas } from "../lib/semanasAuto.js";
 import { efeitoDaMudanca } from "../lib/efeito.js";
 import { estadoOtimizar, decisaoInicial, lerOtimizar } from "../lib/otimizarPreco.js";
-import { avDoLimitado, estDoLimitado, estadoLimitado, gastoPorTrecho, limiteAtivo, otimizarDoLimitado, suspeitaLimitado, REGRAS_LIMITE } from "../lib/anuncioLimitado.js";
+import { avDoLimitado, avDaVolta, estDaVolta, estDoLimitado, estadoLimitado, estadoVolta, gastoPorTrecho, limiteAtivo, mudancaNaJanela, otimizarDaVolta, otimizarDoLimitado, suspeitaLimitado, ultimaVolta, voltaEmEspera, REGRAS_LIMITE } from "../lib/anuncioLimitado.js";
 import { anuncioDoItem } from "../lib/rampaAnuncio.js";
 import { descontoDoItem } from "../lib/escada.js";
 import { precosDoDegrau } from "../lib/grupoRampa.js";
@@ -390,7 +390,7 @@ function useCalculoCrescimento() {
         const sazonal = infoSazonal(quandoVendeDe(produto), calendario, hoje);
         const ctx = { canal, custo: num(item.custoTotal), peso: num(item.peso), cfg, alvo: salvo ? num(salvo.preco) : null, funilLoja, adsAtivo, sazonal, proximaCampanha: campanha, parcial: vivo.parciais.get(r.id) || null, seteDias: vivo.seteDias?.get(r.id) || null, antesDoInicio: vivo.antes?.get(r.id) || 0 };
         const regs = registros.filter((g) => g.rampa_id === r.id);
-        const est = estDoLimitado(estadoRampa(r, regs, regras, ctx, hoje), limiteAtivo(limitadosCfg, `${item.id}|${canal.id}`, hoje));
+        const est = estDaVolta(estDoLimitado(estadoRampa(r, regs, regras, ctx, hoje), limiteAtivo(limitadosCfg, `${item.id}|${canal.id}`, hoje)), ultimaVolta(limitadosCfg, `${item.id}|${canal.id}`, hoje), hoje);
         return { r, produto, canal, item, cfg, ctx, est, soNoGrupo: soNoGrupo.has(item.id) };
       })
       .concat(
@@ -414,7 +414,7 @@ function useCalculoCrescimento() {
             }
           }
           const ctx = { canal, custo: num(item.custoTotal), peso: num(item.peso), cfg, alvo: salvo ? num(salvo.preco) : null, funilLoja, adsAtivo, sazonal, proximaCampanha: campanha, parcial: vivo.parciais.get(r.id) || null, seteDias: vivo.seteDias?.get(r.id) || null, antesDoInicio: vivo.antes?.get(r.id) || 0 };
-          const est = estDoLimitado(estadoRampa(r, registros.filter((g) => g.rampa_id === r.id), regras, ctx, hoje), limiteAtivo(limitadosCfg, `${item.id}|${canal.id}`, hoje));
+          const est = estDaVolta(estDoLimitado(estadoRampa(r, registros.filter((g) => g.rampa_id === r.id), regras, ctx, hoje), limiteAtivo(limitadosCfg, `${item.id}|${canal.id}`, hoje)), ultimaVolta(limitadosCfg, `${item.id}|${canal.id}`, hoje), hoje);
           return { r, produto: { id: null, nome: kit.nome, sku: kit.sku || "" }, kit, ehKit: true, canal, item, cfg, ctx, est, soNoGrupo: soNoGrupo.has(item.id) };
         })
       )
@@ -450,7 +450,7 @@ function useCalculoCrescimento() {
       const regs = registros.filter((g) => g.rampa_id === r.id);
       const g = estadoRampaGrupo({ rampa: r, registros: regs, regras, grupo, canal, itens, produtos, kits, precos, publicacoes: publicacoesCanal, cfgDoProduto, organicas: organicasVivas, hoje, sazonal, funilLoja, adsAtivo, proximaCampanha: campanha, parcial: vivo.parciais.get(r.id) || null, seteDias: vivo.seteDias?.get(r.id) || null });
       if (!g) continue;
-      const estG = estDoLimitado(g.est, limiteAtivo(limitadosCfg, `${idGrupo(grupo.id)}|${canal.id}`, hoje));
+      const estG = estDaVolta(estDoLimitado(g.est, limiteAtivo(limitadosCfg, `${idGrupo(grupo.id)}|${canal.id}`, hoje)), ultimaVolta(limitadosCfg, `${idGrupo(grupo.id)}|${canal.id}`, hoje), hoje);
       if (estG !== g.est) g.est = estG;
       out.push({ r, grupo, canal, produto: { id: null, nome: `Anúncio: ${grupo.nome}`, sku: "" }, item: null, ehGrupo: true, g, est: g.est, regs });
     }
@@ -718,7 +718,8 @@ function useCalculoCrescimento() {
       }
       const cr = crescerCfg?.[b.chave];
       if (cr?.desde) muds.push({ data: cr.desde, tipo: "crescer", texto: "crescer de propósito" });
-      const ult = muds.filter((m) => m.data >= corte && m.data <= hoje).sort((x, y) => x.data.localeCompare(y.data)).pop();
+      const xv = ultimaVolta(limitadosCfg, `${b.item.id}|${b.canal.id}`, hoje);
+      const ult = muds.filter((m) => m.data >= corte && m.data <= hoje && !mudancaNaJanela(m.data, xv)).sort((x, y) => x.data.localeCompare(y.data)).pop();
       if (!ult) return null;
       const { medir, ultimoDia } = medidorDe(b);
       const zs = (b.rampa || b.rampaGrupo)?.est.sazonal?.fase;
@@ -750,7 +751,11 @@ function useCalculoCrescimento() {
       const ult = tr[tr.length - 1];
       const gastoHoje = ult && orc > 0 ? { ate: ult.ate, uso: ult.porDia / orc } : null;
       const est = estadoLimitado({ cfg: limitadosCfg, chave, hoje, suspeita, gastoHoje });
-      return est ? { ...est, chave, devolucoes: devol.size } : null;
+      // Voltando ao normal (04/12/2026): a semana depois do "Voltou ao normal".
+      const xv = est?.ativo ? null : ultimaVolta(limitadosCfg, chave, hoje);
+      const volta = xv ? estadoVolta({ x: xv, hoje, ...medidorDe(b) }) : null;
+      if (!est && !volta) return null;
+      return { ...(est || { ativo: null, suspeita: null, conferir: false, voltou: false }), chave, devolucoes: devol.size, volta };
     };
     // GMV Max da Loja por produto (30/11/2026, lib/gmvLoja.js): o que a campanha da loja
     // gastou em CADA produto entra no "sobrou por dia" do anúncio dele (Otimizar, efeito,
@@ -873,6 +878,11 @@ function useCalculoCrescimento() {
         const ds = [String(p.inicio || "").slice(0, 10), ...(Array.isArray(p.ajustes) ? p.ajustes.filter((a) => a && a.tipo !== "pausa" && a.tipo !== "revisei").map((a) => String(a.data || "").slice(0, 10)) : [])].filter((d) => d && d <= hoje);
         for (const d of ds) if (!adsMudouEm || d > adsMudouEm) adsMudouEm = d;
       }
+      // Voltou ao normal: a medição recomeça no dia da volta (como uma mudança) e o
+      // "antes" nunca usa os dias limitados.
+      const xv = ultimaVolta(limitadosCfg, `${b.item.id}|${b.canal.id}`, hoje);
+      if (xv?.fim && (!adsMudouEm || xv.fim > adsMudouEm)) adsMudouEm = xv.fim;
+      const janelaFora = xv ? { de: xv.desde, ate: xv.fim } : null;
       // Espaço até o preço cheio (riscado fixo): quanto ainda dá pra subir só pela promo.
       let espacoRiscado = null;
       if (grupo) {
@@ -901,7 +911,7 @@ function useCalculoCrescimento() {
       const est = rl?.est;
       return {
         rl, ot: lerOtimizar(rl?.r?.checklist), atual, alvo, grupo, hoje, ultimoDia, medir, controle: controleDe(b), sazonal,
-        notaOk: !est?.alertaNota, nota: est?.nota || null, ruins7: est?.ruins7 || 0, adsMudouEm, adsVoltouEm: adsVoltouDepoisDeJuntos(periodoLigadoDe(b), ultimaSubidaOt(lerOtimizar(rl?.r?.checklist))), campanha, espacoRiscado, capacidadeUso,
+        notaOk: !est?.alertaNota, nota: est?.nota || null, ruins7: est?.ruins7 || 0, adsMudouEm, janelaFora, adsVoltouEm: adsVoltouDepoisDeJuntos(periodoLigadoDe(b), ultimaSubidaOt(lerOtimizar(rl?.r?.checklist))), campanha, espacoRiscado, capacidadeUso,
         semRampaNoCanal: !rampaNoCanal(b.canal, cfgLoja),
       };
     };
@@ -942,14 +952,16 @@ function useCalculoCrescimento() {
       const lim = limitadoDe(b);
       const ot = otimizarDe(b);
       if (lim?.ativo && ot) ot.estado = otimizarDoLimitado(ot.estado, lim);
-      return { ...b, ...economiaRealAds(b.periodos, hoje, { preco: b.preco, lucro: b.lucro }), limitado: lim, efeito: lim?.ativo ? null : efeitoDaLinha(b), crescer: crescerDe(b), classe: classes[b.chave] || null, umaEstrela: umaEstrelaRuim(b), otimizar: ot, sobra: sobraDe(b) };
+      if (lim?.volta && ot) ot.estado = otimizarDaVolta(ot.estado, lim.volta);
+      const espera = !!lim?.ativo || voltaEmEspera(lim?.volta);
+      return { ...b, ...economiaRealAds(b.periodos, hoje, { preco: b.preco, lucro: b.lucro }), limitado: lim, efeito: espera ? null : efeitoDaLinha(b), crescer: crescerDe(b), classe: classes[b.chave] || null, umaEstrela: umaEstrelaRuim(b), otimizar: ot, sobra: sobraDe(b) };
     }).map((b) => ({
       ...b,
-      av: avDoLimitado(aplicarCrescer(avaliarAds({ tetoAuto: (ret) => anuncioSePaga({ retorno: ret, ...medidorDe(b) }), efeito: b.efeito, preco: b.precoAds, lucro: b.lucroAds, lucroEm: b.lucroEm, semanas: b.semanas, periodos: b.periodos, anuncio: (b.rampa || b.rampaGrupo)?.est.anuncio || (b.umaEstrela ? { titulo: "Uma única avaliação, e ela é de 1★", porOnde: "recriar o anúncio do zero (o Luan: \"essa avaliação mata o anúncio\")" } : null), hoje, regras: regrasA, tetoLoja: ignorarTeto?.[b.chave] ? null : teto, sazonal: b.sazonal, capacidadeDia: b.capacidadeDia, classe: classes[b.chave] || null, margemMin: num(cfgDoProduto(b.tipo === "produto" ? b.id : null)?.margemMin) || null }), b.crescer), b.limitado),
+      av: avDaVolta(avDoLimitado(aplicarCrescer(avaliarAds({ tetoAuto: (ret) => anuncioSePaga({ retorno: ret, ...medidorDe(b) }), efeito: b.efeito, preco: b.precoAds, lucro: b.lucroAds, lucroEm: b.lucroEm, semanas: b.semanas, periodos: b.periodos, anuncio: (b.rampa || b.rampaGrupo)?.est.anuncio || (b.umaEstrela ? { titulo: "Uma única avaliação, e ela é de 1★", porOnde: "recriar o anúncio do zero (o Luan: \"essa avaliação mata o anúncio\")" } : null), hoje, regras: regrasA, tetoLoja: ignorarTeto?.[b.chave] ? null : teto, sazonal: b.sazonal, capacidadeDia: b.capacidadeDia, classe: classes[b.chave] || null, margemMin: num(cfgDoProduto(b.tipo === "produto" ? b.id : null)?.margemMin) || null }), b.crescer), b.limitado), b.limitado?.volta),
       tetoIgnorado: !!ignorarTeto?.[b.chave],
     })).map((b) => {
       // Anda quem tem espaço: os dois juntos, o Ads esperando o preço, ou voltar o suspeito.
-      if (!b.otimizar?.estado || b.limitado?.ativo) return b;
+      if (!b.otimizar?.estado || b.limitado?.ativo || voltaEmEspera(b.limitado?.volta)) return b;
       const c = combinarPrecoEAds({ av: b.av, estado: b.otimizar.estado, periodo: b.av?.ativo || periodoLigadoDe(b) });
       return { ...b, av: c.av, otimizar: { ...b.otimizar, estado: c.estado }, juntos: c.juntos, juntosEm: c.juntosEm, suspeito: c.suspeito };
     });

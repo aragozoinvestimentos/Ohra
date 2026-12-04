@@ -404,6 +404,19 @@ export function montarPendencias({
         limitado: lm,
         limitadoNome: l.item.nome,
       });
+    else if (lm.volta?.fase === "nao-voltou")
+      add({
+        id: `limitado-volta|${l.chave}|${lm.volta.fim}`,
+        grupo: "rotina",
+        ordem: 1,
+        tom: "warn",
+        titulo: `${l.item.nome}: a plataforma ainda pode estar segurando o anúncio`,
+        texto: `${l.canal.nome} · ${lm.volta.texto}`,
+        ir: irP,
+        rotulo: "Abrir o anúncio",
+        limitado: lm,
+        limitadoNome: l.item.nome,
+      });
   }
   // Sobra por venda depois de todo o Ads (30/11/2026, lib/sobraVenda.js decide; aqui só lê).
   for (const l of ads?.linhas || []) {

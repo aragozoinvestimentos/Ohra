@@ -72,7 +72,7 @@ export default function AnuncioLimitado({ lim, chave, nome, onToast, compacto = 
             Ainda está limitado
           </button>
         )}
-        <button type="button" className={`btn btn-mini${lim.voltou ? " primary" : ""}`} disabled={ocupado} onClick={() => rodar(() => desmarcarLimitado(k), `${nome}: voltou ao normal — preço e Ads voltam a ser analisados`)}>
+        <button type="button" className={`btn btn-mini${lim.voltou ? " primary" : ""}`} disabled={ocupado} onClick={() => rodar(() => desmarcarLimitado(k), `${nome}: voltou ao normal — uma semana de "voltando": o app compara com antes da limitação e só então volta a decidir preço e Ads`)}>
           Voltou ao normal
         </button>
         {!compacto && (
@@ -116,6 +116,28 @@ export default function AnuncioLimitado({ lim, chave, nome, onToast, compacto = 
         <div>
           <b>A plataforma pode ter limitado este anúncio</b>
           <div className="hint">{s.texto.charAt(0).toUpperCase() + s.texto.slice(1)}. Foi isso? Se sim, o app para de culpar o preço e o Ads.</div>
+          <div className="acoes-linha-fixa">{botoes}</div>
+        </div>
+        {dlg}
+      </div>
+    );
+  }
+  if (lim?.volta && lim.volta.fase !== "liberado") {
+    const v = lim.volta;
+    const botoes = (
+      <button type="button" className="btn btn-mini" disabled={ocupado} onClick={() => setDialogo({ desde: v.desde })}>
+        Ainda está limitado — marcar de novo
+      </button>
+    );
+    if (compacto) return (<>{botoes}{dlg}</>);
+    return (
+      <div className={`alerta ${v.fase === "nao-voltou" ? "alerta-warn" : "alerta-info"} limitado-faixa`}>
+        <div>
+          <b>{v.fase === "nao-voltou" ? "⚠ " : "↺ "}{v.titulo}</b>
+          <div className="hint">
+            {v.texto}
+            {v.antesDia > 0 ? ` Antes da limitação: ${v.antesDia.toFixed(1).replace(".", ",")} vendas/dia${v.depoisDia != null ? ` · depois da volta: ${v.depoisDia.toFixed(1).replace(".", ",")}/dia` : ""}.` : ""}
+          </div>
           <div className="acoes-linha-fixa">{botoes}</div>
         </div>
         {dlg}

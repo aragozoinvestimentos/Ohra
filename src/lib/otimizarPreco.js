@@ -153,7 +153,7 @@ export function decisaoInicial({ atual, grupo = false, medir, hoje, ultimoDia, s
  * chave: espera-alvo | aguardar | nao-agora | pronto | medindo | voltar-ja | subir |
  *        voltar | manter | menos-trabalho | pouca-venda | confirmar | parado
  */
-export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia, medir, controle = null, sazonal = false, notaOk = true, nota = null, ruins7 = 0, adsMudouEm = null, adsVoltouEm = null, campanha = null, espacoRiscado = null, capacidadeUso = null, regras = REGRAS_OTIMIZAR }) {
+export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia, medir, controle = null, sazonal = false, notaOk = true, nota = null, ruins7 = 0, adsMudouEm = null, adsVoltouEm = null, janelaFora = null, campanha = null, espacoRiscado = null, capacidadeUso = null, regras = REGRAS_OTIMIZAR }) {
   if (!ot?.ligado) return null;
   const a = num(atual);
   const base = num(ot.base) > 0 ? num(ot.base) : num(alvo) || a;
@@ -189,7 +189,12 @@ export function estadoOtimizar({ ot, atual, alvo, grupo = false, hoje, ultimoDia
   const ant = ot.passos.length > 1 ? ot.passos[ot.passos.length - 2] : null;
   let antesDe = somarDias(dPreco, -nAntes);
   if (ant?.data && String(ant.data).slice(0, 10) >= antesDe) antesDe = somarDias(String(ant.data).slice(0, 10), 1);
-  const antesAte = somarDias(dPreco, -1);
+  let antesAte = somarDias(dPreco, -1);
+  // Anúncio limitado pela plataforma no meio (04/12/2026): o "antes" sai dos dias limitados.
+  if (janelaFora?.de && janelaFora?.ate && antesAte >= janelaFora.de && antesDe <= janelaFora.ate) {
+    antesAte = somarDias(janelaFora.de, -1);
+    antesDe = somarDias(antesAte, -(nAntes - 1));
+  }
   const nA = Math.max(1, dias(antesDe, antesAte) + 1);
   const depoisDe = somarDias(d, 1);
   const n = Math.max(0, dias(depoisDe, fimDados) + 1);

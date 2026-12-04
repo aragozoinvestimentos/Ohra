@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-04", texto: "Anúncio que \"voltou ao normal\" depois de limitado pela plataforma ganha uma semana de \"voltando\": preço e Ads ficam em espera, e no 7º dia o app compara com as semanas ANTES da limitação (≥ 75% = libera; abaixo espera até o 14º; no 14º abaixo da metade avisa que a plataforma ainda pode estar segurando). Os dias limitados ficam fora das contas." },
   { data: "2026-12-02", texto: "Subir ou voltar degrau no Preço dinâmico agora mostra a mesma tabela do Otimizar: cada item do anúncio (1 un., Kit 2, Kit 3…) com o preço da promoção de → para, o desconto e o lucro por venda." },
   { data: "2026-12-01", texto: "Afiliados → Parceiros ganhou \"Quem já vende pra você\": cada afiliado do relatório da Shopee com pedidos, lucro depois da comissão, o que vende e a tendência; quem tem 3+ pedidos com lucro e não é parceiro aparece como \"vale convidar\" (e vira um aviso no Início)." },
   { data: "2026-11-30", texto: "O cartão \"Subir os dois juntos\" ganhou \"Fiz só o preço\" e \"Fiz só o Ads\": dá pra subir só um; o outro fica como está e é avaliado de novo junto, no mesmo dia, 7 dias depois (relógio único)." },

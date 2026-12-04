@@ -1489,7 +1489,7 @@ describe("capital de giro (giroFuturo)", () => {
   });
 });
 
-import { suspeitaLimitado, estadoLimitado, estDoLimitado } from "../src/lib/anuncioLimitado.js";
+import { suspeitaLimitado, estadoLimitado, estDoLimitado, estadoVolta, estDaVolta, avDaVolta, mudancaNaJanela } from "../src/lib/anuncioLimitado.js";
 describe("anúncio limitado pela plataforma", () => {
   // Ads de R$ 10/dia gastando cheio até 17/11 e quase nada depois (Kit de Natal).
   const periodo = {
@@ -1907,5 +1907,40 @@ describe("Quem já vende pra você (afiliados)", () => {
     const av = avisoConvidarAfiliados(lista);
     expect(av.titulo).toMatch(/@fulana/);
     expect(av.grupo).toBe("oportunidade");
+  });
+});
+
+describe("Voltando ao normal depois do anúncio limitado", () => {
+  // antes da limitação (14 dias antes de 01/11): 2 vendas/dia
+  const x = { desde: "2026-11-01", fim: "2026-12-04" };
+  const medirCom = (depoisDia) => (de, ate) => {
+    const n = Math.round((new Date(`${ate}T12:00:00`) - new Date(`${de}T12:00:00`)) / 864e5) + 1;
+    return { un: (de < "2026-11-01" ? 2 : depoisDia) * n };
+  };
+  it("no dia do clique: voltando, dia 1 de 7, Ads em espera menos a emergência", () => {
+    const v = estadoVolta({ x, hoje: "2026-12-04", ultimoDia: "2026-12-03", medir: medirCom(0) });
+    expect(v.fase).toBe("voltando");
+    expect(v.titulo).toBe("Voltando ao normal · dia 1 de 7");
+    expect(avDaVolta({ ativo: {}, estado: "atencao", titulo: "Reduzir" }, v).chave).toBe("voltando");
+    expect(avDaVolta({ ativo: {}, estado: "resolver", titulo: "Ads no prejuízo" }, v).chave).toBeUndefined();
+  });
+  it("7º dia com ≥ 75% do antes = liberado; abaixo espera até o 14º", () => {
+    expect(estadoVolta({ x, hoje: "2026-12-11", ultimoDia: "2026-12-10", medir: medirCom(1.6) }).fase).toBe("liberado");
+    const v = estadoVolta({ x, hoje: "2026-12-11", ultimoDia: "2026-12-10", medir: medirCom(1) });
+    expect(v.fase).toBe("voltando");
+    expect(v.titulo).toBe("Voltando ao normal · dia 8 de 14");
+    expect(estadoVolta({ x, hoje: "2026-12-18", ultimoDia: "2026-12-17", medir: medirCom(1.2) }).fase).toBe("liberado");
+    expect(estadoVolta({ x, hoje: "2026-12-18", ultimoDia: "2026-12-17", medir: medirCom(0.6) }).fase).toBe("nao-voltou");
+  });
+  it("Rampa: 7 dias tudo em espera, até o 14º só o que manda descer", () => {
+    const est = (chave) => ({ sugestao: { chave } });
+    expect(estDaVolta(est("subir"), x, "2026-12-06").sugestao.chave).toBe("segurar");
+    expect(estDaVolta(est("subir"), x, "2026-12-12").sugestao.chave).toBe("subir");
+    expect(estDaVolta(est("voltar"), x, "2026-12-12").sugestao.chave).toBe("segurar");
+    expect(estDaVolta(est("voltar"), x, "2026-12-19").sugestao.chave).toBe("voltar");
+  });
+  it("mudança feita na janela limitada não ganha veredito", () => {
+    expect(mudancaNaJanela("2026-11-20", x)).toBe(true);
+    expect(mudancaNaJanela("2026-12-05", x)).toBe(false);
   });
 });

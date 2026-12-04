@@ -174,3 +174,110 @@ export function estDoLimitado(est, ativo) {
   if (!s || !SUGESTOES_EM_ESPERA.has(s.chave)) return { ...est, limitado: ativo };
   return { ...est, limitado: ativo, sugestao: { chave: "segurar", tom: "neu", rotulo: `Limitado pela plataforma desde ${dm(ativo.desde)}`, emEspera: s.chave } };
 }
+
+// ---- Voltando ao normal (04/12/2026, pedido do Gustavo — Kit de Natal) ----
+// Depois do "Voltou ao normal" (marcação com `fim`), o anúncio não volta vendendo
+// igual na hora: o app dá uma semana de "voltando" e compara com as semanas de ANTES
+// da limitação (os dias limitados ficam fora de todas as contas que decidem).
+export const REGRAS_VOLTA = {
+  minDias: 7, // 1ª leitura no 7º dia
+  maxDias: 14, // ainda abaixo → espera até o 14º
+  liberaPct: 0.75, // vende ≥ 75% do que vendia antes da limitação = liberado
+  alertaPct: 0.5, // no 14º dia abaixo da metade = "a plataforma ainda pode estar segurando"
+  antesDias: 14, // "antes" = os 14 dias antes do `desde`
+  minVendasAntes: 3, // antes com menos que isso não dá pra comparar (libera no 7º dia)
+  esperaNaoVoltou: 30, // "não voltou": preço/Ads seguem em espera até 30 dias depois da volta
+};
+
+/** A última marcação ENCERRADA (com fim ≤ hoje, até 30 dias atrás) ou null. */
+export function ultimaVolta(cfg, chave, hoje, regras = REGRAS_VOLTA) {
+  const x = cfg?.[chave];
+  if (!x?.desde || !x.fim || x.fim > hoje) return null;
+  if (diasEntre(x.fim, hoje) > regras.esperaNaoVoltou) return null;
+  return x;
+}
+
+/**
+ * Fase da volta. medir(de, ate) → { un } (pedidos pagos do anúncio); ultimoDia = último
+ * dia coberto pelos pedidos importados.
+ * → null (sem volta recente) | { fase: "voltando"|"liberado"|"nao-voltou", dia, desde, fim,
+ *    ratio, antesDia, depoisDia, liberaEm, titulo, texto, aguardando }
+ * Decisão em pontos fixos (7º e 14º dia), com os dados até aquele dia — não pisca.
+ */
+export function estadoVolta({ x, hoje, ultimoDia = null, medir = null, regras = REGRAS_VOLTA }) {
+  if (!x?.fim || !x?.desde) return null;
+  const fim = x.fim;
+  const passados = diasEntre(fim, hoje); // 0 no dia do clique
+  const dia = passados + 1;
+  const antesDe = somarDias(x.desde, -regras.antesDias);
+  const antesAte = somarDias(x.desde, -1);
+  const antes = medir ? num(medir(antesDe, antesAte)?.un) : 0;
+  const antesDia = antes / regras.antesDias;
+  const base = { desde: x.desde, fim, dia, antesDia, antesDe, antesAte };
+  const leitura = (n) => {
+    const ate = somarDias(fim, n - 1);
+    if (!ultimoDia || ultimoDia < ate) return null; // pedidos ainda não cobrem
+    const d = medir ? num(medir(fim, ate)?.un) : 0;
+    return { depoisDia: d / n, ratio: antesDia > 0 ? d / n / antesDia : null };
+  };
+  const pct = (r) => `${Math.round(r * 100)}%`;
+  const voltando = (extra) => ({
+    ...base,
+    fase: "voltando",
+    titulo: `Voltando ao normal · dia ${Math.min(dia, regras.maxDias)} de ${dia > regras.minDias ? regras.maxDias : regras.minDias}`,
+    texto: `Voltou ao normal em ${dm(fim)}. O anúncio volta a vender aos poucos — preço e Ads seguem em espera e a comparação é com as semanas antes de ${dm(x.desde)} (os dias limitados ficam fora).${extra ? ` ${extra}` : ""}`,
+    liberaEm: somarDias(fim, (dia > regras.minDias ? regras.maxDias : regras.minDias)),
+  });
+  if (passados < regras.minDias) return voltando("");
+  // Antes com pouca venda: não dá pra comparar — libera no 7º dia.
+  if (antes < regras.minVendasAntes) return { ...base, fase: "liberado", ratio: null, titulo: "Voltou ao normal", texto: "Antes da limitação vendia pouco pra comparar — o app voltou a analisar normalmente." };
+  const l7 = leitura(regras.minDias);
+  if (!l7) return { ...voltando("Esperando os pedidos dos primeiros 7 dias pra comparar (importe os pedidos)."), aguardando: true };
+  if (l7.ratio >= regras.liberaPct) return { ...base, ...l7, fase: "liberado", titulo: "Voltou ao normal", texto: `Na 1ª semana depois da volta vendeu ${pct(l7.ratio)} do que vendia antes da limitação — o app voltou a analisar preço e Ads, medindo a partir de ${dm(fim)}.` };
+  if (passados < regras.maxDias) return { ...voltando(`Na 1ª semana vendeu ${pct(l7.ratio)} do que vendia antes — ainda se recuperando; o app espera mais uma semana antes de mexer em preço ou Ads.`), ...l7 };
+  const l14 = leitura(regras.maxDias);
+  if (!l14) return { ...voltando("Esperando os pedidos da 2ª semana pra comparar (importe os pedidos)."), ...l7, aguardando: true };
+  if (l14.ratio >= regras.alertaPct) return { ...base, ...l14, fase: "liberado", titulo: "Voltou ao normal", texto: `Em 2 semanas depois da volta vendeu ${pct(l14.ratio)} do que vendia antes — o app voltou a analisar preço e Ads.` };
+  return {
+    ...base,
+    ...l14,
+    fase: "nao-voltou",
+    titulo: "A plataforma ainda pode estar segurando o anúncio",
+    texto: `Em 2 semanas depois de ${dm(fim)} vendeu só ${pct(l14.ratio)} do que vendia antes da limitação. Confira se a limitação saiu mesmo (Central do Vendedor, devoluções/infrações). O app não manda voltar o preço — o preço não foi a causa.`,
+  };
+}
+
+/** Em espera durante a volta? (voltando ou não-voltou) */
+export const voltaEmEspera = (v) => !!v && (v.fase === "voltando" || v.fase === "nao-voltou");
+
+/** Ads durante a volta: em espera, menos as emergências (resolver = dinheiro saindo). */
+export function avDaVolta(av, v) {
+  if (!voltaEmEspera(v) || !av || av.estado === "resolver" || !av.ativo) return av;
+  return { ...av, chave: "voltando", estado: "decisao", titulo: v.titulo, texto: `${v.texto} Não mexa no orçamento nem na meta ainda. Sem a volta o app diria: "${av.titulo}".`, volta: v, original: av };
+}
+
+/** Otimizar preço durante a volta: em espera. */
+export function otimizarDaVolta(estado, v) {
+  if (!voltaEmEspera(v) || !estado) return estado;
+  if (estado.tipo === "resolver") return estado;
+  return { ...estado, acao: null, novo: null, chave: "voltando", tipo: "info", titulo: v.fase === "nao-voltou" ? v.titulo : `Em espera: ${v.titulo.toLowerCase()}`, texto: v.texto, decideEm: v.liberaEm || null };
+}
+
+/**
+ * Rampa depois da volta (não depende dos pedidos): 7 dias tudo em espera; até o 14º
+ * só as sugestões de descer/voltar/revisar ficam em espera (subir volta no 7º).
+ */
+const NEGATIVAS = new Set(["voltar", "sem-venda", "revisar", "descer", "atrasado", "acima-voltar"]);
+export function estDaVolta(est, x, hoje, regras = REGRAS_VOLTA) {
+  if (!est || !x?.fim) return est;
+  const passados = diasEntre(x.fim, hoje);
+  if (passados < 0 || passados >= regras.maxDias) return est;
+  const s = est.sugestao;
+  if (!s) return est;
+  const segura = passados < regras.minDias ? SUGESTOES_EM_ESPERA.has(s.chave) : NEGATIVAS.has(s.chave);
+  if (!segura) return est;
+  return { ...est, sugestao: { chave: "segurar", tom: "neu", rotulo: `Voltando ao normal desde ${dm(x.fim)} — o app espera ${passados < regras.minDias ? `até ${dm(somarDias(x.fim, regras.minDias))}` : `até ${dm(somarDias(x.fim, regras.maxDias))} pra sugerir descer`}`, emEspera: s.chave } };
+}
+
+/** Mudança (preço/Ads) dentro da janela limitada — ou antes dela, medida por cima: sem veredito. */
+export const mudancaNaJanela = (data, x) => !!x?.fim && !!data && data <= x.fim && data >= somarDias(x.desde, -14);
