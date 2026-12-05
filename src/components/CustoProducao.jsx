@@ -65,7 +65,11 @@ export default function CustoProducao({ onUsarCusto, onSalvarProduto, onIrParaMa
 
   // "Calcular custo →" vindo de Cadastros → Produtos (lib/navegar.js).
   useEffect(() => {
-    const aplicar = (p) => p?.produtoId && setProdutoId(p.produtoId);
+    const aplicar = (p) => {
+      if (!p?.produtoId) return;
+      setProdutoId(p.produtoId);
+      if (p.filamentos) setVerFilamentos(true); // aviso "PLA × PETG" do Início
+    };
     aplicar(pegarPedido("producao"));
     const ouvir = (e) => e.detail.aba === "producao" && aplicar(pegarPedido("producao"));
     window.addEventListener("ohra:ir-para", ouvir);
@@ -573,6 +577,7 @@ export default function CustoProducao({ onUsarCusto, onSalvarProduto, onIrParaMa
           peso: pesoRef,
           produtoId: produtoId || null,
           itemId: produtoId ? `p:${produtoId}` : null,
+          minutosBase: n(f.tempo) || null,
           semCriar: true,
         }}
       />

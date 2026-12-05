@@ -28,6 +28,9 @@ import { gruposPorItem } from "../lib/anunciosGrupo.js";
 import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useFarmAlteracoes } from "../hooks/useFarmAlteracoes.js";
 import { avisosDesgaste } from "../lib/farm.js";
+import { avisoFilamento, CHAVE_TEMPOS, compararFilamentos, lucroPorHoraLoja, pecasPorMes, usoDaFarm } from "../lib/filamentoHora.js";
+import { ehFilamento, materiaisComFilamento } from "../lib/trocaFilamento.js";
+import { custoProducaoAtual } from "../lib/aoVivo.js";
 import { avisosManutencao } from "../lib/manutencao.js";
 import { useManutencoes } from "../hooks/useManutencoes.js";
 import { recarregarCatalogo } from "../lib/catalogoStore.js";
@@ -223,6 +226,35 @@ export default function Inicio({ onIrPara, onToast }) {
     }),
     [farmAlteracoes, impressoras, farmConfig, hoje, manutH.disponivel, manutH.carregando, manutH.registros]
   );
+  // PLA × PETG pelo tempo de impressora (05/12/2026, lib/filamentoHora.js): só produtos
+  // com o tempo de 2+ filamentos digitado no ⇄ Filamentos.
+  const [temposFil] = usePreferencia(CHAVE_TEMPOS, {});
+  const avisosFil = useMemo(() => {
+    const ids = Object.keys(temposFil || {}).filter((k) => Object.keys(temposFil[k] || {}).length);
+    if (!ids.length) return [];
+    const fils = (dados.materiais || []).filter(ehFilamento);
+    const uso = usoDaFarm({ pedidos: pedidosValidos, produtos: dados.produtos, impressoras, farmConfig, hoje });
+    const lh = lucroPorHoraLoja({ pedidos: pedidosValidos, produtos: dados.produtos, hoje });
+    const out = [];
+    for (const pid of ids) {
+      const produto = dados.produtos.find((p) => p.id === pid);
+      if (!produto?.producao_detalhe) continue;
+      const atualNome = produto.producao_detalhe?.materialNome || produto.material_nome;
+      const base = Number(produto.producao_detalhe?.tempo) || 0;
+      const comp = compararFilamentos({
+        opcoes: fils.map((fil) => ({ id: fil.id, nome: fil.nome, atual: fil.nome === atualNome, minutos: Number(temposFil[pid][fil.nome]) || (fil.nome === atualNome ? base : 0), materialPeca: custoProducaoAtual(produto, materiaisComFilamento(dados.materiais, fil)) })),
+        minutosBase: base,
+        pecasLote: Number(produto.pecas_por_impressao) || 1,
+        custoHora: Number(produto._maquina?.custoHora) || 0,
+        uso: uso?.uso ?? null,
+        lucroHora: lh?.porHora ?? null,
+        pecasMes: pecasPorMes({ pedidos: pedidosValidos, produtoId: pid, hoje }),
+      });
+      const av = avisoFilamento({ produto, comp });
+      if (av) out.push(av);
+    }
+    return out;
+  }, [temposFil, dados.materiais, dados.produtos, pedidosValidos, impressoras, farmConfig, hoje]);
   // 7º dia do lance automático / último dia do teste (05/11/2026): manter ou encerrar.
   async function manterAds7(a) {
     let r;
@@ -349,7 +381,7 @@ export default function Inicio({ onIrPara, onToast }) {
     if (!conv.length) return null;
     return avisoConvidarAfiliados(afiliadosQueVendem({ conversoes: conv, pedidos: pedidosValidos, parceiros: af.parceiros, hoje }));
   }, [pedImpAf.importacoes, pedidosValidos, af.parceiros, hoje]);
-  const afLoja = useMemo(() => (afConvidar ? [...afLojaTudo.avisos, afConvidar] : afLojaTudo.avisos), [afLojaTudo.avisos, afConvidar]);
+  const afLoja = useMemo(() => [...afLojaTudo.avisos, ...(afConvidar ? [afConvidar] : []), ...avisosFil], [afLojaTudo.avisos, afConvidar, avisosFil]);
 
   // --- Pra fazer + status ---
   // Venda direta (Orgânico): preço velho ou custo subiu → "vale revisar o preço?"
@@ -537,7 +569,7 @@ export default function Inicio({ onIrPara, onToast }) {
       : null,
     limiteMei: limMei,
     // afiliados (comissão da loja, 29/10/2026) pro consultor
-    afiliados: afLoja.map((p) => p.titulo),
+    afiliados: afLoja.filter((p) => !String(p.id).startsWith("filamento|")).map((p) => p.titulo),
     afiliadosInfo: afLojaTudo.info,
     // contas a pagar (atrasadas + próximos 7 dias) pro consultor da Sede
     aPagar: caixa

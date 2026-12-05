@@ -7,6 +7,12 @@ import { useEscada } from "../hooks/useEscada.js";
 import { itemTipoDoId } from "../lib/variacoes.js";
 import { lucroNoPreco, precoParaMargem, r90up } from "../lib/escada.js";
 import { baseTrocaFilamento, ehFilamento, materiaisComFilamento } from "../lib/trocaFilamento.js";
+import { usePreferencia } from "../hooks/usePreferencia.js";
+import { useCatalogo } from "../hooks/useCatalogo.js";
+import { useCrescimento } from "../hooks/useCrescimento.js";
+import { CHAVE_TEMPOS, compararFilamentos, lerTempo, lucroPorHoraLoja, mostrarTempo, pecasPorMes, usoDaFarm } from "../lib/filamentoHora.js";
+
+
 
 // Janela "⇄ Filamentos": pra um item (produto, variação ou kit) — ou pra uma
 // simulação do Custo de Produção (`base` pronta) — mostra em cada filamento
@@ -195,6 +201,9 @@ export default function CustoFilamentosDialog({ itemId, base: baseExterna, canal
                   </table>
                 </div>
               )}
+              {!base.semDetalhe && base.itemId?.startsWith("p:") && filamentos.length > 1 && (
+                <TempoPorFilamento base={base} filamentos={filamentos} materiais={materiais} />
+              )}
               <p className="hint" style={{ marginTop: 8 }}>
                 Só simulação — nada é salvo. Embalagem e frete continuam os mesmos; muda só o preço/kg do filamento (o preço de cada filamento é a média das
                 últimas compras quando você registra compras em Materiais).
@@ -207,5 +216,113 @@ export default function CustoFilamentosDialog({ itemId, base: baseExterna, canal
         </div>
       </div>
     </Portal>
+  );
+}
+
+// PLA × PETG pelo tempo de impressora (05/12/2026, lib/filamentoHora.js decide).
+function TempoPorFilamento({ base, filamentos, materiais }) {
+  const dados = useEscada();
+  const { impressoras, farmConfig } = useCatalogo();
+  const { pedidosValidos, hoje } = useCrescimento();
+  const [tempos, setTempos] = usePreferencia(CHAVE_TEMPOS, {});
+  const pid = base.itemId.slice(2);
+  const produto = dados.produtos.find((p) => p.id === pid);
+  const minutosBase = Number(base.minutosBase ?? produto?.producao_detalhe?.tempo) || 0;
+  const pecasLote = Number(produto?.pecas_por_impressao) || 1;
+  const custoHora = Number(produto?._maquina?.custoHora) || 0;
+  const doProduto = tempos?.[pid] || {};
+  const [rasc, setRasc] = useState({});
+  const minutosDe = (fil) => {
+    const v = doProduto[fil.nome];
+    if (Number(v) > 0) return Number(v);
+    return fil.nome === base.materialAtual && minutosBase > 0 ? minutosBase : null;
+  };
+  const gravar = (fil, txt) => {
+    const min = lerTempo(txt);
+    const novo = { ...doProduto };
+    if (min) novo[fil.nome] = min;
+    else delete novo[fil.nome];
+    setTempos({ ...(tempos || {}), [pid]: novo });
+    setRasc((r) => ({ ...r, [fil.id]: undefined }));
+  };
+  const uso = useMemo(() => usoDaFarm({ pedidos: pedidosValidos, produtos: dados.produtos, impressoras, farmConfig, hoje }), [pedidosValidos, dados.produtos, impressoras, farmConfig, hoje]);
+  const lh = useMemo(() => lucroPorHoraLoja({ pedidos: pedidosValidos, produtos: dados.produtos, hoje }), [pedidosValidos, dados.produtos, hoje]);
+  const pm = useMemo(() => pecasPorMes({ pedidos: pedidosValidos, produtoId: pid, hoje }), [pedidosValidos, pid, hoje]);
+  const comp = useMemo(
+    () =>
+      compararFilamentos({
+        opcoes: filamentos.map((fil) => ({ id: fil.id, nome: fil.nome, preco: fil.preco, atual: fil.nome === base.materialAtual, minutos: minutosDe(fil), materialPeca: base.producaoCom(materiaisComFilamento(materiais, fil), fil) })),
+        minutosBase,
+        pecasLote,
+        custoHora,
+        uso: uso?.uso ?? null,
+        lucroHora: lh?.porHora ?? null,
+        pecasMes: pm,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filamentos, base, materiais, doProduto, minutosBase, pecasLote, custoHora, uso, lh, pm]
+  );
+  const porId = new Map(comp.linhas.map((l) => [l.id, l]));
+  return (
+    <>
+      <h3 style={{ marginTop: 14 }}>Tempo de impressora: qual filamento rende mais?</h3>
+      <p className="hint" style={{ margin: "4px 0 8px" }}>
+        Digite quanto o lote de {pecasLote} peça{pecasLote === 1 ? "" : "s"} leva no fatiador em cada filamento (ex.: 5h30, 9h). O app soma o filamento, a
+        energia e a máquina pelo tempo e, se a sua farm estiver lotada, o lucro que as horas a mais deixam de imprimir. Fica guardado neste produto.
+      </p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Filamento</th>
+              <th className="num">Tempo do lote</th>
+              <th className="num">Custo por peça</th>
+              <th className="num" title="Só conta com a farm lotada: horas a mais × lucro por hora de impressora da loja">Horas a mais (farm)</th>
+              <th className="num">Total por peça</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filamentos.map((fil) => {
+              const l = porId.get(fil.id);
+              const valor = rasc[fil.id] ?? mostrarTempo(minutosDe(fil));
+              return (
+                <tr key={fil.id} className={l?.melhor ? "linha-atual" : ""}>
+                  <td>
+                    {fil.nome}
+                    {fil.nome === base.materialAtual && <span className="h3-contagem">atual</span>}
+                    {l?.melhor && comp.linhas.length > 1 && <span className="st st-oportunidade" style={{ marginLeft: 6 }}>✓ rende mais</span>}
+                  </td>
+                  <td className="num">
+                    <input
+                      type="text"
+                      style={{ width: 80, textAlign: "right" }}
+                      placeholder="ex.: 5h30"
+                      value={valor}
+                      onChange={(e) => setRasc((r) => ({ ...r, [fil.id]: e.target.value }))}
+                      onBlur={(e) => rasc[fil.id] !== undefined && gravar(fil, e.target.value)}
+                    />
+                  </td>
+                  <td className="num">{l ? BRL(l.custoPeca) : "—"}</td>
+                  <td className="num">{l ? (l.oportunidadePeca > 0.005 ? BRL(l.oportunidadePeca) : "—") : "—"}</td>
+                  <td className="num" style={{ fontWeight: 600 }}>{l ? BRL(l.totalPeca) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {comp.veredito ? (
+        <div className={`alerta ${comp.melhor && comp.atual && comp.melhor !== comp.atual ? "alerta-good" : "alerta-info"}`} style={{ marginTop: 8 }}>
+          <b>{comp.veredito}</b>
+          <div className="hint">
+            {comp.contexto}
+            {pm > 0 ? ` Ritmo de hoje: ~${Math.round(pm)} peças por mês.` : " Sem venda nos últimos 30 dias — a diferença por mês aparece quando vender."} Só sugestão: o
+            filamento do produto não muda sozinho (troque no cadastro ou em Materiais → Usar em produtos).
+          </div>
+        </div>
+      ) : (
+        <div className="hint" style={{ marginTop: 8 }}>Digite o tempo de pelo menos 2 filamentos pra comparar.</div>
+      )}
+    </>
   );
 }

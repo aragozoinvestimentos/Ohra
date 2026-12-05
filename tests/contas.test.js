@@ -1944,3 +1944,30 @@ describe("Voltando ao normal depois do anúncio limitado", () => {
     expect(mudancaNaJanela("2026-12-05", x)).toBe(false);
   });
 });
+
+import { compararFilamentos, lerTempo, avisoFilamento } from "../src/lib/filamentoHora.js";
+describe("PLA × PETG pelo tempo de impressora", () => {
+  // 21 chaveiros/lote; PLA 5h30, PETG 9h; ~120 g por lote (PLA R$95/kg, PETG R$60/kg)
+  const opcoes = [
+    { id: "pla", nome: "PLA", atual: true, minutos: 330, materialPeca: (0.12 * 95) / 21 },
+    { id: "petg", nome: "PETG", minutos: 540, materialPeca: (0.12 * 60) / 21 },
+  ];
+  it("lê o tempo como o Gustavo digita", () => {
+    expect(lerTempo("5h30")).toBe(330);
+    expect(lerTempo("9h")).toBe(540);
+    expect(lerTempo("5:30")).toBe(330);
+    expect(lerTempo("5,5")).toBe(330);
+  });
+  it("farm com folga: o PETG mais barato rende mais", () => {
+    const c = compararFilamentos({ opcoes, minutosBase: 330, pecasLote: 21, custoHora: 0.4, uso: 0.5, lucroHora: 15, pecasMes: 210 });
+    expect(c.melhor.nome).toBe("PETG");
+    expect(c.lotada).toBe(false);
+    expect(c.ganhoMes).toBeGreaterThan(20);
+    expect(avisoFilamento({ produto: { id: "x", nome: "Chaveiro" }, comp: c }).titulo).toContain("PETG");
+  });
+  it("farm lotada: as horas a mais pesam e o PLA rende mais", () => {
+    const c = compararFilamentos({ opcoes, minutosBase: 330, pecasLote: 21, custoHora: 0.4, uso: 0.9, lucroHora: 15, pecasMes: 210 });
+    expect(c.melhor.nome).toBe("PLA");
+    expect(avisoFilamento({ produto: { id: "x", nome: "Chaveiro" }, comp: c })).toBeNull();
+  });
+});
