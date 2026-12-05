@@ -60,31 +60,37 @@ export async function ignorarSku({ lojaId, sku }) {
 }
 
 /** Venda física (balcão, feira, encomenda por Pix): vira um "pedido" entregue. */
-export async function registrarVendaFisica({ lojaId, item, quantidade, preco, data, pagamento = null, observacao = null }) {
+// Venda física com UM ou VÁRIOS itens (05/12/2026): todos no mesmo pedido "F-…" —
+// assim contam como 1 pedido (ticket, comprados juntos) e saem juntos do caixa.
+export async function registrarVendaFisica({ lojaId, item = null, quantidade, preco, itens = null, data, pagamento = null, observacao = null }) {
   const pedido = `F-${Date.now().toString(36)}`;
-  const tipo = { p: "produto", v: "variacao", k: "kit" }[item.id[0]];
-  const linha = {
+  const lista = itens?.length ? itens : [{ item, quantidade, preco }];
+  const linhas = lista.map((x, i) => ({
     loja_id: lojaId || null,
-    chave: `${pedido}|${item.sku || item.id}|1`,
+    chave: `${pedido}|${x.item.sku || x.item.id}|${i + 1}`,
     origem: "fisico",
     plataforma: "fisico",
     pedido,
     data,
     situacao: "Entregue",
-    sku: item.sku || null,
-    descricao: item.nome,
-    item_tipo: tipo,
-    item_id: item.id.slice(2),
-    quantidade,
-    valor_unitario: preco,
+    sku: x.item.sku || null,
+    descricao: x.item.nome,
+    item_tipo: { p: "produto", v: "variacao", k: "kit" }[x.item.id[0]],
+    item_id: x.item.id.slice(2),
+    quantidade: x.quantidade,
+    valor_unitario: x.preco,
     pagamento,
     observacao,
-  };
-  const { data: salva, error } = await supabase.from("pedidos_itens").insert(linha).select().single();
-  return error ? { ok: false, msg: erroMsg(error) } : { ok: true, linha: salva || linha };
+  }));
+  const { data: salvas, error } = await supabase.from("pedidos_itens").insert(linhas).select();
+  if (error) return { ok: false, msg: erroMsg(error) };
+  const novas = salvas?.length ? salvas : linhas;
+  return { ok: true, linha: novas[0], linhas: novas };
 }
-export async function excluirVendaFisica(id) {
-  const { error } = await supabase.from("pedidos_itens").delete().eq("id", id).eq("origem", "fisico");
+/** Exclui a venda física (um id ou a lista de ids do mesmo pedido). */
+export async function excluirVendaFisica(ids) {
+  const lista = Array.isArray(ids) ? ids : [ids];
+  const { error } = await supabase.from("pedidos_itens").delete().in("id", lista).eq("origem", "fisico");
   return error ? { ok: false, msg: erroMsg(error) } : { ok: true };
 }
 

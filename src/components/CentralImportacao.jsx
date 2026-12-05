@@ -645,6 +645,17 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
   const fisicas = useMemo(() => (ped.pedidos || []).filter((p) => p.origem === "fisico").sort((a, b) => String(b.data).localeCompare(String(a.data))), [ped.pedidos]);
   const mes = hoje.slice(0, 7);
   const fisMes = fisicas.filter((f) => String(f.data).slice(0, 7) === mes);
+  // a lista mostra uma linha por VENDA (itens do mesmo pedido juntos)
+  const vendasFis = useMemo(() => {
+    const m = new Map();
+    for (const f of fisicas) {
+      const k = f.pedido || f.id;
+      const g = m.get(k) || { id: k, data: f.data, pagamento: f.pagamento, linhas: [] };
+      g.linhas.push(f);
+      m.set(k, g);
+    }
+    return [...m.values()];
+  }, [fisicas]);
   const gruposBusca = useMemo(() => gruposDoSeletor(itens), [itens]);
   const precoSugerido = (itemId) => {
     const tipo = { p: "produto", v: "variacao", k: "kit" }[itemId?.[0]];
@@ -652,30 +663,36 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
     const s = precos.find((p) => p.item_tipo === tipo && p.item_id === itemId?.slice(2) && diretos.some((c) => c.id === p.canal_id)) || precos.find((p) => p.item_tipo === tipo && p.item_id === itemId?.slice(2));
     return s ? String(s.preco).replace(".", ",") : "";
   };
+  // Venda física com vários itens (05/12/2026): fisico.itens = [{ itemId, qtd, preco }]
+  const linhasFis = (f) => (f?.itens || []).map((x) => ({ ...x, item: itens.find((i) => i.id === x.itemId) }));
+  const totalFisico = (f) => linhasFis(f).reduce((t, x) => t + (num(x.qtd) || 0) * (num(x.preco) || 0), 0);
+  const novoItemFis = () => ({ itemId: "", qtd: "1", preco: "" });
+  const mudarItemFis = (i, campos) => setFisico((f) => ({ ...f, itens: f.itens.map((x, j) => (j === i ? { ...x, ...campos } : x)) }));
   async function salvarFisico() {
-    const item = itens.find((i) => i.id === fisico.itemId);
-    if (!item) return onToast?.("Escolha o produto");
-    if (!(num(fisico.qtd) > 0) || !(num(fisico.preco) > 0)) return onToast?.("Informe quantidade e preço");
+    const lista = linhasFis(fisico).filter((x) => x.itemId);
+    if (!lista.length) return onToast?.("Escolha o produto");
+    if (lista.some((x) => !x.item)) return onToast?.("Algum produto não foi encontrado — escolha de novo");
+    if (lista.some((x) => !(num(x.qtd) > 0) || !(num(x.preco) > 0))) return onToast?.("Informe quantidade e preço de cada produto");
     setOcupado("fisico");
-    const r = await registrarVendaFisica({ lojaId, item, quantidade: num(fisico.qtd), preco: num(fisico.preco), data: fisico.data, pagamento: fisico.pagamento, observacao: fisico.obs || null });
+    const r = await registrarVendaFisica({ lojaId, itens: lista.map((x) => ({ item: x.item, quantidade: num(x.qtd), preco: num(x.preco) })), data: fisico.data, pagamento: fisico.pagamento, observacao: fisico.obs || null });
     if (!r.ok) {
       setOcupado(null);
       return onToast?.(r.msg);
     }
-    const nova = r.linha;
-    await sincronizarCaixa({ lojaId, pedidos: [...(ped.pedidos || []), nova], ctx });
+    await sincronizarCaixa({ lojaId, pedidos: [...(ped.pedidos || []), ...r.linhas], ctx });
     setOcupado(null);
     setFisico(null);
     recarregarPedidos();
     window.dispatchEvent(new Event("focus"));
-    onToast?.(`Venda física registrada: ${item.nome} × ${fisico.qtd} — entrou nas vendas e no caixa`);
+    onToast?.(lista.length > 1 ? `Venda física registrada: ${lista.length} produtos · ${BRL(totalFisico({ itens: lista }))} — entrou nas vendas e no caixa` : `Venda física registrada: ${lista[0].item.nome} × ${lista[0].qtd} — entrou nas vendas e no caixa`);
   }
   async function confirmarExcluir() {
     const f = excluir;
     setExcluir(null);
-    const r = await excluirVendaFisica(f.id);
+    const ids = f.linhas.map((x) => x.id);
+    const r = await excluirVendaFisica(ids);
     if (!r.ok) return onToast?.(r.msg);
-    await sincronizarCaixa({ lojaId, pedidos: (ped.pedidos || []).filter((p) => p.id !== f.id), ctx });
+    await sincronizarCaixa({ lojaId, pedidos: (ped.pedidos || []).filter((p) => !ids.includes(p.id)), ctx });
     recarregarPedidos();
     window.dispatchEvent(new Event("focus"));
     onToast?.("Venda física excluída (caixa atualizado)");
@@ -942,46 +959,56 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
         <div className="ana-relat-nome">
           Registradas em {new Date(`${hoje}T12:00:00`).toLocaleDateString("pt-BR", { month: "long" })}: {fisMes.length} · {BRL(fisMes.reduce((t, f) => t + num(f.quantidade) * num(f.valor_unitario), 0))}
         </div>
-        <button type="button" className="btn btn-mini primary" onClick={() => setFisico(fisico ? null : { itemId: "", qtd: "1", preco: "", data: hoje, pagamento: "Pix", obs: "" })}>
+        <button type="button" className="btn btn-mini primary" onClick={() => setFisico(fisico ? null : { itens: [novoItemFis()], data: hoje, pagamento: "Pix", obs: "" })}>
           {fisico ? "Fechar" : "+ Registrar venda física"}
         </button>
         <div className="ana-relat-onde">Também vale pra encomenda paga por Pix. Entra em Vendas do mês, curva ABC, XYZ, comprados juntos e no Fluxo de Caixa (recebido na data).</div>
       </div>
       {fisico && (
         <div className="ana-form-fisico">
-          <div className="field" style={{ gridColumn: "1 / -1" }}>
-            <label>Produto (nome ou SKU)</label>
-            <BuscaItem grupos={gruposBusca} value={fisico.itemId} onChange={(id) => setFisico((f) => ({ ...f, itemId: id, preco: f.preco || precoSugerido(id) }))} vazio="— escolha o item —" />
-          </div>
-          {fisico.itemId && (
-            <div style={{ gridColumn: "1 / -1" }}>
-              <EmbalagemOrganicoVenda
-                item={itens.find((i) => i.id === fisico.itemId)}
-                canal={canais.find((c) => canalComEmbalagem(c)) || null}
-                itemNoCanal={esc.itemNoCanal}
-                produtos={produtos}
-                kits={kits}
-                embalagens={esc.embalagens || []}
-                onToast={onToast}
-              />
-            </div>
-          )}
-          <div className="field"><label>Quantidade</label><input type="number" min="1" value={fisico.qtd} onChange={(e) => setFisico((f) => ({ ...f, qtd: e.target.value }))} /></div>
-          <div className="field">
-            <label>Preço de venda (R$)</label>
-            <input type="text" inputMode="decimal" value={fisico.preco} onChange={(e) => setFisico((f) => ({ ...f, preco: e.target.value }))} />
-            {(() => {
-              const it = itens.find((i) => i.id === fisico.itemId);
-              const q = num(fisico.qtd) || 1;
-              const pc = num(it?.pecas) || 1;
-              if (!it) return null;
-              return (
-                <div className="faint" style={{ marginTop: 3 }}>
-                  {pc > 1 ? `do ${it.nomeVariacao || it.nome.split(" — ").pop()} inteiro (${pc} peças)` : "por unidade"}
-                  {q > 1 && num(fisico.preco) > 0 ? ` · ${q} × = ${BRL(q * num(fisico.preco))}` : ""}
+          {fisico.itens.map((x, i) => {
+            const it = itens.find((y) => y.id === x.itemId);
+            const q = num(x.qtd) || 1;
+            const pc = num(it?.pecas) || 1;
+            return (
+              <div key={i} className="ana-fis-item">
+                <div className="field">
+                  <label>{fisico.itens.length > 1 ? `Produto ${i + 1}` : "Produto"} (nome ou SKU)</label>
+                  <BuscaItem grupos={gruposBusca} value={x.itemId} onChange={(id) => mudarItemFis(i, { itemId: id, preco: x.preco || precoSugerido(id) })} vazio="— escolha o item —" />
                 </div>
-              );
-            })()}
+                <div className="field"><label>Quantidade</label><input type="number" min="1" value={x.qtd} onChange={(e) => mudarItemFis(i, { qtd: e.target.value })} /></div>
+                <div className="field">
+                  <label>Preço de venda (R$)</label>
+                  <input type="text" inputMode="decimal" value={x.preco} onChange={(e) => mudarItemFis(i, { preco: e.target.value })} />
+                  {it && (
+                    <div className="faint" style={{ marginTop: 3 }}>
+                      {pc > 1 ? `do ${it.nomeVariacao || it.nome.split(" — ").pop()} inteiro (${pc} peças)` : "por unidade"}
+                      {q > 1 && num(x.preco) > 0 ? ` · ${q} × = ${BRL(q * num(x.preco))}` : ""}
+                    </div>
+                  )}
+                </div>
+                {fisico.itens.length > 1 && (
+                  <button type="button" className="btn btn-icone" title="Tirar este produto da venda" onClick={() => setFisico((f) => ({ ...f, itens: f.itens.filter((_, j) => j !== i) }))}>×</button>
+                )}
+                {it && (
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <EmbalagemOrganicoVenda
+                      item={it}
+                      canal={canais.find((c) => canalComEmbalagem(c)) || null}
+                      itemNoCanal={esc.itemNoCanal}
+                      produtos={produtos}
+                      kits={kits}
+                      embalagens={esc.embalagens || []}
+                      onToast={onToast}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div style={{ gridColumn: "1 / -1", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-mini" onClick={() => setFisico((f) => ({ ...f, itens: [...f.itens, novoItemFis()] }))}>+ Adicionar outro produto</button>
+            {fisico.itens.length > 1 && <span>Total da venda: <b>{BRL(totalFisico(fisico))}</b></span>}
           </div>
           <div className="field"><label>Data</label><input type="date" value={fisico.data} max={hoje} onChange={(e) => setFisico((f) => ({ ...f, data: e.target.value }))} /></div>
           <div className="field">
@@ -999,14 +1026,14 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
           </div>
         </div>
       )}
-      {fisicas.slice(0, 8).map((f) => (
-        <div key={f.id} className="ana-fis-lin">
+      {vendasFis.slice(0, 8).map((v) => (
+        <div key={v.id} className="ana-fis-lin">
           <span>
-            <span className="faint">{dm(f.data)}</span> · {f.descricao} × {num(f.quantidade)}
+            <span className="faint">{dm(v.data)}</span> · {v.linhas.map((f) => `${f.descricao} × ${num(f.quantidade)}`).join(" + ")}
           </span>
-          <span className="faint">{f.pagamento || ""}</span>
-          <b>{BRL(num(f.quantidade) * num(f.valor_unitario))}</b>
-          <button type="button" className="btn btn-icone" title="Excluir esta venda física" onClick={() => setExcluir(f)}>×</button>
+          <span className="faint">{v.pagamento || ""}</span>
+          <b>{BRL(v.linhas.reduce((t, f) => t + num(f.quantidade) * num(f.valor_unitario), 0))}</b>
+          <button type="button" className="btn btn-icone" title={v.linhas.length > 1 ? "Excluir esta venda física (todos os produtos dela)" : "Excluir esta venda física"} onClick={() => setExcluir(v)}>×</button>
         </div>
       ))}
       {!fisicas.length && <div className="ana-relat-onde" style={{ padding: "0 14px 12px" }}>Nenhuma venda física registrada ainda.</div>}
@@ -1119,7 +1146,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
       {excluir && (
         <ConfirmDialog
           titulo="Excluir esta venda física?"
-          mensagem={`${dm(excluir.data)} · ${excluir.descricao} × ${num(excluir.quantidade)} (${BRL(num(excluir.quantidade) * num(excluir.valor_unitario))}). A entrada no caixa da semana é recalculada.`}
+          mensagem={`${dm(excluir.data)} · ${excluir.linhas.map((f) => `${f.descricao} × ${num(f.quantidade)}`).join(" + ")} (${BRL(excluir.linhas.reduce((t, f) => t + num(f.quantidade) * num(f.valor_unitario), 0))}). A entrada no caixa da semana é recalculada.`}
           confirmarLabel="Excluir"
           perigo
           onConfirm={confirmarExcluir}

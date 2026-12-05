@@ -3146,3 +3146,8 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .passos-exp > li { padding-left: 4px; }
 .passos-exp .hint { display: block; margin-top: 3px; }
 .exp-pendentes { margin-top: 6px; font-size: 13px; }
+/* Venda física com vários produtos (05/12/2026) */
+.ana-fis-item { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(220px, 2fr) minmax(90px, 0.6fr) minmax(140px, 1fr) auto; gap: 8px; align-items: start; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.ana-fis-item .field { margin: 0; }
+.ana-fis-item > .btn-icone { margin-top: 22px; }
+@media (max-width: 760px) { .ana-fis-item { grid-template-columns: 1fr 1fr; } .ana-fis-item > .field:first-child { grid-column: 1 / -1; } }
