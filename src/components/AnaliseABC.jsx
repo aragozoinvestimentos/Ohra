@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BRL } from "../lib/format.js";
 import { supabase } from "../lib/supabaseClient.js";
 import { useLoja } from "../lib/LojaContext.jsx";
-import { agruparPorItem, compradosJuntos, origemDaLinha, concentracao, curvaABC, curvaXYZ, ESTOQUE_PADRAO, MIN_PEDIDOS_CESTA, projecaoMes, ultimasSemanas, PLATAFORMAS, somarDias } from "../lib/pedidos.js";
+import { agruparPorItem, emPecas, compradosJuntos, origemDaLinha, concentracao, curvaABC, curvaXYZ, ESTOQUE_PADRAO, MIN_PEDIDOS_CESTA, projecaoMes, ultimasSemanas, PLATAFORMAS, somarDias } from "../lib/pedidos.js";
 import { infoSazonal, quandoVendeDe } from "../lib/calendario.js";
 import { irParaAba } from "../lib/navegar.js";
 import { trocarSubAba } from "../lib/subAbas.js";
@@ -108,7 +108,7 @@ const Mini = ({ v }) => {
 export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToast, parte = "abc" }) {
   const { lojaId, lojas, atualizar } = useLoja();
   const loja = lojas.find((l) => l.id === lojaId) || null;
-  const [f, setF] = useState(() => ({ periodo: "30", plat: "", origem: "", crit: "lucro", pai: false, busca: "" }));
+  const [f, setF] = useState(() => ({ periodo: "30", plat: "", origem: "", crit: "lucro", pai: true, busca: "" }));
   const [regrasDlg, setRegrasDlg] = useState(null);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
   const mes = hoje.slice(0, 7);
@@ -145,12 +145,13 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
   const calendario = cres.calendario;
   const xyz = useMemo(() => {
     const daPlat = (l) => !f.plat || (l.origem === "fisico" ? "fisico" : l.plataforma) === f.plat;
-    const doFiltro = linhas.filter((l) => l.data >= semanas[0] && daPlat(l) && daOrigem(l));
+    // Em PEÇAS por produto (05/12/2026): Kit 3 + avulso somam no mesmo produto; kit abre nas peças.
+    const doFiltro = emPecas(linhas.filter((l) => l.data >= semanas[0] && daPlat(l) && daOrigem(l)), { itens: esc.itens });
     const g = agruparPorItem(doFiltro, { itens: esc.itens, porPai: false });
     const abcP = curvaABC(g, { crit: "lucro", produtos: esc.produtos }); // A/B/C até hoje (com a semana em andamento)
     const mapa = new Map(abcP.linhas.map((l) => [l.chave, l.classe]));
     const primeiraVenda = new Map();
-    for (const gg of agruparPorItem(linhas.filter(daPlat), { itens: esc.itens, porPai: false })) primeiraVenda.set(gg.chave, gg.linhas.reduce((m, l) => (!m || l.data < m ? l.data : m), null));
+    for (const gg of agruparPorItem(emPecas(linhas.filter(daPlat), { itens: esc.itens }), { itens: esc.itens, porPai: false })) primeiraVenda.set(gg.chave, gg.linhas.reduce((m, l) => (!m || l.data < m ? l.data : m), null));
     const sazonalDe = (item) => {
       const pids = item.id.startsWith("k:") ? (item.componentes || []).map((c) => c.produtoId) : [item.id.startsWith("p:") ? item.id.slice(2) : item.produtoId];
       return pids.some((pid) => {
@@ -440,7 +441,7 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
       <div className="panel">
         <h3>
           Curva XYZ — regularidade da venda
-          <span className="dir">8 semanas completas + esta semana à parte · pedidos + venda física{f.plat ? ` · ${nomePlat(f.plat)}` : ""}</span>
+          <span className="dir">8 semanas completas + esta semana à parte · em peças (kits e variações somados no produto) · pedidos + venda física{f.plat ? ` · ${nomePlat(f.plat)}` : ""}</span>
           <button type="button" className="btn btn-mini" onClick={() => setRegrasDlg({ AX: String(regras.AX), AY: String(regras.AY), BX: String(regras.BX), folgaFila: String(regras.folgaFila) })}>
             Regras do estoque
           </button>

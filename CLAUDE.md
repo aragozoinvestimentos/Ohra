@@ -791,6 +791,8 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - Conta ÚNICA PURA `src/lib/filamentoHora.js`: `usoDaFarm` (horas de impressão pedidas pelas vendas de 14 dias ÷ impressoras ativas × horas/dia), `lucroPorHoraLoja` (lucro dos pedidos de 30 dias ÷ horas de impressão que eles pediram), `pecasPorMes`, `compararFilamentos` (por filamento: custo por peça = produção no filamento + (minutos do lote − minutos do detalhamento) ÷ peças × `_maquina.custoHora`; com a farm ≥ `FARM_LOTADA` (80%) soma horas/peça × lucro por hora = oportunidade; melhor = menor total; ganho/mês = diferença × peças vendidas/mês), `avisoFilamento` (Oportunidade `filamento|<produto>|<filamento>|lotada|folga`, ≥ `GANHO_MIN_MES` R$ 5/mês → Simular custo com `{ produtoId, filamentos: true }`, que abre o ⇄ Filamentos), `lerTempo`/`mostrarTempo` ("5h30", "9h", "5:30", "5,5").
 - Tempos em `preferencias_loja` `producao:tempos-filamento` = { produtoId: { nome do filamento: minutos do lote } }; o filamento atual vem com o tempo do detalhamento. Tela: bloco "Tempo de impressora: qual filamento rende mais?" no ⇄ Filamentos (só produto com detalhamento, 2+ filamentos), com veredito e o contexto da farm. Nada muda sozinho.
 
+- **Curva XYZ em peças** (05/12/2026, pedido do Gustavo): `emPecas(linhas, { itens })` (pedidos.js) — variação de quantidade vira o produto pai × quantidade e kit de produtos diferentes abre nas peças (valor e lucro repartidos pelas peças); a XYZ (e o estoque sugerido) usa isso sempre. A Curva ABC abre com "Agrupar por produto pai" LIGADO (kits continuam itens próprios; anúncio com vários itens não junta).
+
 ## Pendências combinadas com o Gustavo (não esquecer)
 
 - **Ciclo do Ads: FEITO em 29/11/2026** (ver seção "Ciclo do Ads").

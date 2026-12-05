@@ -1971,3 +1971,24 @@ describe("PLA × PETG pelo tempo de impressora", () => {
     expect(avisoFilamento({ produto: { id: "x", nome: "Chaveiro" }, comp: c })).toBeNull();
   });
 });
+
+import { emPecas } from "../src/lib/pedidos.js";
+describe("XYZ em peças (variação e kit somam no produto)", () => {
+  const p = { id: "p:ch", nome: "Chaveiro" };
+  const leao = { id: "p:le", nome: "Leão" };
+  const letr = { id: "p:lt", nome: "Letreiro" };
+  const itens = [p, leao, letr, { id: "v:k3", produtoId: "ch", quantidade: 3 }, { id: "k:kl", componentes: [{ produtoId: "le", quantidade: 1 }, { produtoId: "lt", quantidade: 1 }] }];
+  it("10 kits de 3 + 50 avulsos = 80 chaveiros; kit Leão abre nas 2 peças", () => {
+    const ls = emPecas(
+      [
+        { valido: true, item: itens[3], id_item: "v:k3", q: 10, pago: 300, lucro: 60 },
+        { valido: true, item: p, id_item: "p:ch", q: 50, pago: 500, lucro: 100 },
+        { valido: true, item: itens[4], id_item: "k:kl", q: 1, pago: 40, lucro: 10 },
+      ],
+      { itens }
+    );
+    expect(ls.filter((l) => l.id_item === "p:ch").reduce((t, l) => t + l.q, 0)).toBe(80);
+    expect(ls.filter((l) => l.id_item === "p:le")[0].lucro).toBe(5);
+    expect(ls.filter((l) => l.id_item === "p:lt")[0].q).toBe(1);
+  });
+});

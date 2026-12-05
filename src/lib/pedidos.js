@@ -446,6 +446,38 @@ export function agruparPorItem(linhas, { itens, porPai = false }) {
   return [...m.values()];
 }
 
+// Em PEÇAS por produto (05/12/2026, pedido do Gustavo — XYZ e estoque): variação de
+// quantidade vira o produto pai × quantidade e kit de produtos diferentes abre nas peças
+// (o que vai pra prateleira). Valor e lucro do kit são repartidos pelas peças.
+export function emPecas(linhas, { itens }) {
+  const porId = new Map((itens || []).map((i) => [i.id, i]));
+  const out = [];
+  for (const l of linhas) {
+    if (!l.valido || !l.item) {
+      out.push(l);
+      continue;
+    }
+    const it = l.item;
+    if (it.id.startsWith("v:")) {
+      const pai = porId.get(`p:${it.produtoId}`);
+      if (!pai) out.push(l);
+      else out.push({ ...l, id_item: pai.id, item: pai, q: num(l.q) * (num(it.quantidade || it.pecas) || 1) });
+    } else if (it.id.startsWith("k:")) {
+      const comps = (it.componentes || []).map((c) => ({ item: porId.get(`p:${c.produtoId}`), n: num(c.quantidade) || 1 })).filter((c) => c.item);
+      const total = comps.reduce((t, c) => t + c.n, 0);
+      if (!comps.length || !total) {
+        out.push(l);
+        continue;
+      }
+      for (const c of comps) {
+        const f = c.n / total;
+        out.push({ ...l, id_item: c.item.id, item: c.item, q: num(l.q) * c.n, pago: num(l.pago) * f, lucro: l.lucro == null ? null : l.lucro * f });
+      }
+    } else out.push(l);
+  }
+  return out;
+}
+
 // ---------- Curva ABC ----------
 // crit: lucro | valor | qtd | hora (lucro por hora de impressora).
 // A = até 80% acumulado (o item que cruza os 80% ainda é A), B = até 95%, C = o resto.
