@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-05", texto: "Etiquetas com SKU: a faixa ficou discreta (letra menor que a do endereço, uma linha por item) e pedido sem itens mostra só \"Verificar itens\" — a etiqueta vai pro cliente." },
   { data: "2026-12-05", texto: "Estoque e compras → Etiquetas e separação: o PDF de etiquetas da Olist (4 por folha A4 ou uma por página) vira uma etiqueta 10×15 por página com a faixa \"Pedido N · X peças\" e cada SKU com o nome, + a lista A4 de separação com o total por SKU. Os itens vêm do exportado de pedidos a enviar da Shopee (lido na hora, nada gravado) ou dos pedidos já importados." },
   { data: "2026-12-05", texto: "Curva XYZ por cor: produto com a variação Cor na Ficha ganha uma linha por cor embaixo (parte das vendas, manter e reimprimir por cor, \"tem X → faltam Y\" com estoque controlado); cor sem venda = sob pedido." },
   { data: "2026-12-05", texto: "Minha farm → \"Hora de mais uma impressora?\": ocupação pelas vendas de 14 dias, ritmo (4 semanas × 4 antes) e quando lota, o que custa ficar sem (horas que faltam × lucro por hora de impressora) e em quantos meses uma nova se paga. Aviso no Início com a farm a 90% ou lotando em 30 dias e se pagando em 6 meses; no pico de temporada sugere mais horas ou estoque antes de comprar." },

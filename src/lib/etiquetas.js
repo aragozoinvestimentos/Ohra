@@ -185,10 +185,11 @@ export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
   const mostra = ls.length > max ? ls.slice(0, max - 1) : ls;
   const resto = ls.length - mostra.length;
   return {
-    titulo: e.pedido ? `Pedido ${e.pedido}` : "Pedido não identificado",
+    titulo: e.pedido ? `Pedido ${e.pedido}` : "Pedido",
     pecas: e.achado ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
     linhas: mostra.map((l) => ({ sku: `${l.qtd}× ${l.sku}`, pc: l.pecas !== l.qtd || l.pecas > 1 ? `= ${l.pecas} pç` : "", nome: l.nome })),
     resto: resto > 0 ? `+ ${resto} ${resto === 1 ? "item" : "itens"} — ver lista` : "",
-    aviso: !e.pedido ? "Não li o nº do pedido nesta etiqueta" : !e.achado ? "Itens não encontrados — mande o exportado da Shopee ou importe os pedidos" : "",
+    // a etiqueta vai pro cliente: nada de "não encontrado" — só um lembrete neutro pra você
+    aviso: !e.pedido || !e.achado ? "Verificar itens" : "",
   };
 }

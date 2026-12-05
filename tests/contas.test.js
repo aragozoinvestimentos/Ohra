@@ -2055,7 +2055,7 @@ describe("etiquetas e separação", () => {
     const l = listaSeparacao(m.etiquetas);
     expect(l.pecas).toBe(5);
     expect(linhasDaFaixa(m.etiquetas[0]).pecas).toBe("2 peças");
-    expect(linhasDaFaixa(m.etiquetas[2]).aviso).toMatch(/não encontrados/);
+    expect(linhasDaFaixa(m.etiquetas[2]).aviso).toBe("Verificar itens");
   });
   it("pedido com muitos itens mostra o resto na lista", () => {
     const f = linhasDaFaixa({ pedido: "X", achado: true, pecas: 6, linhas: [1, 2, 3, 4, 5, 6].map((i) => ({ qtd: 1, sku: `S${i}`, nome: "n", pecas: 1 })) });

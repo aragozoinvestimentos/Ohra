@@ -41,10 +41,14 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     const c = e.caixa; // y do topo
     const emb = await folha(e.pagina);
     const f = linhasDaFaixa(e);
-    // altura da faixa: cabeçalho 16 + 2 linhas por item (SKU 10 + nome 9) + resto/aviso
-    const nLin = f.linhas.length;
-    const faixa = 18 + nLin * 19 + (f.resto ? 11 : 0) + (f.aviso ? 11 : 0) + 4;
-    const s = Math.min((W - 2 * M) / c.w, (H - 2 * M - faixa - 4) / c.h);
+    // Faixa DISCRETA (05/12/2026, pedido do Gustavo: é só pra ele — menor que a letra do
+    // endereço da etiqueta, ~7 pt): uma linha por item, "2× SKU (2 pç) nome".
+    const T = 6; // SKU e cabeçalho
+    const TN = 5.5; // nome
+    const LH = 7.2; // altura da linha
+    const nLin = f.linhas.length + (f.resto ? 1 : 0) + (f.aviso ? 1 : 0);
+    const faixa = 5 + LH + nLin * LH + 2;
+    const s = Math.min((W - 2 * M) / c.w, (H - 2 * M - faixa) / c.h);
     const wE = c.w * s;
     const hE = c.h * s;
     const pg = doc.addPage([W, H]);
@@ -54,31 +58,28 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     // a folha inteira, na escala da etiqueta, deslocada pra etiqueta cair no retângulo
     pg.drawPage(emb, { x: x0 - c.x * s, y: y0 - (hPag - c.y - c.h) * s, width: pgO.getWidth() * s, height: hPag * s });
     pg.pushOperators(popGraphicsState());
-    // faixa
-    let y = H - M - hE - 6;
-    pg.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: preto });
-    y -= 12;
-    pg.drawText(cortar(f.titulo, fB, 10, W - 2 * M - 60), { x: M + 2, y, size: 10, font: fB, color: preto });
-    if (f.pecas) {
-      const wp = fB.widthOfTextAtSize(f.pecas, 10);
-      pg.drawText(f.pecas, { x: W - M - 2 - wp, y, size: 10, font: fB, color: preto });
-    }
-    y -= 4;
+    const xL = x0 + 2;
+    const xR = x0 + wE - 2;
+    let y = y0 - 3;
+    pg.drawLine({ start: { x: x0, y }, end: { x: x0 + wE, y }, thickness: 0.4, color: cinza });
+    y -= LH;
+    const cab = [f.titulo, f.pecas].filter(Boolean).join(" · ");
+    pg.drawText(cortar(cab, fB, T, xR - xL), { x: xL, y, size: T, font: fB, color: preto });
     for (const l of f.linhas) {
-      y -= 10;
-      const wPc = l.pc ? fB.widthOfTextAtSize(l.pc, 10) : 0;
-      pg.drawText(cortar(l.sku, fB, 10, W - 2 * M - wPc - 10), { x: M + 2, y, size: 10, font: fB, color: preto });
-      if (l.pc) pg.drawText(l.pc, { x: W - M - 2 - wPc, y, size: 10, font: fB, color: preto });
-      y -= 9;
-      pg.drawText(cortar(l.nome, fN, 7.5, W - 2 * M - 10), { x: M + 12, y, size: 7.5, font: fN, color: cinza });
+      y -= LH;
+      const sku = `${l.sku}${l.pc ? ` (${l.pc.replace(/^=\s*/, "")})` : ""}`;
+      const tSku = cortar(sku, fB, T, (xR - xL) * 0.6);
+      pg.drawText(tSku, { x: xL, y, size: T, font: fB, color: preto });
+      const wS = fB.widthOfTextAtSize(tSku, T) + 4;
+      pg.drawText(cortar(l.nome, fN, TN, xR - xL - wS), { x: xL + wS, y, size: TN, font: fN, color: cinza });
     }
     if (f.resto) {
-      y -= 11;
-      pg.drawText(limpar(f.resto), { x: M + 2, y, size: 8, font: fB, color: preto });
+      y -= LH;
+      pg.drawText(limpar(f.resto), { x: xL, y, size: TN, font: fN, color: preto });
     }
     if (f.aviso) {
-      y -= 11;
-      pg.drawText(cortar(f.aviso, fN, 7.5, W - 2 * M - 4), { x: M + 2, y, size: 7.5, font: fN, color: preto });
+      y -= LH;
+      pg.drawText(limpar(f.aviso), { x: xL, y, size: T, font: fB, color: preto });
     }
   }
   return doc.save();
