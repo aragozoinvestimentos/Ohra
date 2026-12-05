@@ -176,6 +176,8 @@ export function linhasDoPedido(brutos, itensCatalogo, vinculos = null) {
         perguntar,
         itemId: it?.id || null,
         nomePlataforma: [b.nome, cor].filter(Boolean).join(" · "),
+        descricao: b.nome || "",
+        variacao: cor || "",
       });
   }
   return [...porSku.values()];
@@ -240,7 +242,7 @@ function aConferirDe(montadas) {
     for (const l of e.linhas) {
       if (!l.perguntar) continue;
       const k = norm(l.sku);
-      if (!m.has(k)) m.set(k, { sku: l.sku, itemId: l.itemId, nome: l.ligado ? l.nome : null, nomePlataforma: l.nomePlataforma, aprendido: l.aprendido, vezes: l.vezes, pedidos: [] });
+      if (!m.has(k)) m.set(k, { sku: l.sku, itemId: l.itemId, nome: l.ligado ? l.nome : null, nomePlataforma: l.nomePlataforma, descricao: l.descricao, variacao: l.variacao, aprendido: l.aprendido, vezes: l.vezes, pedidos: [] });
       if (e.pedido && !m.get(k).pedidos.includes(e.pedido)) m.get(k).pedidos.push(e.pedido);
     }
   return [...m.values()];

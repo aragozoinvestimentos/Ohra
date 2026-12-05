@@ -41,12 +41,15 @@ export default function ConferirSku({
     });
   }
 
+  const comPedido = lista.some((x) => x.pedidos?.length);
   const tabela = (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
+            {comPedido && <th>Pedido</th>}
             <th>SKU na plataforma</th>
+            <th>Variação</th>
             <th>O app acha que é</th>
             <th>Resposta</th>
           </tr>
@@ -58,13 +61,26 @@ export default function ConferirSku({
               !x.itemId;
             return (
               <tr key={x.sku}>
+                {comPedido && (
+                  <td>
+                    {x.pedidos.map((p) => (
+                      <div key={p}>{p}</div>
+                    ))}
+                  </td>
+                )}
                 <td>
                   <b>{x.sku}</b>
-                  {x.nomePlataforma && (
-                    <div className="muted">{x.nomePlataforma}</div>
+                  {(x.descricao ?? x.nomePlataforma) && (
+                    <div className="muted">
+                      {x.descricao ?? x.nomePlataforma}
+                    </div>
                   )}
-                  {x.pedidos.length > 0 && (
-                    <div className="muted">pedido {x.pedidos.join(", ")}</div>
+                </td>
+                <td>
+                  {x.variacao ? (
+                    <b>{x.variacao}</b>
+                  ) : (
+                    <span className="muted">—</span>
                   )}
                 </td>
                 <td>
