@@ -217,12 +217,13 @@ const MENU = [
         key: "m-estoque",
         label: "Estoque e compras",
         icone: "estoque",
-        sub: "Tudo que se compra e se guarda: estoque (revenda e fabricados), notas de compra, fornecedores, inventário e insumos",
+        sub: "Tudo que se compra e se guarda: estoque (revenda e fabricados), notas de compra, fornecedores, inventário, etiquetas de envio e insumos",
         abas: [
           { tab: "estoque", s: "estoque", label: "Estoque" },
           { tab: "estoque", s: "notas", label: "Notas de compra" },
           { tab: "estoque", s: "fornecedores", label: "Fornecedores" },
           { tab: "estoque", s: "inventario", label: "Inventário" },
+          { tab: "estoque", s: "etiquetas", label: "Etiquetas e separação" },
           SEP,
           // Insumos (28/10/2026): saíram de Produção — tudo que se compra num lugar só
           { tab: "insumos", s: "materiais", label: "Materiais" },
@@ -309,7 +310,7 @@ export default function App() {
   const [analiseSub] = useSubAba(SUB_CHAVE.analise, "abc", ["abc", "xyz", "evolucao"]);
   const [insumosSub] = useSubAba(SUB_CHAVE.insumos, "materiais", ["materiais", "embalagens"]);
   const [importarSub] = useSubAba(SUB_CHAVE.importar, "importar", ["importar", "historico"]);
-  const [estoqueSub] = useSubAba(SUB_CHAVE.estoque, "estoque", ["estoque", "notas", "fornecedores", "inventario"]);
+  const [estoqueSub] = useSubAba(SUB_CHAVE.estoque, "estoque", ["estoque", "notas", "fornecedores", "inventario", "etiquetas"]);
   const [liveSub] = useSubAba(SUB_CHAVE.live, "planejar");
   // Última tela aberta dentro de cada item do menu (estado derivado da aba atual).
   const [ultimaDoMenu, setUltimaDoMenu] = useState({});

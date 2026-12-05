@@ -2028,3 +2028,38 @@ describe("Hora de mais uma impressora", () => {
     expect(c.aviso).toBe(true);
   });
 });
+
+// Etiquetas com SKU (05/12/2026)
+import { etiquetasDoPdf, itensDoExportShopee, montarEtiquetas, listaSeparacao, linhasDaFaixa } from "../src/lib/etiquetas.js";
+describe("etiquetas e separação", () => {
+  const pg = { largura: 595, altura: 842, itens: [
+    { t: "DESTINATÁRIO", x: 8.6, y: 3.3 }, { t: "Pedido:", x: 14, y: 80 }, { t: "261202RWSKTR4E", x: 51, y: 80 }, { t: "BR261240951460K", x: 60, y: 270 },
+    { t: "DESTINATÁRIO", x: 306, y: 3.3 }, { t: "Pedido:", x: 311, y: 80 }, { t: "261203UAMYTHG8", x: 348, y: 80 },
+    { t: "DESTINATÁRIO", x: 8.6, y: 424 }, { t: "Pedido:", x: 14, y: 501 }, { t: "261202TDQ9T8U2", x: 51, y: 501 },
+  ] };
+  it("acha cada etiqueta no quarto da folha A4 e o nº do pedido", () => {
+    const e = etiquetasDoPdf([pg]);
+    expect(e.map((x) => x.pedido)).toEqual(["261202RWSKTR4E", "261203UAMYTHG8", "261202TDQ9T8U2"]);
+    expect(e[1].caixa).toEqual({ x: 297.5, y: 0, w: 297.5, h: 421 });
+    expect(e[0].rastreio).toBe("BR261240951460K");
+  });
+  it("monta os itens pelo exportado da Shopee e soma as peças", () => {
+    const cab = ["ID do pedido", "Status do pedido", "Nº de referência do SKU principal", "Nome do Produto", "Número de referência SKU", "Nome da variação", "Quantidade", "Nome do destinatário"];
+    const r = itensDoExportShopee([cab, ["261202RWSKTR4E", "A Enviar", "CH-OC", "Chaveiro", "CH-OC-BP", "Branco e Preto,1 Unidade", "2", "Fulana"], ["261203UAMYTHG8", "A Enviar", "CH-OC", "Chaveiro", "CH-OC-3-PB", "Preto e Branco,3 Unidades", "1", "X"], ["999", "Cancelado", "", "", "Z", "", "1", ""]]);
+    expect(r.pedidos).toBe(2);
+    const cat = [{ id: "p:1", sku: "CH-OC", nome: "Chaveiro Ore e Confie", pecas: 1 }, { id: "v:2", sku: "CH-OC-3", nome: "Chaveiro Kit 3", pecas: 3 }];
+    const m = montarEtiquetas(etiquetasDoPdf([pg]), [r.mapa], cat);
+    expect(m.etiquetas[0].linhas[0]).toMatchObject({ qtd: 2, sku: "CH-OC-BP", nome: "Chaveiro Ore e Confie · Branco e Preto", pecas: 2 });
+    expect(m.etiquetas[1].pecas).toBe(3);
+    expect(m.naoAchados).toEqual(["261202TDQ9T8U2"]);
+    const l = listaSeparacao(m.etiquetas);
+    expect(l.pecas).toBe(5);
+    expect(linhasDaFaixa(m.etiquetas[0]).pecas).toBe("2 peças");
+    expect(linhasDaFaixa(m.etiquetas[2]).aviso).toMatch(/não encontrados/);
+  });
+  it("pedido com muitos itens mostra o resto na lista", () => {
+    const f = linhasDaFaixa({ pedido: "X", achado: true, pecas: 6, linhas: [1, 2, 3, 4, 5, 6].map((i) => ({ qtd: 1, sku: `S${i}`, nome: "n", pecas: 1 })) });
+    expect(f.linhas.length).toBe(3);
+    expect(f.resto).toBe("+ 3 itens — ver lista");
+  });
+});

@@ -3,13 +3,13 @@
 // é pura, em danfe.js (interpretarDanfe).
 import { interpretarDanfe } from "./danfe.js";
 
-export async function paginasDoPdf(dados) {
+export async function paginasDoPdf(dados, maxPaginas = 20) {
   const pdfjs = await import("pdfjs-dist/build/pdf.min.mjs");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   const doc = await pdfjs.getDocument({ data: dados }).promise;
   const paginas = [];
-  for (let n = 1; n <= Math.min(doc.numPages, 20); n++) {
+  for (let n = 1; n <= Math.min(doc.numPages, maxPaginas); n++) {
     const pg = await doc.getPage(n);
     const vp = pg.getViewport({ scale: 1 });
     const tc = await pg.getTextContent();
@@ -20,7 +20,7 @@ export async function paginasDoPdf(dados) {
       const h = Math.abs(it.height || it.transform[3] || 6);
       itens.push({ t, x: it.transform[4], y: vp.height - it.transform[5] - h, w: it.width || t.length * h * 0.5, h });
     }
-    paginas.push({ itens });
+    paginas.push({ itens, largura: vp.width, altura: vp.height });
   }
   return paginas;
 }

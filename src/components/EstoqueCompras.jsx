@@ -7,6 +7,7 @@ import { useEstoque } from "../hooks/useEstoque.js";
 import { useRankingData } from "../hooks/useRankingData.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import Kpis from "./Kpis.jsx";
+import EtiquetasSeparacao from "./EtiquetasSeparacao.jsx";
 import Estado from "./Estado.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import EditarDialog from "./EditarDialog.jsx";
@@ -31,7 +32,7 @@ const num = (v) => {
 const TOM = { negativo: "resolver", zerado: "atencao", repor: "atencao", parado: "info", ok: null, "sem-controle": "info" };
 
 export default function EstoqueCompras({ onToast }) {
-  const [sub] = useSubAba("ohra:estoque-sub", "estoque", ["estoque", "notas", "fornecedores", "inventario"]);
+  const [sub] = useSubAba("ohra:estoque-sub", "estoque", ["estoque", "notas", "fornecedores", "inventario", "etiquetas"]);
   const est = useEstoque();
   // Pedido de outra tela (Início, cadastro): { sub } abre a sub-aba certa.
   useEffect(() => {
@@ -44,6 +45,8 @@ export default function EstoqueCompras({ onToast }) {
     window.addEventListener("ohra:ir-para", ouvir);
     return () => window.removeEventListener("ohra:ir-para", ouvir);
   }, []);
+  // Etiquetas não dependem das tabelas da revenda
+  if (sub === "etiquetas") return <EtiquetasSeparacao onToast={onToast} />;
   if (!est.carregando && !est.disponivel)
     return (
       <div className="panel">
