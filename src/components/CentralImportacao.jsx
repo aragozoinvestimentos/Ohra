@@ -32,6 +32,8 @@ import Estado from "./Estado.jsx";
 import { erpDaLoja } from "../lib/erp.js";
 import { vendasPeloComeco } from "../lib/vinculoSku.js";
 import { gravarPreferencia, lerPreferencia, usePreferencia } from "../hooks/usePreferencia.js";
+import { CHAVE_VINCULOS, ligarComVinculos } from "../lib/skuAprendido.js";
+import ConferirSku from "./ConferirSku.jsx";
 
 // Aba Atualizar dados (schema v55): UM lugar pra subir todos os
 // arquivos. Um bloco por plataforma (padrão igual pra todas): pedidos da
@@ -71,6 +73,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
   // Avisos de anúncio pausado/excluído que o Gustavo mandou ignorar (chave →
   // "status|gasto"): só voltam se o gasto ou o status mudar.
   const [adsIgnorados, setAdsIgnorados] = usePreferencia("importar:ads-ignorados", {});
+  const [vinculosSku, setVinculosSku] = usePreferencia(CHAVE_VINCULOS, {}, { atraso: 0 });
   const [infos, setInfos] = useState([]);
   const sigPergunta = (q) => `${q.tipo}|${q.status || ""}|${q.valores?.gasto ?? ""}`;
   const [fisico, setFisico] = useState(null); // form aberto
@@ -130,7 +133,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
     for (const [id, lista] of base.porPlat) {
       const x = platsComCanal.find((y) => y.plat.id === id);
       if (!x) semCanal.push({ nome: PLATAFORMAS.find((p) => p.id === id)?.nome || id, n: new Set(lista.map((i) => i.pedido)).size });
-      else grupos.push({ ...x, ligados: lista.map((i) => ({ ...i, it: ligarSku(i.sku, itens) || (i.skuPlataforma ? ligarSku(i.skuPlataforma, itens) : null) })) });
+      else grupos.push({ ...x, ligados: lista.map((i) => ({ ...i, it: ligarComVinculos(i.sku, itens, vinculosSku) || (i.skuPlataforma ? ligarComVinculos(i.skuPlataforma, itens, vinculosSku) : null) })) });
     }
     const pendMap = new Map();
     for (const g of grupos)
@@ -1035,33 +1038,17 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
         <div className="panel">
           <h3>
             <Estado tipo="atencao">Conferir</Estado> Vendas ligadas só pelo começo do SKU
-            <Ajuda texto="O SKU destes pedidos não é igual ao de nenhum item (nem ao de uma opção de anúncio com vários itens, nem ao SKU + Cor da Ficha). O app ligou a venda ao item cujo SKU é o começo dele — pode estar certo, mas se o anúncio tiver opções/cores que o app não conhece, a venda pode cair na peça errada. Resolve: na 3º Ficha → Anúncio com vários itens, ✎ editar o anúncio (o app sugere a Cor e o sufixo de cada opção pelos SKUs vendidos), ou acerte o SKU do item no cadastro." />
+            <Ajuda texto="O SKU destes pedidos não é igual ao de nenhum item (nem ao de uma opção de anúncio com vários itens, nem ao SKU + Cor da Ficha). O app ligou a venda ao item cujo SKU é o começo dele — pode estar certo, mas se o anúncio tiver opções/cores que o app não conhece, a venda pode cair na peça errada. Responda “É esse” ou escolha o certo: o app aprende e as vendas já passam pro produto certo. Também resolve: na 3º Ficha → Anúncio com vários itens, ✎ editar o anúncio (o app sugere a Cor e o sufixo de cada opção pelos SKUs vendidos), ou acerte o SKU do item no cadastro." />
             <span className="dir">últimos 90 dias</span>
           </h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>SKU no pedido</th>
-                  <th>Foi pro item</th>
-                  <th className="num">Unidades</th>
-                  <th>Última</th>
-                </tr>
-              </thead>
-              <tbody>
-                {peloComeco.slice(0, verComeco ? undefined : 5).map((g) => (
-                  <tr key={g.sku}>
-                    <td><code>{g.sku}</code></td>
-                    <td>
-                      {g.item.nome} <span className="muted-cel">({g.item.sku})</span>
-                    </td>
-                    <td className="num">{g.unidades}</td>
-                    <td>{dm(g.ultima)} <span className="muted-cel">{[...g.canais].join(", ")}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ConferirSku
+            lista={peloComeco.slice(0, verComeco ? undefined : 5).map((g) => ({ sku: g.sku, itemId: g.item.id, nome: g.item.nome, nomePlataforma: `${g.unidades} un. em 90 dias · última ${dm(g.ultima)} · ${[...g.canais].join(", ")}`, aprendido: false, vezes: 0, pedidos: [] }))}
+            itens={itens}
+            vinculos={vinculosSku}
+            setVinculos={setVinculosSku}
+            onToast={onToast}
+            semPainel
+          />
           <div className="pa-corpo">
             {peloComeco.length > 5 && (
               <button type="button" className="link-btn" onClick={() => setVerComeco((v) => !v)}>

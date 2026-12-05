@@ -12,6 +12,9 @@ import { irParaAba } from "../lib/navegar.js";
 import Kpis from "./Kpis.jsx";
 import Ajuda from "./Ajuda.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
+import ConferirSku from "./ConferirSku.jsx";
+import { usePreferencia } from "../hooks/usePreferencia.js";
+import { CHAVE_VINCULOS } from "../lib/skuAprendido.js";
 
 // Operação → Expedição (05/12/2026, aprovado pelo Gustavo). 3 passos numa tela:
 // 1 PDF de etiquetas da Olist · 2 pedidos a enviar da Shopee (recomendado: confere pedido a
@@ -67,6 +70,7 @@ export default function Expedicao({ onToast }) {
   const { itens } = useRankingData();
   const { pedidos, importacoes } = usePedidos();
   const exp = useExpedicao();
+  const [vinculos, setVinculos] = usePreferencia(CHAVE_VINCULOS, {}, { atraso: 0 });
   const [pdf, setPdf] = useState(null); // { nome, bytes, etiquetas }
   const [shopee, setShopee] = useState(null); // { nome, mapa, pedidos } — só na memória
   const [lendo, setLendo] = useState("");
@@ -77,7 +81,7 @@ export default function Expedicao({ onToast }) {
   const inShopee = useRef(null);
 
   const doApp = useMemo(() => itensDosPedidosDoApp(pedidos), [pedidos]);
-  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info }) : null), [pdf, shopee, doApp, itens]);
+  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info, vinculos }) : null), [pdf, shopee, doApp, itens, vinculos]);
   // Olist = a base: a situação de cada pedido vem do último arquivo importado em Atualizar dados
   const situacoes = useMemo(() => situacoesDoApp(pedidos), [pedidos]);
   const ultimaOlist = useMemo(() => (importacoes || []).filter((i) => i.relatorio === "pedidos:olist").map((i) => i.criado_em).sort().pop() || null, [importacoes]);
@@ -289,11 +293,7 @@ export default function Expedicao({ onToast }) {
               <b>Etiqueta repetida no PDF:</b> {listaCurta(montado.repetidos)} — vai sair duas vezes. Confira se não gerou o mesmo pedido duas vezes na Olist.
             </div>
           )}
-          {montado.pelaRegra.length > 0 && (
-            <div className="alerta alerta-info">
-              <b>Conferir o SKU:</b> {listaCurta(montado.pelaRegra)} não tem cadastro exato — o nome veio do produto com o começo do SKU. A faixa mostra o SKU exato da Shopee.
-            </div>
-          )}
+          <ConferirSku lista={montado.aConferir} itens={itens} vinculos={vinculos} setVinculos={setVinculos} onToast={onToast} />
           {confOlist && (
             <div className="panel">
               <h3>
@@ -362,7 +362,7 @@ export default function Expedicao({ onToast }) {
           )}
           {montado.semCadastro.length > 0 && (
             <div className="alerta alerta-info">
-              <b>SKU sem cadastro no app:</b> {montado.semCadastro.join(", ")} — sai o SKU com o nome da Shopee e 1 peça por unidade.
+              <b>SKU sem cadastro no app:</b> {montado.semCadastro.join(", ")} — sai o SKU com o nome da Shopee e 1 peça por unidade. Diga qual produto é no quadro “Qual produto é?” e o app aprende.
             </div>
           )}
           <div className="panel">
@@ -411,7 +411,7 @@ export default function Expedicao({ onToast }) {
                           <td className="num">{e.achado ? e.pecas : "—"}</td>
                           <td>
                             <span className={c.cls}>{c.t}</span>
-                            {e.linhas.some((l) => l.ligado && !l.exato) && <div className="muted">⚠ conferir SKU</div>}
+                            {e.linhas.some((l) => l.perguntar) && <div className="muted">⚠ confirmar o produto (acima)</div>}
                           </td>
                         </tr>
                       );

@@ -5,6 +5,8 @@ import { useRankingData } from "./useRankingData.js";
 import { useAnunciosGrupo } from "./useAnunciosGrupo.js";
 import { skusDosGrupos } from "../lib/anunciosGrupo.js";
 import { itensSoNoGrupo } from "../lib/grupoRampa.js";
+import { usePreferencia } from "./usePreferencia.js";
+import { CHAVE_VINCULOS, vinculoDe } from "../lib/skuAprendido.js";
 import { despesasPorPedido, juntarConversoes } from "../lib/afiliadosShopee.js";
 
 /** Despesa de afiliado por nº do pedido na Shopee (relatório de conversão importado). */
@@ -34,13 +36,18 @@ export function useVendasReais({ itens, canais, cfgDoProduto }) {
 // Mesma regra em Vendas do mês, Análise e Live.
 export function useOpcaoDoSku(itens, precos) {
   const { grupos } = useAnunciosGrupo();
+  // SKU aprendido (Expedição → "é este produto?"): vale depois das opções de anúncio
+  const [vinculos] = usePreferencia(CHAVE_VINCULOS, {});
   return useMemo(() => {
     const m = skusDosGrupos(grupos, itens);
-    if (!m.size) return null;
-    const so = itensSoNoGrupo({ grupos, itens, precos });
+    const temVinc = vinculos && Object.keys(vinculos).length > 0;
+    if (!m.size && !temVinc) return null;
+    const so = m.size ? itensSoNoGrupo({ grupos, itens, precos }) : new Set();
     return (sku) => {
       const o = m.get(String(sku || "").trim().toUpperCase());
-      return o ? { ...o, doGrupo: o.comSufixo || so.has(o.itemId) } : null;
+      if (o) return { ...o, doGrupo: o.comSufixo || so.has(o.itemId) };
+      const v = temVinc ? vinculoDe(vinculos, sku) : null;
+      return v ? { itemId: v.itemId, doGrupo: false, aprendido: true } : null;
     };
-  }, [grupos, itens, precos]);
+  }, [grupos, itens, precos, vinculos]);
 }

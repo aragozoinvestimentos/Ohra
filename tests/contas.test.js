@@ -2156,3 +2156,35 @@ describe("Expedição — o que a Olist diz que falta sair", () => {
     expect(r.parados.map((x) => x.pedido)).toEqual(["B"]);
   });
 });
+
+import { responderVinculo, vinculoFirme, ligarComVinculos, CONFIRMAR_VEZES } from "../src/lib/skuAprendido.js";
+import { linhasDoPedido } from "../src/lib/etiquetas.js";
+describe("SKU aprendido — é este produto?", () => {
+  const itens = [
+    { id: "p:1", sku: "CH-OC", nome: "Chaveiro Ore e Confie", pecas: 1 },
+    { id: "v:2", sku: "CH-OC-BP", nome: "Chaveiro Branco e Preto", pecas: 1 },
+    { id: "p:3", sku: "LEAO", nome: "Leão", pecas: 1 },
+  ];
+  it("pergunta até 3 respostas iguais; corrigir recomeça", () => {
+    let m = responderVinculo({}, "ch-oc ch-oc-bp", "v:2", "2026-12-05");
+    expect(m["CH-OC CH-OC-BP"].vezes).toBe(1);
+    m = responderVinculo(m, "CH-OC CH-OC-BP", "v:2", "2026-12-06");
+    expect(vinculoFirme(m["CH-OC CH-OC-BP"])).toBe(false);
+    m = responderVinculo(m, "CH-OC CH-OC-BP", "v:2", "2026-12-07");
+    expect(m["CH-OC CH-OC-BP"].vezes).toBe(CONFIRMAR_VEZES);
+    expect(vinculoFirme(m["CH-OC CH-OC-BP"])).toBe(true);
+    m = responderVinculo(m, "CH-OC CH-OC-BP", "p:3", "2026-12-08");
+    expect(m["CH-OC CH-OC-BP"]).toMatchObject({ itemId: "p:3", vezes: 1 });
+  });
+  it("a resposta vale antes da regra do começo do SKU", () => {
+    expect(ligarComVinculos("CH-OC-XX", itens, {}).id).toBe("p:1");
+    expect(ligarComVinculos("CH-OC-XX", itens, { "CH-OC-XX": { itemId: "v:2", vezes: 1 } }).id).toBe("v:2");
+  });
+  it("na etiqueta: pergunta enquanto não confirmou 3 vezes", () => {
+    const b = [{ sku: "CH-OC-XX", qtd: 1, nome: "Chaveiro", variacao: "" }];
+    expect(linhasDoPedido(b, itens)[0]).toMatchObject({ itemId: "p:1", perguntar: true, aprendido: false });
+    expect(linhasDoPedido(b, itens, { "CH-OC-XX": { itemId: "v:2", vezes: 1 } })[0]).toMatchObject({ itemId: "v:2", perguntar: true, aprendido: true });
+    expect(linhasDoPedido(b, itens, { "CH-OC-XX": { itemId: "v:2", vezes: 3 } })[0]).toMatchObject({ itemId: "v:2", perguntar: false });
+    expect(linhasDoPedido([{ sku: "CH-OC-BP", qtd: 1 }], itens)[0].perguntar).toBe(false);
+  });
+});

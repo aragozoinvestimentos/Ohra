@@ -9,6 +9,7 @@
 // nome, endereço, telefone e CPF do cliente — só são lidas as colunas do pedido e
 // do produto, e nada fica guardado.
 import { ligarSku } from "./pedidos.js";
+import { vinculoDe, vinculoFirme } from "./skuAprendido.js";
 
 const num = (v) => {
   const x = Number(String(v ?? "").replace(",", "."));
@@ -143,12 +144,17 @@ const corDaVariacao = (v) =>
     .join(" · ");
 
 /** Itens brutos de um pedido → linhas da faixa: { qtd, sku, nome, pecas, ligado }. */
-export function linhasDoPedido(brutos, itensCatalogo) {
+// vinculos = memória do SKU aprendido (skuAprendido.js): vale antes da regra do começo do SKU.
+export function linhasDoPedido(brutos, itensCatalogo, vinculos = null) {
   const porSku = new Map();
   for (const b of brutos || []) {
-    const it = ligarSku(b.sku, itensCatalogo) || (b.skuPrincipal ? ligarSku(b.skuPrincipal, itensCatalogo) : null);
+    const v = b.sku ? vinculoDe(vinculos, b.sku) : null;
+    const itV = v ? (itensCatalogo || []).find((i) => i.id === v.itemId) || null : null;
+    const it = itV || ligarSku(b.sku, itensCatalogo) || (b.skuPrincipal ? ligarSku(b.skuPrincipal, itensCatalogo) : null);
     // ligou só pelo começo do SKU (CH-OC-XYZ → CH-OC): a faixa mostra o SKU exato, a tela pede conferência
     const exato = !!it && norm(it.sku) === norm(b.sku);
+    // perguntar "é este produto?" até a resposta ser confirmada CONFIRMAR_VEZES vezes
+    const perguntar = !!b.sku && !exato && !(itV && vinculoFirme(v));
     const cor = corDaVariacao(b.variacao);
     const nome = it ? [it.nome, cor && !norm(it.nome).includes(norm(cor)) ? cor : ""].filter(Boolean).join(" · ") : [b.nome, cor].filter(Boolean).join(" · ") || "(produto não cadastrado)";
     const pecasUn = it ? Math.max(1, num(it.pecas) || 1) : 1;
@@ -157,7 +163,20 @@ export function linhasDoPedido(brutos, itensCatalogo) {
     if (ant) {
       ant.qtd += b.qtd;
       ant.pecas += b.qtd * pecasUn;
-    } else porSku.set(k, { qtd: b.qtd, sku: b.sku || "sem SKU", nome, pecas: b.qtd * pecasUn, ligado: !!it, exato });
+    } else
+      porSku.set(k, {
+        qtd: b.qtd,
+        sku: b.sku || "sem SKU",
+        nome,
+        pecas: b.qtd * pecasUn,
+        ligado: !!it,
+        exato,
+        aprendido: !!itV,
+        vezes: itV ? Number(v.vezes) || 0 : 0,
+        perguntar,
+        itemId: it?.id || null,
+        nomePlataforma: [b.nome, cor].filter(Boolean).join(" · "),
+      });
   }
   return [...porSku.values()];
 }
@@ -177,14 +196,14 @@ const assinaturaItens = (brutos) => {
  * Saída em ordem de data limite (a que vence primeiro em cima; sem data no fim).
  * → { etiquetas, total, semPedido, naoAchados, semCadastro, pelaRegra, bloqueios, repetidos }
  */
-export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null } = {}) {
+export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null, vinculos = null } = {}) {
   const vistos = new Map();
   for (const e of etiquetas || []) if (e.pedido) vistos.set(e.pedido, (vistos.get(e.pedido) || 0) + 1);
   const comItens = (fontes || []).filter(Boolean);
   const out = (etiquetas || []).map((e, ordem) => {
     const achados = e.pedido ? comItens.map((m) => m.get(e.pedido)).filter((x) => x?.length) : [];
     const brutos = achados[0] || null;
-    const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo) : [];
+    const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo, vinculos) : [];
     const inf = e.pedido ? info?.get(e.pedido) : null;
     const rastreioConfere = inf?.rastreio && e.rastreio ? inf.rastreio === norm(e.rastreio) : null;
     const divergente = achados.length >= 2 && assinaturaItens(achados[0]) !== assinaturaItens(achados[1]);
@@ -205,11 +224,26 @@ export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null 
     naoAchados: out.filter((e) => e.pedido && !e.achado).map((e) => e.pedido),
     semCadastro: [...new Set(out.flatMap((e) => e.linhas.filter((l) => !l.ligado).map((l) => l.sku)))],
     pelaRegra: [...new Set(out.flatMap((e) => e.linhas.filter((l) => l.ligado && !l.exato).map((l) => l.sku)))],
+    // SKUs pra você confirmar o produto (um por SKU): sugestão do app, vezes já confirmadas
+    aConferir: aConferirDe(out),
     divergentes: out.filter((e) => e.divergente).map((e) => e.pedido),
     // bloqueios: rastreio que não bate ou recorte errado — não gera sem você confirmar
     bloqueios: out.filter((e) => e.rastreioConfere === false || e.problema),
     repetidos: [...vistos].filter(([, n]) => n > 1).map(([p]) => p),
   };
+}
+
+// SKUs que pedem "é este produto?" (um por SKU, com os pedidos em que aparecem).
+function aConferirDe(montadas) {
+  const m = new Map();
+  for (const e of montadas)
+    for (const l of e.linhas) {
+      if (!l.perguntar) continue;
+      const k = norm(l.sku);
+      if (!m.has(k)) m.set(k, { sku: l.sku, itemId: l.itemId, nome: l.ligado ? l.nome : null, nomePlataforma: l.nomePlataforma, aprendido: l.aprendido, vezes: l.vezes, pedidos: [] });
+      if (e.pedido && !m.get(k).pedidos.includes(e.pedido)) m.get(k).pedidos.push(e.pedido);
+    }
+  return [...m.values()];
 }
 
 // ---------- Conferência com a Olist (a base) e a Shopee ----------
