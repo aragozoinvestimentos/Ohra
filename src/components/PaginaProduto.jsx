@@ -1,3 +1,4 @@
+import { textoChapa } from "../lib/calc.js";
 import { useEffect, useMemo, useState } from "react";
 import { useEscada } from "../hooks/useEscada.js";
 import { useCrescimento } from "../hooks/useCrescimento.js";
@@ -90,7 +91,7 @@ function passosDoCadastro({ it, prod, kit, esc, produtoEmbalagens, kitEmbalagens
       k: "producao",
       rot: "Produção e custo",
       ok: temProd,
-      res: temProd ? [imp?.nome || "impressora padrão", prod.material_nome || prod.producao_detalhe?.materialNome || "filamento", `chapa de ${Math.max(1, num(prod.pecas_por_impressao) || 1)}`, `fabricação ${BRL(it.custoProducao)}`].join(" · ") : `custo digitado à mão (${BRL(it.custoProducao)}) — sem detalhamento`,
+      res: temProd ? [imp?.nome || "impressora padrão", prod.material_nome || prod.producao_detalhe?.materialNome || "filamento", textoChapa(prod), `fabricação ${BRL(it.custoProducao)}`].join(" · ") : `custo digitado à mão (${BRL(it.custoProducao)}) — sem detalhamento`,
       falta: !temProd ? "detalhamento do custo" : null,
       editar: "custo",
         },

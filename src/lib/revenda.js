@@ -508,3 +508,49 @@ export function faltasDoCadastro(p, { temPreco = false } = {}) {
   if (p && "ncm" in p && !String(p.ncm || "").trim()) f.push("NCM");
   return f;
 }
+
+// ---------- Contagem da semana do estoque pronto (05/12/2026, combinado com o Gustavo) ----------
+// Na correria as impressões boas não eram registradas e o estoque de fabricados embolou.
+// Daqui pra frente a ENTRADA vem de uma contagem rápida por semana (Inventário): o estoque
+// passa a ser o contado, e o app DEDUZ quanto foi impresso — produzido = contado − (o que
+// o app esperava) + o que você registrou de produção nesse meio-tempo. A saída continua
+// automática (pedido Enviado/Entregue). Data da última contagem por produto em
+// preferencias_loja `estoque:contagens` = { produtoId: 'AAAA-MM-DD' } (grava mesmo quando
+// tudo bate — o inventário sem diferença não gera movimento).
+export const CHAVE_CONTAGENS = "estoque:contagens";
+
+export const segundaDe = (iso) => {
+  const d = new Date(`${iso}T12:00:00`);
+  const dow = (d.getDay() + 6) % 7; // segunda = 0
+  d.setDate(d.getDate() - dow);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** Última contagem do produto: a gravada › o último inventário › o 1º movimento (estoque inicial). */
+export function ultimaContagem(produtoId, { contagens = {}, movimentos = [] } = {}) {
+  const daPref = contagens?.[produtoId] || null;
+  const movs = (movimentos || []).filter((m) => m.produto_id === produtoId || m.produto_id == null);
+  const inv = movs.filter((m) => m.tipo === "inventario").map((m) => String(m.data).slice(0, 10)).sort().pop() || null;
+  const prim = movs.map((m) => String(m.data).slice(0, 10)).sort()[0] || null;
+  return [daPref, inv].filter(Boolean).sort().pop() || prim;
+}
+
+/** Quanto foi impresso desde a última contagem (a diferença da contagem + a produção registrada depois dela). */
+export function produzidoDesde({ movimentos = [], cor = null, desde, diferenca = 0 }) {
+  if (!desde) return null;
+  const reg = (movimentos || [])
+    .filter((m) => String(m.data).slice(0, 10) > desde && (m.tipo === "producao" || (m.tipo === "entrada" && !m.compra_id)))
+    .filter((m) => (cor ? m.cor === cor : true))
+    .reduce((s, m) => s + num(m.quantidade), 0);
+  return num(diferenca) + reg;
+}
+
+/** Fabricados com estoque pronto que ainda não foram contados nesta semana (desde a segunda). */
+export function contagemPendente({ linhas = [], contagens = {}, hoje }) {
+  if (!hoje) return [];
+  const seg = segundaDe(hoje);
+  return (linhas || [])
+    .filter((l) => l.fabricado && !l.est?.semControle)
+    .map((l) => ({ l, ultima: ultimaContagem(l.produto.id, { contagens, movimentos: l.movimentos }) }))
+    .filter((x) => !x.ultima || x.ultima < seg);
+}

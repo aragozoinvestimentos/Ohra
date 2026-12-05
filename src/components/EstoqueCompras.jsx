@@ -11,7 +11,7 @@ import Estado from "./Estado.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import EditarDialog from "./EditarDialog.jsx";
 import { BRL } from "../lib/format.js";
-import { ALIQUOTA_INTERNA_PADRAO, compraDeForaDoEstado, custoDosItens, diferencasInventario, palpiteFator, ehRevenda, extratoEstoque, ligarItem, lerNfe, fiscalDoItem, produtosParecidos, sugerirSku } from "../lib/revenda.js";
+import { CHAVE_CONTAGENS, produzidoDesde, ultimaContagem, ALIQUOTA_INTERNA_PADRAO, compraDeForaDoEstado, custoDosItens, diferencasInventario, palpiteFator, ehRevenda, extratoEstoque, ligarItem, lerNfe, fiscalDoItem, produtosParecidos, sugerirSku } from "../lib/revenda.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { abrirProduto } from "../lib/anuncios.js";
 import { ajustarEstoque, marcarEstoquePronto, camposFiscais, excluirFornecedor, excluirMovimento, excluirNota, gravarInventario, gravarNota, salvarEstoqueCfg, salvarFornecedor, SQL_REVENDA } from "../lib/revendaAcoes.js";
@@ -978,7 +978,16 @@ function Fornecedores({ est, onToast }) {
 // ---------------------------------------------------------------- Inventário
 function Inventario({ est, onToast }) {
   const { lojaId } = useLoja();
-  const linhas = est.linhas.filter((l) => !l.est.semControle);
+  const todas = est.linhas.filter((l) => !l.est.semControle);
+  const temFab = todas.some((l) => l.fabricado);
+  const temRev = todas.some((l) => !l.fabricado);
+  // Contagem da semana (05/12/2026): com fabricados, abre só no estoque pronto.
+  const [filtro, setFiltro] = useState("fabricados");
+  const filtroOk = temFab && temRev ? filtro : "tudo";
+  const linhas = todas.filter((l) => (filtroOk === "fabricados" ? l.fabricado : filtroOk === "revenda" ? !l.fabricado : true));
+  const [contagens, setContagens] = usePreferencia(CHAVE_CONTAGENS, {}, { atraso: 0 });
+  const ultimaDe = (pid) => ultimaContagem(pid, { contagens, movimentos: est.linhas.find((l) => l.produto.id === pid)?.movimentos || [] });
+  const fabDe = new Map(todas.map((l) => [l.produto.id, l.fabricado]));
   const [contado, setContado] = useState({});
   const [motivo, setMotivo] = useState({});
   const [salvando, setSalvando] = useState(false);
@@ -1008,13 +1017,28 @@ function Inventario({ est, onToast }) {
     w.document.close();
     w.print();
   };
-  if (!linhas.length) return <div className="panel"><h3>Inventário</h3><div className="empty">Nenhum produto com estoque ainda — o estoque começa na 1ª nota importada.</div></div>;
+  if (!todas.length) return <div className="panel"><h3>Inventário</h3><div className="empty">Nenhum produto com estoque ainda — o estoque começa na 1ª nota importada (revenda) ou no "+ Controlar estoque de um fabricado".</div></div>;
   return (
     <>
       <div className="panel">
-        <h3>Contagem de {dmy(est.hoje)}</h3>
+        <h3>{filtroOk === "fabricados" ? "Contagem da semana — estoque pronto" : "Contagem"} de {dmy(est.hoje)}</h3>
+        {temFab && temRev && (
+          <div className="subabas" style={{ marginBottom: 8 }}>
+            {[
+              ["fabricados", "Estoque pronto (impressos)"],
+              ["revenda", "Revenda"],
+              ["tudo", "Tudo"],
+            ].map(([k, t]) => (
+              <button key={k} type="button" className={`btn ${filtroOk === k ? "primary" : ""}`} onClick={() => setFiltro(k)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="hint">
-          Conte o que tem na prateleira e digite. Campo em branco = não contei (não muda nada). O app compara com o que deveria ter. Último inventário: {ultimo ? dmy(ultimo) : "nunca"} · sugestão: 1× por mês, ou quando aparecer estoque negativo.
+          Conte o que tem na prateleira e digite. Campo em branco = não contei (não muda nada). O estoque passa a ser o contado.{" "}
+          {filtroOk !== "revenda" && temFab ? "Impressos: conte 1× por semana (segunda) — você não precisa registrar as impressões boas: o app deduz quanto imprimiu pela contagem e pelo que saiu nos pedidos. " : ""}
+          Último inventário: {ultimo ? dmy(ultimo) : "nunca"}.
         </p>
         <div className="table-wrap">
           <table>
@@ -1025,6 +1049,7 @@ function Inventario({ est, onToast }) {
                 <th>Contei</th>
                 <th>Diferença</th>
                 <th>Valor</th>
+                {temFab && filtroOk !== "revenda" && <th>Imprimiu desde a última contagem</th>}
                 <th>Motivo provável</th>
               </tr>
             </thead>
@@ -1046,11 +1071,29 @@ function Inventario({ est, onToast }) {
                     </td>
                     <td style={{ fontWeight: 700, color: d ? (d.diferenca < 0 ? "var(--bad)" : undefined) : "var(--good)" }}>{c === undefined || c === "" ? "—" : d ? (d.diferenca > 0 ? `+${fq(d.diferenca)}` : fq(d.diferenca)) : "✓ bate"}</td>
                     <td>{d ? `${d.diferenca > 0 ? "+" : "−"} ${BRL(Math.abs(d.diferenca * l.custo))}` : "—"}</td>
+                    {temFab && filtroOk !== "revenda" && (
+                      <td>
+                        {(() => {
+                          if (!fabDe.get(l.produtoId) || c === undefined || c === "") return <span className="muted-cel">—</span>;
+                          const desde = ultimaDe(l.produtoId);
+                          const movs = est.linhas.find((x) => x.produto.id === l.produtoId)?.movimentos || [];
+                          const p = produzidoDesde({ movimentos: movs, cor: l.cor, desde, diferenca: d ? d.diferenca : 0 });
+                          if (p == null) return <span className="muted-cel">—</span>;
+                          return p >= 0 ? (
+                            <span>
+                              ~{fq(p)} <span className="muted-cel">desde {dm(desde)}</span>
+                            </span>
+                          ) : (
+                            <span className="muted-cel">sumiram {fq(-p)} (perda ou venda fora)</span>
+                          );
+                        })()}
+                      </td>
+                    )}
                     <td>
                       {d && (
                         <select value={motivo[l.key] || ""} onChange={(e) => setMotivo({ ...motivo, [l.key]: e.target.value })}>
                           <option value="">Não sei</option>
-                          {(d.diferenca < 0 ? ["Perda / quebra", "Brinde / amostra", "Uso próprio", "Venda fora dos marketplaces", "Erro de contagem anterior"] : ["Devolução que não voltou no app", "Nota não importada", "Erro de contagem anterior"]).map((m) => (
+                          {(d.diferenca < 0 ? ["Perda / quebra", "Brinde / amostra", "Uso próprio", "Venda fora dos marketplaces", "Erro de contagem anterior"] : [...(fabDe.get(l.produtoId) ? ["Impressão não registrada"] : []), "Devolução que não voltou no app", "Nota não importada", "Erro de contagem anterior"]).map((m) => (
                             <option key={m}>{m}</option>
                           ))}
                         </select>
@@ -1061,7 +1104,7 @@ function Inventario({ est, onToast }) {
                     <tr>
                       <td className="muted-cel">{l.nome.split(" — ")[0]} — sem cor</td>
                       <td className="muted-cel">{fq(sc.est.saldo)}</td>
-                      <td colSpan={4} className="muted-cel">
+                      <td colSpan={temFab && filtroOk !== "revenda" ? 5 : 4} className="muted-cel">
                         de antes de separar por cor — vai a 0 quando você contar as cores deste produto
                       </td>
                     </tr>
@@ -1095,8 +1138,13 @@ function Inventario({ est, onToast }) {
             disabled={salvando || !contados}
             onClick={async () => {
               setSalvando(true);
-              const r = await gravarInventario({ lojaId, diferencas: difs.map((d) => ({ produtoId: d.produtoId, diferenca: d.diferenca, motivo: d.motivo, cor: d.cor })), data: est.hoje });
+              const r = await gravarInventario({ lojaId, diferencas: difs.map((d) => ({ produtoId: d.produtoId, diferenca: d.diferenca, motivo: d.motivo || (d.diferenca > 0 && fabDe.get(d.produtoId) ? "impressão não registrada" : d.motivo), cor: d.cor })), data: est.hoje });
               setSalvando(false);
+              if (!r.error) {
+                const novas = { ...(contagens || {}) };
+                for (const rr of rows) if (contou(rr.key)) novas[rr.produtoId] = est.hoje;
+                setContagens(novas);
+              }
               onToast?.(r.error ? r.error.message : r.aviso ? r.aviso : difs.length ? `Inventário gravado: ${difs.length} ${difs.length === 1 ? "ajuste" : "ajustes"}` : "Tudo bate — nada a ajustar");
               if (!r.error) {
                 setContado({});

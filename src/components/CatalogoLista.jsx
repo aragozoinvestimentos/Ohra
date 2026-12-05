@@ -1,3 +1,4 @@
+import { textoChapa } from "../lib/calc.js";
 import { Fragment, useMemo, useState } from "react";
 import { useEscada } from "../hooks/useEscada.js";
 import { useVendasReais } from "../hooks/useVendasReais.js";
@@ -172,7 +173,7 @@ export default function CatalogoLista({ onToast }) {
         <td className="num"><b>{BRL(it.custoTotal)}</b></td>
         <td className="num">{g(it.peso)}</td>
         <td className="muted-cel">
-          {prod?.origem === "revenda" ? "revenda — comprado pronto" : prod ? `${imp?.nome || "—"} · chapa de ${Math.max(1, num(prod.pecas_por_impressao) || 1)}${prod.producao_detalhe ? "" : " · custo à mão"}` : it.tipo === "Kit" ? `${it.pecas} peças` : `${it.quantidade} un.`}
+          {prod?.origem === "revenda" ? "revenda — comprado pronto" : prod ? `${imp?.nome || "—"} · ${textoChapa(prod)}${prod.producao_detalhe ? "" : " · custo à mão"}` : it.tipo === "Kit" ? `${it.pecas} peças` : `${it.quantidade} un.`}
         </td>
         <td>
           <span className="catalogo-canais">

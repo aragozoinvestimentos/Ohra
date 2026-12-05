@@ -848,10 +848,10 @@ describe("Dados do fatiador: uma mesa, AMS e várias mesas", () => {
     expect(r.material).toBeCloseTo(mat, 6);
     expect(r.tempoUn).toBe(60 + 60);
     expect(r.mesas).toHaveLength(2);
-    // lote equivalente pras outras telas: rende da 1ª mesa
+    // lote equivalente pras outras telas: a rodada completa (05/12/2026 — antes, a 1ª mesa)
     const der = derivarDet(d, 1);
-    expect(der.pecas).toBe(4);
-    expect(der.detalhe.tempo).toBe(480); // 120 min por unidade × 4
+    expect(der.pecas).toBe(2);
+    expect(der.detalhe.tempo).toBe(240); // 120 min por unidade × 2
   });
 
   it("AMS: gramas de cada cor + purga no preço do 1º filamento", () => {
@@ -2223,5 +2223,66 @@ describe("SKU aprendido — uma confirmação por pedido + texto curto", () => {
     const longo = { ...curto, itemId: "p:2", nome: "x".repeat(120) };
     const r = nomesQueNaoCabem([{ linhas: [curto, longo] }], medir);
     expect(r.map((x) => x.itemId)).toEqual(["p:2"]);
+  });
+});
+
+// ---- 05/12/2026: estoque pela contagem, falhas pelas vendas, várias mesas ----
+import { mesasPorUnidade, mesasPelasVendas, taxaPelasVendas } from "../src/lib/registroImpressao.js";
+import { produzidoDesde, contagemPendente, segundaDe, ultimaContagem } from "../src/lib/revenda.js";
+import { textoMesas, corrigirMudancas } from "../src/lib/alteracoesCusto.js";
+import { derivarDetalhe as derivarDet } from "../src/lib/calc.js";
+
+describe("taxa de falha pelas vendas", () => {
+  const oreConfie = { id: "oc", pecas_por_impressao: 60, producao_detalhe: { impressao: "varias", mesas: [{ nome: "Letras", rende: 60, leva: 1 }, { nome: "Chaveiro", rende: 24, leva: 1 }] } };
+  const simples = { id: "s", pecas_por_impressao: 12, producao_detalhe: {} };
+  it("mesas por unidade: uma mesa e várias mesas", () => {
+    expect(mesasPorUnidade(simples)).toBeCloseTo(1 / 12);
+    expect(mesasPorUnidade(oreConfie)).toBeCloseTo(1 / 60 + 1 / 24);
+    expect(mesasPorUnidade({ origem: "revenda" })).toBeNull();
+  });
+  it("conta as mesas pelas vendas (variação × quantidade, kit pelas peças) e a taxa", () => {
+    const pedidos = [
+      { valido: true, data: "2026-12-06", q: 24, item: { id: "p:s" } },
+      { valido: true, data: "2026-12-06", q: 6, item: { id: "v:x", produtoId: "s", quantidade: 2 } },
+      { valido: true, data: "2026-12-04", q: 100, item: { id: "p:s" } }, // antes do início
+      { valido: false, data: "2026-12-06", q: 100, item: { id: "p:s" } },
+    ];
+    const { mesas } = mesasPelasVendas({ pedidos, produtos: [simples], desde: "2026-12-05" });
+    expect(mesas).toBeCloseTo(3); // 24 + 12 peças ÷ 12
+    const regs = [{ status: "falha", criado_em: "2026-12-06T15:00:00Z" }, { status: "falha", criado_em: "2026-11-01T15:00:00Z" }];
+    const t = taxaPelasVendas({ registros: regs, mesasEstimadas: 9, desde: "2026-12-05" });
+    expect(t.falhas).toBe(1);
+    expect(t.base).toBe(10);
+    expect(t.taxa).toBeCloseTo(0.1);
+    expect(t.coletando).toBe(false);
+  });
+  it("várias mesas: o lote equivalente é a rodada completa (24, não 60)", () => {
+    const d = { impressao: "varias", mesas: [{ rende: 60, leva: 1, tempo: 300, comprimento: 30 }, { rende: 24, leva: 1, tempo: 240, comprimento: 20 }] };
+    const r = derivarDet(d, 60);
+    expect(r.pecas).toBe(24);
+    expect(r.detalhe.tempo / r.pecas).toBeCloseTo(300 / 60 + 240 / 24);
+    expect(textoMesas({ producao_detalhe: { impressao: "varias", mesas: [{ nome: "Letras", rende: 60 }, { nome: "Chaveiro", rende: 24 }] } })).toBe("Letras rende 60 + Chaveiro rende 24 → 24 por rodada");
+    const m = corrigirMudancas([{ campo: "pecas", rotulo: "peças por mesa", de: "12", para: "60" }], { producao_detalhe: { impressao: "varias", mesas: [{ nome: "Letras", rende: 60 }, { nome: "Chaveiro", rende: 24 }] } });
+    expect(m[0].de).toBe("1 mesa · 12 peças");
+    expect(m[0].para).toContain("24 por rodada");
+  });
+});
+
+describe("contagem da semana do estoque pronto", () => {
+  it("produzido desde a última contagem = diferença + produção registrada depois", () => {
+    const movs = [
+      { tipo: "inventario", data: "2026-11-30", quantidade: 5 },
+      { tipo: "producao", data: "2026-12-02", quantidade: 10 },
+    ];
+    expect(produzidoDesde({ movimentos: movs, desde: "2026-11-30", diferenca: 8 })).toBe(18);
+    expect(produzidoDesde({ movimentos: movs, desde: null, diferenca: 8 })).toBeNull();
+  });
+  it("pede a contagem toda segunda", () => {
+    expect(segundaDe("2026-12-05")).toBe("2026-11-30"); // sábado → segunda da semana
+    const l = { fabricado: true, est: {}, produto: { id: "a", nome: "A" }, movimentos: [{ produto_id: "a", tipo: "inventario", data: "2026-11-28", quantidade: 1 }] };
+    expect(ultimaContagem("a", { movimentos: l.movimentos })).toBe("2026-11-28");
+    expect(contagemPendente({ linhas: [l], contagens: {}, hoje: "2026-12-05" }).length).toBe(1);
+    expect(contagemPendente({ linhas: [l], contagens: { a: "2026-12-01" }, hoje: "2026-12-05" }).length).toBe(0);
+    expect(contagemPendente({ linhas: [{ ...l, fabricado: false }], contagens: {}, hoje: "2026-12-05" }).length).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import { contagemPendente, segundaDe } from "./revenda.js";
 // Início — SÓ LÊ. Nenhuma regra de decisão nova: cada pendência vem da aba que
 // decide (alertaDe/estrategia.js, estadoRampa/diagnosticoAnuncio/alvo mudou,
 // linhasAnunciar, sugestoesAfiliado, pareceAtracaoDe,
@@ -98,6 +99,7 @@ export function montarPendencias({
   vendasSemana = () => 0, // (itemId, canalId) → unidades por semana (pedidos de 4 semanas) — pro valor em R$ do aviso
   revisarME = false, // regime mudou de MEI pra Simples e ainda não foi revisado
   estoque = [], // useEstoque().linhas (revenda, v66) — repor / zerado / negativo
+  contagensEstoque = {}, // preferencias_loja estoque:contagens — contagem da semana do estoque pronto
   limiteMei = null, // lib/revenda.js limiteMei() — só com regime MEI
   hoje = "",
 }) {
@@ -120,6 +122,19 @@ export function montarPendencias({
       rotulo: t === "negativo" ? "Conferir (inventário)" : "Ver estoque",
     });
   }
+  // Contagem da semana do estoque pronto (05/12/2026): a entrada dos impressos vem da contagem.
+  const semContar = contagemPendente({ linhas: estoque, contagens: contagensEstoque, hoje });
+  if (semContar.length)
+    add({
+      id: `estoque|contagem|${segundaDe(hoje)}`,
+      grupo: "rotina",
+      ordem: 3,
+      tom: "warn",
+      titulo: `Contagem da semana do estoque pronto — ${semContar.length} ${semContar.length === 1 ? "produto" : "produtos"}`,
+      texto: `conte o que tem pronto na prateleira (uns 5 min): ${semContar.slice(0, 3).map((x) => x.l.produto.nome).join(", ")}${semContar.length > 3 ? ` +${semContar.length - 3}` : ""} — o app deduz quanto você imprimiu`,
+      ir: { aba: "estoque", pedido: { sub: "inventario" } },
+      rotulo: "Contar agora",
+    });
   // produtos de revenda criados pela nota com cadastro incompleto (SKU, peso, preço, NCM)
   const incompletos = estoque.filter((l) => l.faltas?.length);
   if (incompletos.length)

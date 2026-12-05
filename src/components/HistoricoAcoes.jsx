@@ -1,3 +1,4 @@
+import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useMemo, useState } from "react";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useAcoesComerciais } from "../hooks/useAcoesComerciais.js";
@@ -20,6 +21,7 @@ export default function HistoricoAcoes({ l, hoje, pedidos, cres, onToast }) {
   const { lojaId } = useLoja();
   const acoesH = useAcoesComerciais();
   const [alteracoes] = usePreferencia(CHAVE_ALTERACOES, {});
+  const { produtos: produtosCad } = useCatalogo();
   const itemTipo = l.tipo;
   const itemId = l.itemId.slice(2);
   const alvo = { itemTipo, itemId, canalId: l.canal.id };
@@ -34,9 +36,10 @@ export default function HistoricoAcoes({ l, hoje, pedidos, cres, onToast }) {
         precos: cres?.dados?.precos || [],
         manuais: acoesH.acoes,
         alteracoes,
+        produtos: produtosCad,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cres, acoesH.acoes, alteracoes, itemTipo, itemId, l.canal.id]
+    [cres, acoesH.acoes, alteracoes, produtosCad, itemTipo, itemId, l.canal.id]
   );
   const filtro = l.tipo === "grupo" ? { canalId: l.canal.id, grupoId: itemId } : { itemId: l.itemId, canalId: l.canal.id, produtoId: l.tipo === "produto" ? itemId : null };
   const vendasEm = (de, ate) => vendasDoAnuncio(pedidos, filtro, hoje, diasEntre(de, ate), ate);

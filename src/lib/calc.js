@@ -204,7 +204,10 @@ export function derivarDetalhe(d, pecas) {
   }
   const mesas = d.mesas || [];
   if (!mesas.length) return { detalhe: d, pecas };
-  const lote = Math.max(1, n(mesas[0].rende) || 1);
+  // lote equivalente = conjuntos que UMA rodada de todas as mesas fecha (05/12/2026: o
+  // Ore e Confie tem letras rendendo 60 e chaveiro 24 → 24, não 60). O custo e o tempo por
+  // unidade não mudam (tempo/comprimento do lote são escalados por ele).
+  const lote = Math.max(1, Math.min(...mesas.map((m) => Math.floor((n(m.rende) || 1) / Math.max(1e-9, m.leva === "" || m.leva == null ? 1 : n(m.leva) || 1)))) || 1);
   let tempoUn = 0;
   let metrosUn = 0;
   for (const m of mesas) {
@@ -216,6 +219,21 @@ export function derivarDetalhe(d, pecas) {
     detalhe: { ...d, tempo: Math.round(tempoUn * lote * 10) / 10, comprimento: Math.round(metrosUn * lote * 100) / 100, materialNome: mesas[0].materialNome || d.materialNome },
     pecas: lote,
   };
+}
+
+/** Lote de um produto cadastrado: { pecas, tempo } (várias mesas = a rodada completa, mesmo com o valor gravado antigo). */
+export function loteDoProduto(p) {
+  const gravado = Number(p?.pecas_por_impressao) || 1;
+  const d = p?.producao_detalhe;
+  if (!d || d.impressao !== "varias" || !d.mesas?.length) return { pecas: gravado, tempo: Number(d?.tempo) || null };
+  const r = derivarDetalhe(d, gravado);
+  return { pecas: r.pecas || gravado, tempo: Number(r.detalhe?.tempo) || null };
+}
+export const pecasDoLote = (p) => loteDoProduto(p).pecas;
+/** "chapa de 12" / "2 mesas · 24 por rodada". */
+export function textoChapa(p) {
+  const ms = p?.producao_detalhe?.impressao === "varias" ? p.producao_detalhe.mesas || [] : [];
+  return ms.length > 1 ? `${ms.length} mesas · ${pecasDoLote(p)} por rodada` : `chapa de ${Math.max(1, pecasDoLote(p))}`;
 }
 
 // Conta por mesa (AMS / várias mesas): cada filamento com o preço dele, cada

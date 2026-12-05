@@ -17,6 +17,7 @@ import { erpDaLoja } from "../lib/erp.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { vendeuSemAvaliacao } from "../lib/semanasAuto.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
+import { CHAVE_CONTAGENS } from "../lib/revenda.js";
 import { useBackup } from "../hooks/useBackup.js";
 import { bomDia } from "../lib/bomDia.js";
 import BomDia from "./BomDia.jsx";
@@ -425,12 +426,13 @@ export default function Inicio({ onIrPara, onToast }) {
   }, [pedidosValidos, hoje]);
   // Revenda (v66): estoque a repor/negativo e o limite do MEI
   const estoqueRev = useEstoque();
+  const [contagensEstoque] = usePreferencia(CHAVE_CONTAGENS, {});
   const regime = regimeDaLoja(dados.cfgLoja);
   const revisarME = precisaRevisarME(dados.cfgLoja);
   const limMei = useMemo(() => (regime.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: regime.limiteAnual, hoje }) : null), [regime.regime, regime.limiteAnual, pedidosValidos, hoje]);
   const todasPendencias = useMemo(
-    () => montarPendencias({ vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, limiteMei: limMei, revisarME, hoje }),
-    [vendasSemana, cupomRuins, campanhasAvisos, precosAlerta, caixa, linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefasH.tarefas, linhasAds, farm, temporadas, campanhaProx, revisoes, impCentral, dados.cfgLoja, saldoDeAds, diagnosticos, estoqueRev.linhas, limMei, revisarME, hoje]
+    () => montarPendencias({ vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, hoje }),
+    [vendasSemana, cupomRuins, campanhasAvisos, precosAlerta, caixa, linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefasH.tarefas, linhasAds, farm, temporadas, campanhaProx, revisoes, impCentral, dados.cfgLoja, saldoDeAds, diagnosticos, estoqueRev.linhas, contagensEstoque, limMei, revisarME, hoje]
   );
   // "Lembrar em 30 dias" (tabela lembretes, v40): aviso automático que não é
   // urgente some por 30 dias e volta sozinho se ainda valer. Urgente nunca some.

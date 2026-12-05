@@ -3,7 +3,7 @@ import { useEscada } from "../hooks/useEscada.js";
 import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useAnunciosGrupo } from "../hooks/useAnunciosGrupo.js";
 import { gruposPorItem } from "../lib/anunciosGrupo.js";
-import { custoProdutoPorPeca } from "../lib/calc.js";
+import { custoProdutoPorPeca, textoChapa } from "../lib/calc.js";
 import { impressoraDoProduto } from "../lib/farm.js";
 import { linhasDoKit } from "../lib/planoKit.js";
 import { estadoDoAlerta } from "../lib/estados.js";
@@ -68,7 +68,7 @@ export default function DetalheItem({ it, onEditar, onToast }) {
     const imp = prod ? impressoraDoProduto(prod, impressoras) : null;
     const info = [
       `peso de envio ${g(it.peso)}`,
-      revenda ? "revenda — comprado pronto" : prod && it.tipo === "Produto" && prod.producao_detalhe?.sem3d ? "só artesanal" : prod && it.tipo === "Produto" ? `${imp?.nome || "sem impressora"} · chapa de ${Math.max(1, num(prod.pecas_por_impressao) || 1)}` : null,
+      revenda ? "revenda — comprado pronto" : prod && it.tipo === "Produto" && prod.producao_detalhe?.sem3d ? "só artesanal" : prod && it.tipo === "Produto" ? `${imp?.nome || "sem impressora"} · ${textoChapa(prod)}` : null,
       prod && !revenda && !prod.producao_detalhe ? "custo de produção digitado à mão" : null,
     ].filter(Boolean);
     return (

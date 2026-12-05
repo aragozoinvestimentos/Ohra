@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabaseClient.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useCatalogo } from "../hooks/useCatalogo.js";
 import { BRL, PCT } from "../lib/format.js";
-import { custoProdutoPorPeca } from "../lib/calc.js";
+import { custoProdutoPorPeca, loteDoProduto, pecasDoLote } from "../lib/calc.js";
 import { infoPeca } from "../lib/planoKit.js";
 import {
   calcTaxaFalhaAtual,
@@ -11,7 +11,11 @@ import {
   calcPrejuizoMedioPorFalha,
   calcPrejuizoEsperado,
   calcLoteMaximoSeguro,
+  mesasPelasVendas,
+  taxaPelasVendas,
+  FALHAS_PELAS_VENDAS_DESDE,
 } from "../lib/registroImpressao.js";
+import { useCrescimento } from "../hooks/useCrescimento.js";
 import Ajuda from "./Ajuda.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import Kpis from "./Kpis.jsx";
@@ -145,8 +149,8 @@ export default function RegistroImpressoes({ onToast }) {
     setForm((prev) => ({
       ...prev,
       mesa: v,
-      quantidadeLote: m ? m.rende : Number(produtoSelecionado?.pecas_por_impressao) || 1,
-      tempoEstimadoMin: m ? m.tempo : produtoSelecionado?.producao_detalhe?.tempo ?? prev.tempoEstimadoMin,
+      quantidadeLote: m ? m.rende : pecasDoLote(produtoSelecionado),
+      tempoEstimadoMin: m ? m.tempo : (produtoSelecionado ? loteDoProduto(produtoSelecionado).tempo : null) ?? prev.tempoEstimadoMin,
       tempoManual: false,
     }));
   }
@@ -173,8 +177,8 @@ export default function RegistroImpressoes({ onToast }) {
     if (!produtoSelecionado) return;
     setForm((prev) => ({
       ...prev,
-      quantidadeLote: Number(produtoSelecionado.pecas_por_impressao) || prev.quantidadeLote || 1,
-      tempoEstimadoMin: produtoSelecionado.producao_detalhe?.tempo ?? prev.tempoEstimadoMin,
+      quantidadeLote: pecasDoLote(produtoSelecionado) || prev.quantidadeLote || 1,
+      tempoEstimadoMin: loteDoProduto(produtoSelecionado).tempo ?? prev.tempoEstimadoMin,
       tempoManual: false,
       mesa: "",
     }));
@@ -200,8 +204,8 @@ export default function RegistroImpressoes({ onToast }) {
   // Tempo proporcional às peças: a chapa cheia do produto (pecas_por_impressao)
   // leva producao_detalhe.tempo; com menos/mais peças o tempo sugerido acompanha.
   // Se você digitar o tempo na mão, ele não muda mais (até trocar de produto).
-  const tempoChapa = kitInfo ? kitInfo.tempoChapa : mesaSel ? mesaSel.tempo || null : Number(produtoSelecionado?.producao_detalhe?.tempo) || null;
-  const pecasChapa = kitInfo ? kitInfo.porChapa : mesaSel ? mesaSel.rende : Number(produtoSelecionado?.pecas_por_impressao) || null;
+  const tempoChapa = kitInfo ? kitInfo.tempoChapa : mesaSel ? mesaSel.tempo || null : produtoSelecionado ? loteDoProduto(produtoSelecionado).tempo : null;
+  const pecasChapa = kitInfo ? kitInfo.porChapa : mesaSel ? mesaSel.rende : produtoSelecionado ? pecasDoLote(produtoSelecionado) : null;
   const tempoProporcional = (qtd) => (tempoChapa && pecasChapa && Number(qtd) > 0 ? Math.round((tempoChapa * Number(qtd)) / pecasChapa) : null);
   function mudarQuantidade(e) {
     const qtd = e.target.value;
@@ -273,13 +277,21 @@ export default function RegistroImpressoes({ onToast }) {
 
   // --- Dashboard / simulador de lote ---
 
-  const taxaFalha = useMemo(() => calcTaxaFalhaAtual(registros), [registros]);
+  // Taxa de falha (05/12/2026): daqui pra frente só a FALHA é registrada; as mesas impressas
+  // são estimadas pelas vendas. Enquanto tem pouco dado, vale a taxa dos registros antigos.
+  const { pedidosValidos } = useCrescimento();
+  const taxaAntiga = useMemo(() => calcTaxaFalhaAtual(registros), [registros]);
+  const taxaVendas = useMemo(() => {
+    const { mesas } = mesasPelasVendas({ pedidos: pedidosValidos, produtos, desde: FALHAS_PELAS_VENDAS_DESDE });
+    return taxaPelasVendas({ registros, mesasEstimadas: mesas });
+  }, [pedidosValidos, produtos, registros]);
+  const taxaFalha = taxaVendas.coletando ? taxaAntiga : { ...taxaAntiga, taxa: taxaVendas.taxa };
   const fracaoMediaFalha = useMemo(() => calcFracaoMediaFalha(registros), [registros]);
   const prejuizoMedioPorFalha = useMemo(() => calcPrejuizoMedioPorFalha(registros), [registros]);
 
   const produtoSimulador = produtos.find((p) => p.id === produtoSimuladorId) || null;
   const custoPorPecaSimulador = produtoSimulador ? custoProdutoPorPeca(produtoSimulador, materiais)?.total ?? null : null;
-  const mesaCheia = Number(produtoSimulador?.pecas_por_impressao) || null;
+  const mesaCheia = produtoSimulador ? pecasDoLote(produtoSimulador) : null;
 
   const tamanhosLote = useMemo(() => {
     const base = [1, 3, 5];
@@ -327,8 +339,8 @@ export default function RegistroImpressoes({ onToast }) {
     <>
     <Kpis
       itens={[
-        { label: "Taxa de falha atual", valor: PCT(taxaFalha.taxa), tom: "destaque", sub: `${taxaFalha.falhas} falha${taxaFalha.falhas === 1 ? "" : "s"} em ${taxaFalha.total} impress${taxaFalha.total === 1 ? "ão" : "ões"} registrada${taxaFalha.total === 1 ? "" : "s"}` },
-        { label: "Impressões registradas", valor: taxaFalha.total, sub: `${taxaFalha.falhas} ${taxaFalha.falhas === 1 ? "falha" : "falhas"}` },
+        { label: "Taxa de falha", valor: PCT(taxaFalha.taxa), tom: "destaque", sub: taxaVendas.coletando ? `coletando desde ${FALHAS_PELAS_VENDAS_DESDE.slice(8, 10)}/${FALHAS_PELAS_VENDAS_DESDE.slice(5, 7)} — por enquanto a dos registros antigos (${taxaAntiga.falhas} em ${taxaAntiga.total})` : `${taxaVendas.falhas} falha${taxaVendas.falhas === 1 ? "" : "s"} em ${taxaVendas.base} mesas desde ${FALHAS_PELAS_VENDAS_DESDE.slice(8, 10)}/${FALHAS_PELAS_VENDAS_DESDE.slice(5, 7)}` },
+        { label: "Mesas impressas", valor: taxaVendas.boas, sub: taxaVendas.sucessos > taxaVendas.estimadas ? `registradas por você (pelas vendas: ~${taxaVendas.estimadas})` : `estimadas pelas vendas desde ${FALHAS_PELAS_VENDAS_DESDE.slice(8, 10)}/${FALHAS_PELAS_VENDAS_DESDE.slice(5, 7)} · ${taxaVendas.falhas} ${taxaVendas.falhas === 1 ? "falha" : "falhas"}` },
         { label: "Prejuízo médio por falha", valor: prejuizoMedioPorFalha != null ? BRL(prejuizoMedioPorFalha) : "—", tom: prejuizoMedioPorFalha != null ? "bad" : undefined, sub: prejuizoMedioPorFalha != null ? "custo perdido por impressão que falhou" : "sem falhas registradas ainda" },
         { label: "Avanço médio até falhar", valor: taxaFalha.falhas > 0 ? PCT(fracaoMediaFalha) : "—", sub: taxaFalha.falhas > 0 ? "quanto a impressão anda antes de dar errado" : "sem falhas registradas ainda" },
       ]}
@@ -338,8 +350,9 @@ export default function RegistroImpressoes({ onToast }) {
         <div className="panel">
           <h3 className="section-title">
             Registrar impressão
-            <Ajuda texto='Registre cada impressão depois que ela termina, deu certo ou não. Isso vai construindo um histórico real de taxa de falha — a taxa é a real: falhas ÷ impressões registradas (começa em 0%). Se a impressão falhou, informe em que % ela parou: uma falha aos 90% desperdiça muito mais material/tempo que uma aos 10%, e é essa % que estima o prejuízo real, não o custo total sempre.' />
+            <Ajuda texto={`Desde ${FALHAS_PELAS_VENDAS_DESDE.slice(8, 10)}/${FALHAS_PELAS_VENDAS_DESDE.slice(5, 7)} basta registrar as FALHAS: quantas mesas você imprimiu o app estima pelas vendas (peças vendidas ÷ quantas cabem na mesa). A taxa = falhas ÷ (mesas impressas + falhas). Registrar as boas continua valendo (vale o maior entre o registrado e o estimado). Se falhou, informe em que % parou: uma falha aos 90% desperdiça muito mais que uma aos 10%, e é essa % que estima o prejuízo.`} />
           </h3>
+          <p className="hint" style={{ marginTop: 0 }}>Só precisa registrar quando <b>falhar</b> — as impressões boas o app conta pelas vendas. O estoque pronto vem da contagem da semana (Estoque e compras → Inventário).</p>
 
           <div className="field">
             <label>Produto cadastrado (opcional)</label>

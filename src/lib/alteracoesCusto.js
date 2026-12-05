@@ -43,6 +43,26 @@ function textoReceita(receita, embalagens) {
     .join(" + ");
 }
 
+/** Como o produto é impresso, em uma linha: "1 mesa · 12 peças" / "Letras rende 60 + Chaveiro rende 24 → 24 por rodada". */
+export function textoMesas(p) {
+  const d = p?.producao_detalhe || {};
+  const ms = d.impressao === "varias" && Array.isArray(d.mesas) ? d.mesas : [];
+  if (!ms.length) return `1 mesa · ${num(p?.pecas_por_impressao) || 1} ${(num(p?.pecas_por_impressao) || 1) === 1 ? "peça" : "peças"}`;
+  const leva = (m) => (m.leva === "" || m.leva == null ? 1 : num(m.leva) || 1);
+  const rodada = Math.min(...ms.map((m) => Math.floor((num(m.rende) || 1) / leva(m))));
+  return `${ms.map((m) => `${m.nome || "mesa"} rende ${num(m.rende) || 1}${leva(m) !== 1 ? ` (leva ${leva(m)})` : ""}`).join(" + ")} → ${rodada} por rodada`;
+}
+
+/**
+ * Mudanças já guardadas com "peças por mesa" de um produto que hoje é em várias mesas
+ * (ex.: 12 → 60, onde 60 era só a mesa das letras): troca pela descrição das mesas de hoje.
+ */
+export function corrigirMudancas(mudancas, produto) {
+  const varias = produto?.producao_detalhe?.impressao === "varias";
+  if (!varias) return mudancas || [];
+  return (mudancas || []).map((m) => (m.campo === "pecas" ? { ...m, campo: "mesas", rotulo: "impressão", de: `1 mesa · ${m.de} ${m.de === "1" ? "peça" : "peças"}`, para: textoMesas(produto) } : m));
+}
+
 /**
  * O que mudou no cadastro que mexe no custo. antes/depois = produto (cru);
  * receitaAntes/Depois = [{ embalagem_id, quantidade }]. → [{ campo, rotulo, de, para }]
@@ -62,7 +82,8 @@ export function diferencasCadastro(antes, depois, { receitaAntes = null, receita
     add("tempo", "tempo da mesa", min(da.tempo), min(dd.tempo));
     add("comprimento", "filamento na mesa", g(da.comprimento), g(dd.comprimento));
   }
-  add("pecas", "peças por mesa", antes.pecas_por_impressao ?? 1, depois.pecas_por_impressao ?? 1);
+  if (da.impressao === "varias" || dd.impressao === "varias") add("mesas", "impressão", textoMesas(antes), textoMesas(depois));
+  else add("pecas", "peças por mesa", antes.pecas_por_impressao ?? 1, depois.pecas_por_impressao ?? 1);
   if (impressoras.length) {
     const imp = (id) => impressoras.find((i) => i.id === id)?.nome || (id ? "outra" : "padrão");
     add("impressora", "impressora", imp(antes.impressora_id), imp(depois.impressora_id));
@@ -104,7 +125,7 @@ export const textoMudanca = (m) => `${m.rotulo} ${m.de} → ${m.para}`;
  * custoDe(it) = custo de hoje no canal; visto = { "itemId|canalId": custo visto }.
  * → null | { item, custoSalvo, custoHoje, dCusto, lucroHoje, dLucro, pct, desde, outros, mudancas }
  */
-export function custoMudouNoAnuncio({ itens, canalId, precoDe, custoDe, visto = {}, log = {}, dataDe = (v) => String(v || "").slice(0, 10) }) {
+export function custoMudouNoAnuncio({ itens, canalId, precoDe, custoDe, visto = {}, log = {}, produtos = [], dataDe = (v) => String(v || "").slice(0, 10) }) {
   const lista = [];
   for (const it of itens || []) {
     const p = it && precoDe(it);
@@ -121,5 +142,5 @@ export function custoMudouNoAnuncio({ itens, canalId, precoDe, custoDe, visto = 
   if (!lista.length) return null;
   const pri = lista[0];
   const pid = pri.item.id.startsWith("p:") ? pri.item.id.slice(2) : pri.item.produtoId || null;
-  return { ...pri, outros: lista.slice(1), mudancas: pid ? mudancasDesde(log, pid, pri.desde) : [] };
+  return { ...pri, outros: lista.slice(1), mudancas: pid ? corrigirMudancas(mudancasDesde(log, pid, pri.desde), (produtos || []).find((x) => x.id === pid)) : [] };
 }

@@ -4,6 +4,7 @@ import ComoMediuOrcamento from "./ComoMediuOrcamento.jsx";
 import ChaveTeto from "./ChaveTeto.jsx";
 import CrescerProposito from "./CrescerProposito.jsx";
 import { useEscada } from "../hooks/useEscada.js";
+import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useCrescimento } from "../hooks/useCrescimento.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { comCupomAtivo, cuponsAtivos, textoFaixa } from "../lib/cupomLoja.js";
@@ -424,6 +425,7 @@ function LinhaCusto({ l, irAba }) {
   const esc = useEscada();
   const [visto, setVisto] = usePreferencia(CHAVE_CUSTO_VISTO, {});
   const [log] = usePreferencia(CHAVE_ALTERACOES, {});
+  const { produtos: produtosCad } = useCatalogo();
   if (l.tipo === "grupo") return null;
   const tipoDe = (id) => ({ p: "produto", v: "variacao", k: "kit" })[id[0]];
   const itens = [l.item, ...(l.variacoes || [])].filter(Boolean);
@@ -434,6 +436,7 @@ function LinhaCusto({ l, irAba }) {
     custoDe: (it) => Number(esc.itemNoCanal(it, l.canal)?.custoTotal ?? it.custoTotal) || 0,
     visto,
     log,
+    produtos: produtosCad,
     dataDe: dataSP,
   });
   if (!c) return null;

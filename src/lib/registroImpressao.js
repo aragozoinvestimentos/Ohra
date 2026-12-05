@@ -1,3 +1,4 @@
+import { dataSP } from "./datas.js";
 // Lógica da aba "Registro de Impressões" — taxa de falha real e recomendação
 // de lote máximo seguro, a partir do histórico de impressões registradas.
 //
@@ -64,4 +65,64 @@ export function calcLoteMaximoSeguro({ custoPorPeca, fracaoMediaFalha, tetoReais
   if (!custoPorPeca || custoPorPeca <= 0 || !fracaoMediaFalha || fracaoMediaFalha <= 0) return null;
   const maximo = Math.floor(tetoReais / (custoPorPeca * fracaoMediaFalha));
   return Math.max(0, maximo);
+}
+
+// ---------- Taxa de falha pelas VENDAS (05/12/2026, combinado com o Gustavo) ----------
+// Na correria as impressões boas não eram registradas, e a taxa (falhas ÷ registradas)
+// ficava errada. Daqui pra frente: só a FALHA é registrada; quantas mesas foram impressas
+// o app ESTIMA pelas vendas (peças vendidas ÷ quantas cabem na mesa; várias mesas = cada
+// mesa pela quantidade que rende e que o conjunto leva). Se você também registrar as boas,
+// vale o maior entre o registrado e o estimado. Os registros antigos ficam como histórico.
+export const FALHAS_PELAS_VENDAS_DESDE = "2026-12-05";
+export const MESAS_MIN_TAXA = 10; // abaixo disso a taxa ainda é "coletando"
+
+const n0 = (v) => {
+  const x = Number(v);
+  return Number.isFinite(x) ? x : 0;
+};
+
+/** Mesas de impressão por UNIDADE de um produto cadastrado (null = não é impresso). */
+export function mesasPorUnidade(p) {
+  if (!p || p.origem === "revenda" || p.producao_detalhe?.sem3d) return null;
+  const d = p.producao_detalhe || {};
+  if (d.impressao === "varias" && Array.isArray(d.mesas) && d.mesas.length) {
+    const t = d.mesas.reduce((s, m) => s + (n0(m.rende) > 0 ? (n0(m.leva) || 1) / n0(m.rende) : 0), 0);
+    return t > 0 ? t : null;
+  }
+  return 1 / Math.max(1, n0(p.pecas_por_impressao) || 1);
+}
+
+/** Mesas impressas estimadas pelas vendas (pedidos válidos) entre `desde` e `ate`. */
+export function mesasPelasVendas({ pedidos = [], produtos = [], desde, ate = null }) {
+  const porId = new Map((produtos || []).map((p) => [p.id, p]));
+  const porProduto = new Map();
+  let mesas = 0;
+  const add = (pid, pecas) => {
+    const m = mesasPorUnidade(porId.get(pid));
+    if (!m || !(pecas > 0)) return;
+    mesas += m * pecas;
+    porProduto.set(pid, (porProduto.get(pid) || 0) + m * pecas);
+  };
+  for (const l of pedidos || []) {
+    if (!l.valido || !l.item) continue;
+    const d = String(l.data || "").slice(0, 10);
+    if (desde && d < desde) continue;
+    if (ate && d > ate) continue;
+    const it = l.item;
+    const q = n0(l.q);
+    if (it.id?.startsWith("k:")) for (const c of it.componentes || []) add(c.produtoId, (n0(c.quantidade) || 1) * q);
+    else if (it.id?.startsWith("v:")) add(it.produtoId, (n0(it.quantidade || it.pecas) || 1) * q);
+    else if (it.id?.startsWith("p:")) add(it.id.slice(2), q);
+  }
+  return { mesas, porProduto };
+}
+
+/** Taxa de falha: falhas registradas ÷ (mesas impressas estimadas + falhas), desde `desde`. */
+export function taxaPelasVendas({ registros = [], mesasEstimadas = 0, desde = FALHAS_PELAS_VENDAS_DESDE }) {
+  const depois = (registros || []).filter((r) => (r.criado_em ? dataSP(r.criado_em) : "") >= desde);
+  const falhas = depois.filter((r) => r.status === "falha").length;
+  const sucessos = depois.filter((r) => r.status !== "falha").length;
+  const boas = Math.max(Math.round(mesasEstimadas), sucessos);
+  const base = boas + falhas;
+  return { taxa: base > 0 ? falhas / base : 0, falhas, boas, estimadas: Math.round(mesasEstimadas), sucessos, base, coletando: base < MESAS_MIN_TAXA, desde };
 }
