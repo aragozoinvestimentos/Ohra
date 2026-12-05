@@ -18,7 +18,7 @@ const norm = (s) => String(s ?? "").trim().toUpperCase();
 
 export const A4 = { largura: 595.28, altura: 841.89 };
 export const ETIQUETA_10X15 = { largura: 283.46, altura: 425.2 }; // 100 × 150 mm
-export const MAX_LINHAS_FAIXA = 4; // passou disso: "+ N itens — ver lista"
+export const MAX_LINHAS_FAIXA = 5; // até 5 itens aparecem todos; passou disso: os 5 primeiros + "+ N itens — ver lista"
 
 // ---------- 1) Onde está cada etiqueta no PDF ----------
 // paginas = [{ itens: [{ t, x, y (topo), w, h }], largura, altura }] (paginasDoPdf).
@@ -182,7 +182,7 @@ export function listaSeparacao(montadas) {
 /** Texto das linhas da faixa (até MAX_LINHAS_FAIXA; o resto vira "+ N itens — ver lista"). */
 export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
   const ls = e.linhas || [];
-  const mostra = ls.length > max ? ls.slice(0, max - 1) : ls;
+  const mostra = ls.slice(0, max);
   const resto = ls.length - mostra.length;
   return {
     titulo: e.pedido ? `Pedido ${e.pedido}` : "Pedido",

@@ -2058,8 +2058,11 @@ describe("etiquetas e separação", () => {
     expect(linhasDaFaixa(m.etiquetas[2]).aviso).toBe("Verificar itens");
   });
   it("pedido com muitos itens mostra o resto na lista", () => {
-    const f = linhasDaFaixa({ pedido: "X", achado: true, pecas: 6, linhas: [1, 2, 3, 4, 5, 6].map((i) => ({ qtd: 1, sku: `S${i}`, nome: "n", pecas: 1 })) });
-    expect(f.linhas.length).toBe(3);
-    expect(f.resto).toBe("+ 3 itens — ver lista");
+    const lin = (n) => Array.from({ length: n }, (_, i) => ({ qtd: 1, sku: `S${i}`, nome: "n", pecas: 1 }));
+    expect(linhasDaFaixa({ pedido: "X", achado: true, pecas: 5, linhas: lin(5) }).linhas.length).toBe(5);
+    expect(linhasDaFaixa({ pedido: "X", achado: true, pecas: 5, linhas: lin(5) }).resto).toBe("");
+    const f = linhasDaFaixa({ pedido: "X", achado: true, pecas: 7, linhas: lin(7) });
+    expect(f.linhas.length).toBe(5);
+    expect(f.resto).toBe("+ 2 itens — ver lista");
   });
 });
