@@ -17,16 +17,55 @@ function cortar(txt, fonte, tam, max) {
   return `${t}…`;
 }
 
-/** montadas (montarEtiquetas().etiquetas) + bytes do PDF original → Uint8Array (PDF 10×15). */
+/**
+ * Cada etiqueta recortada no tamanho original, num PDF de 1 página — é o que fica guardado
+ * NO APARELHO pra reimprimir (tem nome e endereço do cliente: nunca vai pro banco).
+ * → [{ pedido, bytes }]
+ */
+export async function recortarEtiquetas(bytesOriginal, etiquetas) {
+  const { PDFDocument, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = await import("pdf-lib");
+  const orig = await PDFDocument.load(bytesOriginal);
+  const out = [];
+  for (const e of etiquetas) {
+    if (!e.pedido) continue;
+    const doc = await PDFDocument.create();
+    const pgO = orig.getPage(e.pagina);
+    const hPag = pgO.getHeight();
+    const c = e.caixa;
+    const emb = await doc.embedPage(pgO);
+    const pg = doc.addPage([c.w, c.h]);
+    pg.pushOperators(pushGraphicsState(), rectangle(0, 0, c.w, c.h), clip(), endPath());
+    pg.drawPage(emb, { x: -c.x, y: -(hPag - c.y - c.h), width: pgO.getWidth(), height: hPag });
+    pg.pushOperators(popGraphicsState());
+    out.push({ pedido: e.pedido, bytes: await doc.save() });
+  }
+  return out;
+}
+
+/**
+ * montadas (montarEtiquetas().etiquetas, com pagina e caixa) + bytes do PDF original → PDF 10×15.
+ * Reimpressão: cada montada pode trazer o próprio `bytes` (etiqueta recortada guardada no
+ * aparelho) — aí a página 0 inteira é a etiqueta.
+ */
 export async function pdfEtiquetas(bytesOriginal, montadas) {
   const { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = await import("pdf-lib");
-  const orig = await PDFDocument.load(bytesOriginal);
+  const orig = bytesOriginal ? await PDFDocument.load(bytesOriginal) : null;
   // cada folha original entra UMA vez no PDF novo (as 4 etiquetas dela reaproveitam) e
   // cada etiqueta é recortada com um "clip" — senão o arquivo cresce 4× por folha
   const folhas = new Map();
   const folha = async (n) => {
     if (!folhas.has(n)) folhas.set(n, await doc.embedPage(orig.getPage(n)));
     return folhas.get(n);
+  };
+  const avulsas = new Map();
+  const fonteDe = async (e) => {
+    if (!e.bytes) return { pgO: orig.getPage(e.pagina), emb: await folha(e.pagina), c: e.caixa };
+    if (!avulsas.has(e.bytes)) {
+      const d = await PDFDocument.load(e.bytes);
+      const p = d.getPage(0);
+      avulsas.set(e.bytes, { pgO: p, emb: await doc.embedPage(p), c: { x: 0, y: 0, w: p.getWidth(), h: p.getHeight() } });
+    }
+    return avulsas.get(e.bytes);
   };
   const doc = await PDFDocument.create();
   const fN = await doc.embedFont(StandardFonts.Helvetica);
@@ -36,10 +75,8 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
   const preto = rgb(0, 0, 0);
   const cinza = rgb(0.35, 0.35, 0.35);
   for (const e of montadas) {
-    const pgO = orig.getPage(e.pagina);
+    const { pgO, emb, c } = await fonteDe(e); // c: y do topo
     const hPag = pgO.getHeight();
-    const c = e.caixa; // y do topo
-    const emb = await folha(e.pagina);
     const f = linhasDaFaixa(e);
     // Faixa DISCRETA (05/12/2026, pedido do Gustavo: é só pra ele — menor que a letra do
     // endereço da etiqueta, ~7 pt): uma linha por item, "2× SKU (2 pç) nome".

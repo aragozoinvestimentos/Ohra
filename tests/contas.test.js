@@ -2066,3 +2066,26 @@ describe("etiquetas e separação", () => {
     expect(f.resto).toBe("+ 2 itens — ver lista");
   });
 });
+
+import { etiquetasParaApagar, pedidosQueSairam, conferidoDe, etiquetaDaGuardada } from "../src/lib/etiquetas.js";
+import { ehSaiu } from "../src/lib/pedidos.js";
+describe("expedição — guardadas 7 dias", () => {
+  it("apaga o pedido enviado e o guardado há mais de 7 dias; pronto pra envio fica", () => {
+    const sairam = pedidosQueSairam([{ ordem_compra: "A1", situacao: "Enviado" }, { ordem_compra: "B2", situacao: "Pronto para envio" }], ehSaiu);
+    const g = [
+      { id: 1, pedido: "A1", criado_em: "2026-12-04" },
+      { id: 2, pedido: "B2", criado_em: "2026-12-04" },
+      { id: 3, pedido: "C3", criado_em: "2026-11-27" },
+      { id: 4, pedido: "D4", criado_em: "2026-11-28" },
+    ];
+    expect(etiquetasParaApagar(g, sairam, "2026-12-05")).toEqual([{ id: 1, pedido: "A1", motivo: "enviado" }, { id: 3, pedido: "C3", motivo: "7 dias" }]);
+  });
+  it("conferência e reimpressão", () => {
+    const sh = new Map([["A1", [{}]]]);
+    const ap = new Map([["B2", [{}]]]);
+    expect(conferidoDe({ pedido: "A1" }, sh, ap)).toBe("shopee");
+    expect(conferidoDe({ pedido: "B2" }, sh, ap)).toBe("app");
+    expect(conferidoDe({ pedido: "C3" }, sh, ap)).toBe(null);
+    expect(etiquetaDaGuardada({ pedido: "A1", itens: [{ qtd: 2, sku: "X", nome: "n", pecas: 2 }], pecas: 2 })).toMatchObject({ achado: true, pecas: 2 });
+  });
+});

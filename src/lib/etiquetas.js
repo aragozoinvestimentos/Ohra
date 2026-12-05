@@ -193,3 +193,46 @@ export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
     aviso: !e.pedido || !e.achado ? "Verificar itens" : "",
   };
 }
+
+// ---------- Expedição: guardar 7 dias (schema v76) ----------
+// O banco guarda só o que não é do cliente (pedido, rastreio, itens). A linha sai quando o
+// pedido vira Enviado/Entregue nos pedidos importados ou depois de DIAS_GUARDA dias.
+export const DIAS_GUARDA = 7;
+
+const somarDias = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** Pedidos (nº do marketplace) que já saíram, pelos pedidos importados. */
+export function pedidosQueSairam(pedidos, ehSaiu) {
+  const s = new Set();
+  for (const p of pedidos || []) if (p.ordem_compra && ehSaiu(p.situacao)) s.add(norm(p.ordem_compra));
+  return s;
+}
+
+/** Linhas guardadas que devem sair: pedido enviado ou guardada há mais de DIAS_GUARDA dias. → [{ id, pedido, motivo }] */
+export function etiquetasParaApagar(guardadas, sairam, hoje, dataDe = (t) => String(t || "").slice(0, 10)) {
+  const limite = somarDias(hoje, -DIAS_GUARDA);
+  const out = [];
+  for (const g of guardadas || []) {
+    if (sairam?.has(norm(g.pedido))) out.push({ id: g.id, pedido: g.pedido, motivo: "enviado" });
+    else if (dataDe(g.criado_em) < limite) out.push({ id: g.id, pedido: g.pedido, motivo: "7 dias" });
+  }
+  return out;
+}
+
+/** De onde vieram os itens de cada etiqueta: "shopee" (bate com o exportado) | "app" | null. */
+export function conferidoDe(e, mapaShopee, mapaApp) {
+  if (!e.pedido) return null;
+  if (mapaShopee?.get(e.pedido)?.length) return "shopee";
+  if (mapaApp?.get(e.pedido)?.length) return "app";
+  return null;
+}
+
+/** Linha guardada → etiqueta montada (pra reimprimir). */
+export function etiquetaDaGuardada(g) {
+  const linhas = Array.isArray(g.itens) ? g.itens : [];
+  return { pedido: g.pedido, rastreio: g.rastreio, linhas, pecas: num(g.pecas) || linhas.reduce((s, l) => s + num(l.pecas), 0), achado: linhas.length > 0 };
+}

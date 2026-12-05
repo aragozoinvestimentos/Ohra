@@ -1,0 +1,423 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRankingData } from "../hooks/useRankingData.js";
+import { usePedidos } from "../hooks/usePedidos.js";
+import { useExpedicao } from "../hooks/useExpedicao.js";
+import { useLoja } from "../lib/LojaContext.jsx";
+import { ehSaiu } from "../lib/pedidos.js";
+import { conferidoDe, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
+import { apagarEtiquetas, guardarEtiquetas, marcarReimpressas } from "../lib/expedicaoAcoes.js";
+import { apagarDoAparelho, guardarNoAparelho, lerDoAparelho, limparAparelho } from "../lib/etiquetasAparelho.js";
+import { dataSP, hojeSP } from "../lib/datas.js";
+import Kpis from "./Kpis.jsx";
+import Ajuda from "./Ajuda.jsx";
+import ConfirmDialog from "./ConfirmDialog.jsx";
+
+// Operação → Expedição (05/12/2026, aprovado pelo Gustavo). 3 passos numa tela:
+// 1 PDF de etiquetas da Olist · 2 pedidos a enviar da Shopee (recomendado: confere pedido a
+// pedido; sem ele, os pedidos importados) · 3 conferir e imprimir (etiqueta 10×15 com a faixa
+// de SKU + lista A4). Guardadas 7 dias pra reimprimir: o banco guarda só pedido/rastreio/itens
+// (v76); o desenho da etiqueta (nome e endereço) fica só neste aparelho. Pedido Enviado ou
+// mais de 7 dias = apagado sozinho.
+const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const dhm = (ts) => {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  return `${dataSP(ts).slice(8, 10)}/${dataSP(ts).slice(5, 7)} ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}`;
+};
+const CONF = {
+  shopee: { t: "✓ bate com a Shopee", cls: "st st-oportunidade" },
+  app: { t: "pelos pedidos importados", cls: "st st-info" },
+};
+
+function Saida({ valor, onChange, nome }) {
+  return [
+    ["ambos", "Etiquetas 10×15 + lista A4"],
+    ["etiquetas", "Só as etiquetas 10×15"],
+    ["lista", "Só a lista A4"],
+  ].map(([v, t]) => (
+    <label key={v} className="check-inline">
+      <input type="radio" name={nome} checked={valor === v} onChange={() => onChange(v)} /> {t}
+    </label>
+  ));
+}
+
+async function baixar(saida, bytesOriginal, montadas, sufixo = "") {
+  const { pdfEtiquetas, pdfLista, baixarPdf } = await import("../lib/gerarEtiquetas.js");
+  const d = hojeSP();
+  if (saida !== "lista") baixarPdf(await pdfEtiquetas(bytesOriginal, montadas), `etiquetas-10x15-${d}${sufixo}.pdf`);
+  if (saida !== "etiquetas") baixarPdf(await pdfLista(montadas, { data: dm(d) }), `lista-separacao-${d}${sufixo}.pdf`);
+}
+
+export default function Expedicao({ onToast }) {
+  const { lojaId } = useLoja();
+  const { itens } = useRankingData();
+  const { pedidos } = usePedidos();
+  const exp = useExpedicao();
+  const [pdf, setPdf] = useState(null); // { nome, bytes, etiquetas }
+  const [shopee, setShopee] = useState(null); // { nome, mapa, pedidos } — só na memória
+  const [lendo, setLendo] = useState("");
+  const [saida, setSaida] = useState("ambos");
+  const [gerando, setGerando] = useState(false);
+  const inPdf = useRef(null);
+  const inShopee = useRef(null);
+
+  const doApp = useMemo(() => itensDosPedidosDoApp(pedidos), [pedidos]);
+  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens) : null), [pdf, shopee, doApp, itens]);
+  const lista = useMemo(() => (montado ? listaSeparacao(montado.etiquetas) : null), [montado]);
+  const conf = (e) => conferidoDe(e, shopee?.mapa, doApp);
+  const naShopeeSemEtiqueta = useMemo(() => {
+    if (!shopee || !pdf) return [];
+    const nas = new Set(pdf.etiquetas.map((e) => e.pedido));
+    return [...shopee.mapa.keys()].filter((p) => !nas.has(p));
+  }, [shopee, pdf]);
+
+  // Limpeza: pedido que virou Enviado/Entregue ou guardado há mais de 7 dias sai do banco e do aparelho.
+  const sairam = useMemo(() => pedidosQueSairam(pedidos, ehSaiu), [pedidos]);
+  const apagarAuto = useMemo(() => etiquetasParaApagar(exp.linhas, sairam, hojeSP(), dataSP), [exp.linhas, sairam]);
+  useEffect(() => {
+    limparAparelho();
+  }, []);
+  useEffect(() => {
+    if (!apagarAuto.length) return;
+    apagarEtiquetas(apagarAuto.map((x) => x.id));
+    apagarDoAparelho(lojaId, apagarAuto.map((x) => x.pedido));
+  }, [apagarAuto, lojaId]);
+
+  async function escolherPdf(arq) {
+    if (!arq) return;
+    setLendo("pdf");
+    try {
+      const { paginasDoPdf } = await import("../lib/lerDanfePdf.js");
+      const bytes = new Uint8Array(await arq.arrayBuffer());
+      const etiquetas = etiquetasDoPdf(await paginasDoPdf(bytes.slice(), 200));
+      if (!etiquetas.length) {
+        onToast?.("Não achei etiqueta neste PDF (procuro o texto “Pedido:”). Se for imagem escaneada, gere de novo na Olist.");
+        setPdf(null);
+      } else setPdf({ nome: arq.name, bytes, etiquetas });
+    } catch (e) {
+      onToast?.(`Não consegui abrir este PDF (${e.message}).`);
+    }
+    setLendo("");
+  }
+
+  async function escolherShopee(arq) {
+    if (!arq) return;
+    setLendo("shopee");
+    try {
+      const { lerXlsx, lerCsv } = await import("../lib/relatorioShopee.js");
+      const buf = await arq.arrayBuffer();
+      const abas = /\.csv$/i.test(arq.name) ? [{ linhas: lerCsv(new TextDecoder().decode(buf)) }] : await lerXlsx(buf);
+      const r = itensDoExportShopee(abas[0]?.linhas || []);
+      if (r.erro) {
+        onToast?.(r.erro);
+        setShopee(null);
+      } else setShopee({ nome: arq.name, mapa: r.mapa, pedidos: r.pedidos });
+    } catch (e) {
+      onToast?.(`Não consegui ler o arquivo (${e.message}).`);
+    }
+    setLendo("");
+  }
+
+  async function gerar() {
+    if (!montado) return;
+    setGerando(true);
+    try {
+      await baixar(saida, pdf.bytes, montado.etiquetas);
+      // guarda 7 dias: itens no banco, desenho da etiqueta só neste aparelho
+      const g = await guardarEtiquetas(lojaId, montado.etiquetas, { conferido: conf, lote: `${hojeSP()}|${pdf.nome}` });
+      if (g.ok) {
+        const { recortarEtiquetas } = await import("../lib/gerarEtiquetas.js");
+        await guardarNoAparelho(lojaId, await recortarEtiquetas(pdf.bytes, montado.etiquetas));
+        onToast?.(`Pronto. As etiquetas ficam guardadas ${DIAS_GUARDA} dias pra reimprimir (ou até o pedido ser enviado).`);
+      } else onToast?.(`Etiquetas geradas, mas não guardei pra reimprimir: ${g.erro}.`);
+    } catch (e) {
+      onToast?.(`Não consegui gerar o PDF (${e.message}).`);
+    }
+    setGerando(false);
+  }
+
+  function limpar() {
+    setPdf(null);
+    setShopee(null);
+    if (inPdf.current) inPdf.current.value = "";
+    if (inShopee.current) inShopee.current.value = "";
+  }
+
+  const achados = montado ? montado.etiquetas.filter((e) => e.achado).length : 0;
+  const nVerificar = montado ? montado.naoAchados.length + montado.semPedido : 0;
+
+  return (
+    <>
+      <div className="panel">
+        <h3>
+          Etiquetas com SKU e lista de separação
+          <Ajuda texto="Cada etiqueta da Olist vira uma página 10×15 (a etiqueta original, sem perder o QR e o código de barras) com uma faixa pequena embaixo: o pedido, quantas peças e cada SKU com o nome. A lista A4 soma cada SKU pra separar tudo de uma vez. O arquivo da Shopee tem dados dos clientes: ele só é lido na hora e não fica guardado." />
+        </h3>
+        <div className="grid-auto">
+          <div className="field">
+            <label>1 · PDF das etiquetas (gerado na Olist)</label>
+            <input ref={inPdf} type="file" accept="application/pdf,.pdf" onChange={(e) => escolherPdf(e.target.files?.[0])} />
+            <small className="hint">{lendo === "pdf" ? "Lendo…" : pdf ? `✓ ${pdf.nome}: ${pdf.etiquetas.length} etiquetas` : "A4 com 4 etiquetas por folha ou uma por página — do jeito que a Olist gera."}</small>
+          </div>
+          <div className="field">
+            <label>2 · Pedidos a enviar da Shopee (recomendado)</label>
+            <input ref={inShopee} type="file" accept=".xlsx,.csv" onChange={(e) => escolherShopee(e.target.files?.[0])} />
+            <small className="hint">
+              {lendo === "shopee"
+                ? "Lendo…"
+                : shopee
+                  ? `✓ ${shopee.nome}: ${shopee.pedidos} pedidos — confere cada etiqueta (só lido agora, não fica guardado)`
+                  : `Shopee → Minhas vendas → A enviar → Exportar. Confere pedido a pedido com as etiquetas; sem ele, uso os pedidos já importados no app (${doApp.size}).`}
+            </small>
+          </div>
+        </div>
+        {(pdf || shopee) && (
+          <button className="link-btn" onClick={limpar}>
+            limpar e começar de novo
+          </button>
+        )}
+      </div>
+
+      {montado && (
+        <>
+          <Kpis
+            itens={[
+              { label: "Etiquetas", valor: montado.total },
+              { label: "Com os itens", valor: `${achados} de ${montado.total}`, tom: nVerificar ? "warn" : undefined },
+              { label: "Peças pra separar", valor: lista.pecas },
+              { label: "SKUs diferentes", valor: lista.linhas.length },
+            ]}
+          />
+          {nVerificar > 0 && (
+            <div className="alerta alerta-warn">
+              <b>
+                {nVerificar} {nVerificar === 1 ? "etiqueta sai" : "etiquetas saem"} com “Verificar itens”
+              </b>
+              {montado.naoAchados.length > 0 && <> Pedidos {montado.naoAchados.join(", ")} não estão {shopee ? "no arquivo da Shopee nem " : ""}nos pedidos importados — {shopee ? "exporte de novo os pedidos a enviar" : "suba o arquivo da Shopee (passo 2)"} ou confira no site.</>}
+              {montado.semPedido > 0 && <> Em {montado.semPedido} não consegui ler o nº do pedido.</>}
+            </div>
+          )}
+          {naShopeeSemEtiqueta.length > 0 && (
+            <div className="alerta alerta-info">
+              <b>
+                {naShopeeSemEtiqueta.length} {naShopeeSemEtiqueta.length === 1 ? "pedido a enviar está" : "pedidos a enviar estão"} na Shopee sem etiqueta neste PDF:
+              </b>{" "}
+              {naShopeeSemEtiqueta.join(", ")}.
+            </div>
+          )}
+          {montado.semCadastro.length > 0 && (
+            <div className="alerta alerta-info">
+              <b>SKU sem cadastro no app:</b> {montado.semCadastro.join(", ")} — sai o SKU com o nome da Shopee e 1 peça por unidade.
+            </div>
+          )}
+          <div className="panel">
+            <h3>3 · Conferir e imprimir</h3>
+            <div className="toolbar" style={{ flexWrap: "wrap", gap: 12 }}>
+              <Saida valor={saida} onChange={setSaida} nome="saida-etq" />
+              <button className="btn primary" disabled={gerando} onClick={gerar}>
+                {gerando ? "Gerando…" : "Gerar e imprimir"}
+              </button>
+            </div>
+            <small className="hint">Na impressora de etiqueta, imprima em 100% (tamanho real), papel 10×15.</small>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Pedido</th>
+                    <th>Itens</th>
+                    <th className="num">Peças</th>
+                    <th>Conferido</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...montado.etiquetas.map((e, i) => ({ e, i }))]
+                    .sort((a, b) => Number(a.e.achado) - Number(b.e.achado) || a.i - b.i)
+                    .map(({ e, i }) => {
+                      const c = CONF[conf(e)];
+                      return (
+                        <tr key={`${e.pagina}-${i}`}>
+                          <td>{i + 1}</td>
+                          <td>{e.pedido || <span className="muted">não lido</span>}</td>
+                          <td style={{ whiteSpace: "normal" }}>
+                            {e.achado
+                              ? e.linhas.map((l, j) => (
+                                  <div key={j}>
+                                    <b>
+                                      {l.qtd}× {l.sku}
+                                    </b>{" "}
+                                    <span className="muted">· {l.nome}</span>
+                                  </div>
+                                ))
+                              : "—"}
+                          </td>
+                          <td className="num">{e.achado ? e.pecas : "—"}</td>
+                          <td>{c ? <span className={c.cls}>{c.t}</span> : <span className="st st-atencao">⚠ verificar itens</span>}</td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      <Guardadas exp={exp} lojaId={lojaId} onToast={onToast} />
+    </>
+  );
+}
+
+// ------------------------------------------------------------ Guardadas (7 dias)
+function Guardadas({ exp, lojaId, onToast }) {
+  const [sel, setSel] = useState(() => new Set());
+  const [saida, setSaida] = useState("etiquetas");
+  const [noAparelho, setNoAparelho] = useState(() => new Set());
+  const [apagar, setApagar] = useState(null);
+  const [gerando, setGerando] = useState(false);
+  const [busca, setBusca] = useState("");
+  const todas = useMemo(() => [...exp.linhas].sort((a, b) => String(b.impresso_em || b.criado_em).localeCompare(String(a.impresso_em || a.criado_em))), [exp.linhas]);
+  const linhas = useMemo(() => {
+    const b = busca.trim().toUpperCase();
+    if (!b) return todas;
+    return todas.filter((g) => String(g.pedido).toUpperCase().includes(b) || String(g.rastreio || "").toUpperCase().includes(b) || (g.itens || []).some((l) => String(l.sku).toUpperCase().includes(b) || String(l.nome).toUpperCase().includes(b)));
+  }, [todas, busca]);
+  const chaveLista = todas.map((g) => g.pedido).join(",");
+  useEffect(() => {
+    let vivo = true;
+    lerDoAparelho(lojaId, chaveLista ? chaveLista.split(",") : []).then((m) => vivo && setNoAparelho(new Set(m.keys())));
+    return () => {
+      vivo = false;
+    };
+  }, [lojaId, chaveLista]);
+
+  if (!exp.disponivel)
+    return (
+      <div className="panel">
+        <h3>Guardadas pra reimprimir</h3>
+        <div className="alerta alerta-warn">Rode o supabase/schema_v76.sql no Supabase pra guardar as etiquetas por {DIAS_GUARDA} dias e reimprimir sem subir tudo de novo.</div>
+      </div>
+    );
+  if (!todas.length) return null;
+
+  const escolhidas = linhas.filter((g) => sel.has(g.id));
+  const alvo = escolhidas.length ? escolhidas : linhas;
+  const trocar = (id) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  async function reimprimir(alvo) {
+    setGerando(true);
+    try {
+      const m = await lerDoAparelho(lojaId, alvo.map((g) => g.pedido));
+      const montadas = alvo.map((g) => ({ ...etiquetaDaGuardada(g), bytes: m.get(g.pedido) }));
+      const semDesenho = montadas.filter((x) => !x.bytes);
+      if (saida !== "lista" && semDesenho.length) {
+        onToast?.(`${semDesenho.length === montadas.length ? "Nenhuma etiqueta" : `${semDesenho.length} etiquetas`} deste lote não estão neste aparelho (foram impressas em outro ou o navegador limpou). Suba o PDF de novo no passo 1.`);
+        if (semDesenho.length === montadas.length) return;
+      }
+      if (saida !== "lista") {
+        const { pdfEtiquetas, baixarPdf } = await import("../lib/gerarEtiquetas.js");
+        baixarPdf(await pdfEtiquetas(null, montadas.filter((x) => x.bytes)), `etiquetas-10x15-${hojeSP()}-reimpressao.pdf`);
+      }
+      if (saida !== "etiquetas") {
+        const { pdfLista, baixarPdf } = await import("../lib/gerarEtiquetas.js");
+        baixarPdf(await pdfLista(montadas, { data: dm(hojeSP()) }), `lista-separacao-${hojeSP()}-reimpressao.pdf`);
+      }
+      await marcarReimpressas(alvo.map((g) => g.id));
+    } catch (e) {
+      onToast?.(`Não consegui gerar (${e.message}).`);
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h3>
+        Guardadas pra reimprimir ({todas.length})
+        <Ajuda texto={`Ficam ${DIAS_GUARDA} dias ou até o pedido aparecer como Enviado nos pedidos importados — aí somem sozinhas. No banco ficam só o nº do pedido e os itens; o desenho da etiqueta (com nome e endereço) fica só neste aparelho.`} />
+      </h3>
+      <div className="toolbar" style={{ flexWrap: "wrap", gap: 12 }}>
+        <Saida valor={saida} onChange={setSaida} nome="saida-reimp" />
+        <button className="btn" disabled={gerando || !alvo.length} onClick={() => reimprimir(alvo)}>
+          {gerando ? "Gerando…" : escolhidas.length ? `Reimprimir ${escolhidas.length} ${escolhidas.length === 1 ? "selecionada" : "selecionadas"}` : busca.trim() ? `Reimprimir as ${linhas.length} da busca` : "Reimprimir todas"}
+        </button>
+        <input className="busca" placeholder="Buscar pedido, rastreio ou SKU" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 220 }} />
+        {escolhidas.length > 0 && (
+          <button className="link-btn" onClick={() => setSel(new Set())}>
+            limpar seleção
+          </button>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th />
+              <th>Pedido</th>
+              <th>Itens</th>
+              <th className="num">Peças</th>
+              <th>Impressa</th>
+              <th>Etiqueta neste aparelho</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((g) => {
+              const e = etiquetaDaGuardada(g);
+              return (
+                <tr key={g.id}>
+                  <td>
+                    <input type="checkbox" checked={sel.has(g.id)} onChange={() => trocar(g.id)} aria-label={`selecionar ${g.pedido}`} />
+                  </td>
+                  <td>{g.pedido}</td>
+                  <td style={{ whiteSpace: "normal" }}>
+                    {e.achado
+                      ? e.linhas.map((l, j) => (
+                          <div key={j}>
+                            <b>
+                              {l.qtd}× {l.sku}
+                            </b>{" "}
+                            <span className="muted">· {l.nome}</span>
+                          </div>
+                        ))
+                      : <span className="st st-atencao">⚠ verificar itens</span>}
+                  </td>
+                  <td className="num">{e.achado ? e.pecas : "—"}</td>
+                  <td>{dhm(g.impresso_em || g.criado_em)}</td>
+                  <td>{noAparelho.has(g.pedido) ? "✓" : <span className="muted">— suba o PDF de novo</span>}</td>
+                  <td>
+                    <button className="link-btn" disabled={gerando} onClick={() => reimprimir([g])}>
+                      reimprimir
+                    </button>{" "}
+                    <button className="link-btn" title="Tirar da lista" onClick={() => setApagar(g)}>
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {apagar && (
+        <ConfirmDialog
+          titulo={`Tirar o pedido ${apagar.pedido} da lista?`}
+          mensagem="Sai daqui e deste aparelho. O pedido na Shopee/Olist não muda."
+          confirmarLabel="Tirar"
+          onConfirm={async () => {
+            await apagarEtiquetas([apagar.id]);
+            await apagarDoAparelho(lojaId, [apagar.pedido]);
+            setApagar(null);
+          }}
+          onCancel={() => setApagar(null)}
+        />
+      )}
+    </div>
+  );
+}

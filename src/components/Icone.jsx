@@ -20,6 +20,13 @@ const PATHS = {
       <path d="M3 7.5 12 12l9-4.5M12 12v9" />
     </>
   ),
+  expedicao: (
+    <>
+      <path d="M2 6h11v10H2zM13 9h4l4 4v3h-8" />
+      <circle cx="6" cy="18" r="1.8" />
+      <circle cx="17" cy="18" r="1.8" />
+    </>
+  ),
   registroImpressoes: (
     <>
       <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />

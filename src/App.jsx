@@ -76,6 +76,7 @@ const CarrinhosAbandonados = lazyAba(() => import("./components/CarrinhosAbandon
 const AnaliseDiagnostico = lazyAba(() => import("./components/AnaliseDiagnostico.jsx"));
 const Insumos = lazyAba(() => import("./components/Insumos.jsx"));
 const EstoqueCompras = lazyAba(() => import("./components/EstoqueCompras.jsx"));
+const Expedicao = lazyAba(() => import("./components/Expedicao.jsx"));
 const Sede = lazyAba(() => import("./components/Sede.jsx"));
 
 const THEME_KEY = "ohra:theme";
@@ -203,6 +204,13 @@ const MENU = [
         ],
       },
       {
+        key: "m-expedicao",
+        label: "Expedição",
+        icone: "expedicao",
+        sub: "Etiquetas com SKU e lista de separação — sobe, confere e imprime",
+        abas: [{ tab: "expedicao", label: "Etiquetas e separação" }],
+      },
+      {
         key: "m-producao",
         label: "Produção",
         icone: "registroImpressoes",
@@ -217,13 +225,12 @@ const MENU = [
         key: "m-estoque",
         label: "Estoque e compras",
         icone: "estoque",
-        sub: "Tudo que se compra e se guarda: estoque (revenda e fabricados), notas de compra, fornecedores, inventário, etiquetas de envio e insumos",
+        sub: "Tudo que se compra e se guarda: estoque (revenda e fabricados), notas de compra, fornecedores, inventário e insumos",
         abas: [
           { tab: "estoque", s: "estoque", label: "Estoque" },
           { tab: "estoque", s: "notas", label: "Notas de compra" },
           { tab: "estoque", s: "fornecedores", label: "Fornecedores" },
           { tab: "estoque", s: "inventario", label: "Inventário" },
-          { tab: "estoque", s: "etiquetas", label: "Etiquetas e separação" },
           SEP,
           // Insumos (28/10/2026): saíram de Produção — tudo que se compra num lugar só
           { tab: "insumos", s: "materiais", label: "Materiais" },
@@ -310,7 +317,7 @@ export default function App() {
   const [analiseSub] = useSubAba(SUB_CHAVE.analise, "abc", ["abc", "xyz", "evolucao"]);
   const [insumosSub] = useSubAba(SUB_CHAVE.insumos, "materiais", ["materiais", "embalagens"]);
   const [importarSub] = useSubAba(SUB_CHAVE.importar, "importar", ["importar", "historico"]);
-  const [estoqueSub] = useSubAba(SUB_CHAVE.estoque, "estoque", ["estoque", "notas", "fornecedores", "inventario", "etiquetas"]);
+  const [estoqueSub] = useSubAba(SUB_CHAVE.estoque, "estoque", ["estoque", "notas", "fornecedores", "inventario"]);
   const [liveSub] = useSubAba(SUB_CHAVE.live, "planejar");
   // Última tela aberta dentro de cada item do menu (estado derivado da aba atual).
   const [ultimaDoMenu, setUltimaDoMenu] = useState({});
@@ -736,6 +743,14 @@ export default function App() {
           {visitadas.has("analise") && (
             <Suspense fallback={<div className="empty">Carregando…</div>}>
               <Analise key={lojaId || "sem-loja"} onToast={showToast} />
+            </Suspense>
+          )}
+        </section>
+
+        <section className={`view ${tab === "expedicao" ? "active" : ""}`}>
+          {visitadas.has("expedicao") && (
+            <Suspense fallback={<div className="empty">Carregando…</div>}>
+              <Expedicao key={lojaId || "sem-loja"} onToast={showToast} />
             </Suspense>
           )}
         </section>
