@@ -4,6 +4,7 @@ import Ajuda from "./Ajuda.jsx";
 import { gruposDoSeletor } from "../lib/variacoes.js";
 import {
   CONFIRMAR_VEZES,
+  desfazerVinculo,
   esquecerVinculo,
   responderVinculo,
 } from "../lib/skuAprendido.js";
@@ -25,8 +26,16 @@ export default function ConferirSku({
   const grupos = gruposDoSeletor(itens);
   const nomeDe = (id) => itens.find((i) => i.id === id)?.nome || "?";
 
-  function responder(sku, itemId) {
-    const novo = responderVinculo(vinculos, sku, itemId, hojeSP());
+  // cada pedido conta uma vez só (o 1º pedido da linha); sem pedido, uma vez por dia
+  function responder(x, itemId) {
+    const sku = x.sku;
+    const novo = responderVinculo(
+      vinculos,
+      sku,
+      itemId,
+      hojeSP(),
+      x.pedidos?.[0] || null,
+    );
     setVinculos(novo);
     const v = novo[String(sku).trim().toUpperCase()];
     onToast?.(
@@ -98,14 +107,42 @@ export default function ConferirSku({
                   )}
                 </td>
                 <td style={{ minWidth: 260 }}>
-                  {!escolhendo ? (
+                  {x.confirmadoEm ? (
+                    <div>
+                      <span className="st st-oportunidade">
+                        ✓ confirmado neste pedido (
+                        {Math.min(x.vezes, CONFIRMAR_VEZES)} de{" "}
+                        {CONFIRMAR_VEZES})
+                      </span>{" "}
+                      <button
+                        className="link-btn"
+                        onClick={() =>
+                          setVinculos(
+                            desfazerVinculo(
+                              vinculos,
+                              x.sku,
+                              x.confirmadoEm,
+                              hojeSP(),
+                            ),
+                          )
+                        }
+                      >
+                        desfazer
+                      </button>
+                      <div className="muted">
+                        {x.vezes >= CONFIRMAR_VEZES
+                          ? "não pergunto mais — some no próximo lote"
+                          : "pergunto de novo num próximo pedido"}
+                      </div>
+                    </div>
+                  ) : !escolhendo ? (
                     <div
                       className="toolbar"
                       style={{ gap: 8, flexWrap: "wrap" }}
                     >
                       <button
                         className="btn primary"
-                        onClick={() => responder(x.sku, x.itemId)}
+                        onClick={() => responder(x, x.itemId)}
                       >
                         ✓ É esse
                       </button>
@@ -142,7 +179,7 @@ export default function ConferirSku({
                         <button
                           className="btn primary"
                           disabled={!trocando[x.sku]}
-                          onClick={() => responder(x.sku, trocando[x.sku])}
+                          onClick={() => responder(x, trocando[x.sku])}
                         >
                           Guardar
                         </button>
@@ -177,7 +214,7 @@ export default function ConferirSku({
       <h3>
         Qual produto é? ({lista.length})
         <Ajuda
-          texto={`Esses SKUs da plataforma não são o SKU exato de nenhum produto do app (às vezes a Olist junta o SKU do anúncio com o da variação). Diga se o produto que o app achou está certo ou escolha o certo: a resposta fica guardada e vale na etiqueta, nos pedidos importados, nas vendas e no estoque. Nas próximas vezes o app já usa a resposta e pergunta de novo pra confirmar; com ${CONFIRMAR_VEZES} confirmações para de perguntar.`}
+          texto={`Esses SKUs da plataforma não são o SKU exato de nenhum produto do app (às vezes a Olist junta o SKU do anúncio com o da variação). Diga se o produto que o app achou está certo ou escolha o certo: a resposta fica guardada e vale na etiqueta, nos pedidos importados, nas vendas e no estoque. Nas próximas vezes o app já usa a resposta e pergunta de novo pra confirmar — cada pedido conta uma vez só (clicar de novo no mesmo pedido não soma); com ${CONFIRMAR_VEZES} confirmações em pedidos diferentes para de perguntar.`}
         />
       </h3>
       {tabela}

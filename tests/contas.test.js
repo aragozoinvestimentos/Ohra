@@ -2188,3 +2188,40 @@ describe("SKU aprendido — é este produto?", () => {
     expect(linhasDoPedido([{ sku: "CH-OC-BP", qtd: 1 }], itens)[0].perguntar).toBe(false);
   });
 });
+
+import { desfazerVinculo, respondidoEm } from "../src/lib/skuAprendido.js";
+import { nomesQueNaoCabem, linhasDaFaixa as faixaDe } from "../src/lib/etiquetas.js";
+describe("SKU aprendido — uma confirmação por pedido + texto curto", () => {
+  it("o mesmo pedido não soma duas vezes; 3 pedidos diferentes firmam; desfazer volta", () => {
+    let m = responderVinculo({}, "CH-OC-XX", "v:2", "2026-12-05", "P1");
+    m = responderVinculo(m, "CH-OC-XX", "v:2", "2026-12-05", "P1");
+    m = responderVinculo(m, "CH-OC-XX", "v:2", "2026-12-05", "P1");
+    expect(m["CH-OC-XX"].vezes).toBe(1);
+    expect(respondidoEm(m["CH-OC-XX"], "p1")).toBe(true);
+    m = responderVinculo(m, "CH-OC-XX", "v:2", "2026-12-06", "P2");
+    m = responderVinculo(m, "CH-OC-XX", "v:2", "2026-12-07", "P3");
+    expect(vinculoFirme(m["CH-OC-XX"])).toBe(true);
+    m = desfazerVinculo(m, "CH-OC-XX", "P3", "2026-12-07");
+    expect(m["CH-OC-XX"].vezes).toBe(2);
+    // trocou de produto e desfez = volta o de antes
+    const t = responderVinculo(m, "CH-OC-XX", "p:3", "2026-12-08", "P4");
+    expect(desfazerVinculo(t, "CH-OC-XX", "P4", "2026-12-08")["CH-OC-XX"].itemId).toBe("v:2");
+  });
+  it("linha confirmada neste pedido continua no quadro mesmo firme; a etiqueta usa o texto curto", () => {
+    const itens = [{ id: "p:1", sku: "CH-OC", nome: "Chaveiro Ore e Confie", pecas: 1 }];
+    const v = { "CH-OC-XX": { itemId: "p:1", vezes: 3, refs: ["P1", "P2", "P3"] } };
+    const b = [{ sku: "CH-OC-XX", qtd: 1 }];
+    expect(linhasDoPedido(b, itens, v, { pedido: "P3" })[0]).toMatchObject({ perguntar: true, confirmado: true });
+    expect(linhasDoPedido(b, itens, v, { pedido: "P9" })[0].perguntar).toBe(false);
+    const l = linhasDoPedido(b, itens, v, { pedido: "P9", curtos: { "p:1": "Chaveiro OC" } })[0];
+    expect(faixaDe({ pedido: "P9", achado: true, pecas: 1, linhas: [l] }).linhas[0].nome).toBe("Chaveiro OC");
+    expect(l.nome).toBe("Chaveiro Ore e Confie");
+  });
+  it("aponta o nome que não cabe na linha (medida de mentira: 3 pt por letra)", () => {
+    const medir = (t) => String(t).length * 3;
+    const curto = { itemId: "p:1", ligado: true, qtd: 1, pecas: 1, sku: "A-1", nome: "Curto" };
+    const longo = { ...curto, itemId: "p:2", nome: "x".repeat(120) };
+    const r = nomesQueNaoCabem([{ linhas: [curto, longo] }], medir);
+    expect(r.map((x) => x.itemId)).toEqual(["p:2"]);
+  });
+});

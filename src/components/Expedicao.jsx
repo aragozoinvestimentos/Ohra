@@ -4,7 +4,7 @@ import { usePedidos } from "../hooks/usePedidos.js";
 import { useExpedicao } from "../hooks/useExpedicao.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { ehSaiu } from "../lib/pedidos.js";
-import { conferenciaOlist, conferidoDe, pendentesOlist, DIAS_PARADO, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
+import { conferenciaOlist, conferidoDe, nomesQueNaoCabem, pendentesOlist, DIAS_PARADO, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
 import { apagarEtiquetas, guardarEtiquetas, marcarReimpressas } from "../lib/expedicaoAcoes.js";
 import { apagarDoAparelho, guardarNoAparelho, lerDoAparelho, limparAparelho } from "../lib/etiquetasAparelho.js";
 import { dataSP, hojeSP } from "../lib/datas.js";
@@ -13,6 +13,8 @@ import Kpis from "./Kpis.jsx";
 import Ajuda from "./Ajuda.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import ConferirSku from "./ConferirSku.jsx";
+import TextoCurtoEtiqueta from "./TextoCurtoEtiqueta.jsx";
+import { medirTexto } from "../lib/medirTexto.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { CHAVE_VINCULOS } from "../lib/skuAprendido.js";
 
@@ -71,6 +73,7 @@ export default function Expedicao({ onToast }) {
   const { pedidos, importacoes } = usePedidos();
   const exp = useExpedicao();
   const [vinculos, setVinculos] = usePreferencia(CHAVE_VINCULOS, {}, { atraso: 0 });
+  const [curtos, setCurtos] = usePreferencia("etiquetas:nomes-curtos", {}, { atraso: 0 });
   const [pdf, setPdf] = useState(null); // { nome, bytes, etiquetas }
   const [shopee, setShopee] = useState(null); // { nome, mapa, pedidos } — só na memória
   const [lendo, setLendo] = useState("");
@@ -81,7 +84,8 @@ export default function Expedicao({ onToast }) {
   const inShopee = useRef(null);
 
   const doApp = useMemo(() => itensDosPedidosDoApp(pedidos), [pedidos]);
-  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info, vinculos }) : null), [pdf, shopee, doApp, itens, vinculos]);
+  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info, vinculos, curtos }) : null), [pdf, shopee, doApp, itens, vinculos, curtos]);
+  const naoCabem = useMemo(() => (montado ? nomesQueNaoCabem(montado.etiquetas, medirTexto) : []), [montado]);
   // Olist = a base: a situação de cada pedido vem do último arquivo importado em Atualizar dados
   const situacoes = useMemo(() => situacoesDoApp(pedidos), [pedidos]);
   const ultimaOlist = useMemo(() => (importacoes || []).filter((i) => i.relatorio === "pedidos:olist").map((i) => i.criado_em).sort().pop() || null, [importacoes]);
@@ -294,6 +298,7 @@ export default function Expedicao({ onToast }) {
             </div>
           )}
           <ConferirSku lista={montado.aConferir} itens={itens} vinculos={vinculos} setVinculos={setVinculos} onToast={onToast} />
+          <TextoCurtoEtiqueta lista={naoCabem} curtos={curtos} setCurtos={setCurtos} onToast={onToast} />
           {confOlist && (
             <div className="panel">
               <h3>

@@ -21,13 +21,44 @@ export function vinculoDe(mem, sku) {
 /** true = já confirmado vezes suficientes — não pergunta mais. */
 export const vinculoFirme = (v) => !!v && (Number(v.vezes) || 0) >= CONFIRMAR_VEZES;
 
-/** Resposta do Gustavo: mesmo produto soma uma confirmação; produto diferente recomeça em 1. */
-export function responderVinculo(mem, sku, itemId, hoje) {
+/**
+ * Resposta do Gustavo. Cada PEDIDO conta no máximo uma vez (05/12/2026: clicar 3 vezes
+ * seguidas sem querer não pode firmar o vínculo) — sem pedido (painel de Atualizar dados)
+ * conta uma vez por dia. Mesmo produto soma uma confirmação; produto diferente recomeça em 1
+ * e guarda o vínculo de antes pra "desfazer".
+ */
+export function responderVinculo(mem, sku, itemId, hoje, pedido = null) {
   const k = norm(sku);
   if (!k || !itemId) return mem || {};
+  const ref = pedido ? norm(pedido) : `dia:${hoje}`;
   const v = (mem || {})[k];
-  const vezes = v && v.itemId === itemId ? (Number(v.vezes) || 0) + 1 : 1;
-  return { ...(mem || {}), [k]: { itemId, vezes, em: hoje } };
+  if (v && v.itemId === itemId) {
+    const refs = Array.isArray(v.refs) ? v.refs : [];
+    if (refs.includes(ref)) return mem;
+    return { ...mem, [k]: { ...v, vezes: (Number(v.vezes) || 0) + 1, em: hoje, refs: [...refs, ref].slice(-12) } };
+  }
+  const anterior = v ? { itemId: v.itemId, vezes: v.vezes, em: v.em, refs: v.refs || [] } : null;
+  return { ...(mem || {}), [k]: { itemId, vezes: 1, em: hoje, refs: [ref], anterior } };
+}
+
+/** true = este pedido (ou o dia, sem pedido) já respondeu pra esse SKU. */
+export function respondidoEm(v, pedido, hoje) {
+  const ref = pedido ? norm(pedido) : `dia:${hoje}`;
+  return !!v && Array.isArray(v.refs) && v.refs.includes(ref);
+}
+
+/** Desfaz a resposta deste pedido (ou do dia): tira a confirmação; se foi uma troca de produto, volta o de antes. */
+export function desfazerVinculo(mem, sku, pedido, hoje) {
+  const k = norm(sku);
+  const v = (mem || {})[k];
+  const ref = pedido ? norm(pedido) : `dia:${hoje}`;
+  if (!v || !Array.isArray(v.refs) || !v.refs.includes(ref)) return mem || {};
+  const refs = v.refs.filter((r) => r !== ref);
+  const out = { ...mem };
+  if (refs.length) out[k] = { ...v, refs, vezes: Math.max(0, (Number(v.vezes) || 0) - 1) };
+  else if (v.anterior?.itemId) out[k] = v.anterior;
+  else delete out[k];
+  return out;
 }
 
 /** Tira o vínculo (volta pra regra do começo do SKU). */

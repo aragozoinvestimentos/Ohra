@@ -14,7 +14,7 @@ export async function guardarEtiquetas(lojaId, montadas, { conferido = () => nul
       loja_id: lojaId,
       pedido: e.pedido,
       rastreio: e.rastreio || null,
-      itens: e.linhas.map((l) => ({ qtd: l.qtd, sku: l.sku, nome: l.nome, pecas: l.pecas, ligado: !!l.ligado })),
+      itens: e.linhas.map((l) => ({ qtd: l.qtd, sku: l.sku, nome: l.nome, curto: l.curto || undefined, pecas: l.pecas, ligado: !!l.ligado })),
       pecas: e.pecas || 0,
       conferido: conferido(e),
       lote: lote || null,

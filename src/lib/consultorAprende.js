@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-05", texto: "Expedição: \"Qual produto é?\" conta uma confirmação por pedido (clicar várias vezes no mesmo pedido não soma) e mostra \"✓ confirmado · desfazer\". Nome de produto que não cabe na etiqueta pode ganhar um texto curto (guardado por produto, só na etiqueta)." },
   { data: "2026-12-05", texto: "SKU aprendido: quando o SKU da plataforma não é o SKU exato de um produto (ex.: CH-OC CH-OC-BP), a Expedição pergunta \"é este produto?\" (É esse / Não, é outro). A resposta vale também nos pedidos importados — vendas, estoque e lucro — e o app pergunta de novo até 3 confirmações; depois para." },
   { data: "2026-12-05", texto: "Expedição mostra como exportar cada arquivo (Olist: pedidos de hoje em Atualizar dados e etiquetas pelo filtro Faturado, sem período; Shopee: A enviar, últimos 15 dias) e, antes do PDF, quantos pedidos a Olist diz que faltam sair — faturados, nota pendente e os parados há 2+ dias." },
   { data: "2026-12-05", texto: "Expedição confere antes de imprimir: rastreio da etiqueta × Shopee (não bate = para), etiqueta repetida, Shopee × Olist com itens diferentes e a situação da Olist (Faturado sem etiqueta = faltou; Pronto para envio = reimpressão; Preparando envio = nota pendente). A etiqueta ganhou \"Desp. dd/mm\" e tudo sai na ordem da data limite de despacho." },

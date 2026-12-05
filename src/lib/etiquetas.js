@@ -9,7 +9,7 @@
 // nome, endereço, telefone e CPF do cliente — só são lidas as colunas do pedido e
 // do produto, e nada fica guardado.
 import { ligarSku } from "./pedidos.js";
-import { vinculoDe, vinculoFirme } from "./skuAprendido.js";
+import { respondidoEm, vinculoDe, vinculoFirme } from "./skuAprendido.js";
 
 const num = (v) => {
   const x = Number(String(v ?? "").replace(",", "."));
@@ -145,7 +145,9 @@ const corDaVariacao = (v) =>
 
 /** Itens brutos de um pedido → linhas da faixa: { qtd, sku, nome, pecas, ligado }. */
 // vinculos = memória do SKU aprendido (skuAprendido.js): vale antes da regra do começo do SKU.
-export function linhasDoPedido(brutos, itensCatalogo, vinculos = null) {
+// curtos = { itemId: texto } — o texto curto que você escreveu pra etiqueta (05/12/2026).
+// pedido = nº do pedido: a confirmação conta uma vez por pedido e a linha mostra "✓ confirmado".
+export function linhasDoPedido(brutos, itensCatalogo, vinculos = null, { pedido = null, curtos = null } = {}) {
   const porSku = new Map();
   for (const b of brutos || []) {
     const v = b.sku ? vinculoDe(vinculos, b.sku) : null;
@@ -154,7 +156,8 @@ export function linhasDoPedido(brutos, itensCatalogo, vinculos = null) {
     // ligou só pelo começo do SKU (CH-OC-XYZ → CH-OC): a faixa mostra o SKU exato, a tela pede conferência
     const exato = !!it && norm(it.sku) === norm(b.sku);
     // perguntar "é este produto?" até a resposta ser confirmada CONFIRMAR_VEZES vezes
-    const perguntar = !!b.sku && !exato && !(itV && vinculoFirme(v));
+    const confirmado = !!itV && respondidoEm(v, pedido);
+    const perguntar = !!b.sku && !exato && (!(itV && vinculoFirme(v)) || confirmado);
     const cor = corDaVariacao(b.variacao);
     const nome = it ? [it.nome, cor && !norm(it.nome).includes(norm(cor)) ? cor : ""].filter(Boolean).join(" · ") : [b.nome, cor].filter(Boolean).join(" · ") || "(produto não cadastrado)";
     const pecasUn = it ? Math.max(1, num(it.pecas) || 1) : 1;
@@ -174,6 +177,8 @@ export function linhasDoPedido(brutos, itensCatalogo, vinculos = null) {
         aprendido: !!itV,
         vezes: itV ? Number(v.vezes) || 0 : 0,
         perguntar,
+        confirmado,
+        curto: it && curtos?.[it.id] ? String(curtos[it.id]) : "",
         itemId: it?.id || null,
         nomePlataforma: [b.nome, cor].filter(Boolean).join(" · "),
         descricao: b.nome || "",
@@ -198,14 +203,14 @@ const assinaturaItens = (brutos) => {
  * Saída em ordem de data limite (a que vence primeiro em cima; sem data no fim).
  * → { etiquetas, total, semPedido, naoAchados, semCadastro, pelaRegra, bloqueios, repetidos }
  */
-export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null, vinculos = null } = {}) {
+export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null, vinculos = null, curtos = null } = {}) {
   const vistos = new Map();
   for (const e of etiquetas || []) if (e.pedido) vistos.set(e.pedido, (vistos.get(e.pedido) || 0) + 1);
   const comItens = (fontes || []).filter(Boolean);
   const out = (etiquetas || []).map((e, ordem) => {
     const achados = e.pedido ? comItens.map((m) => m.get(e.pedido)).filter((x) => x?.length) : [];
     const brutos = achados[0] || null;
-    const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo, vinculos) : [];
+    const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo, vinculos, { pedido: e.pedido, curtos }) : [];
     const inf = e.pedido ? info?.get(e.pedido) : null;
     const rastreioConfere = inf?.rastreio && e.rastreio ? inf.rastreio === norm(e.rastreio) : null;
     const divergente = achados.length >= 2 && assinaturaItens(achados[0]) !== assinaturaItens(achados[1]);
@@ -242,8 +247,10 @@ function aConferirDe(montadas) {
     for (const l of e.linhas) {
       if (!l.perguntar) continue;
       const k = norm(l.sku);
-      if (!m.has(k)) m.set(k, { sku: l.sku, itemId: l.itemId, nome: l.ligado ? l.nome : null, nomePlataforma: l.nomePlataforma, descricao: l.descricao, variacao: l.variacao, aprendido: l.aprendido, vezes: l.vezes, pedidos: [] });
-      if (e.pedido && !m.get(k).pedidos.includes(e.pedido)) m.get(k).pedidos.push(e.pedido);
+      if (!m.has(k)) m.set(k, { sku: l.sku, itemId: l.itemId, nome: l.ligado ? l.nome : null, nomePlataforma: l.nomePlataforma, descricao: l.descricao, variacao: l.variacao, aprendido: l.aprendido, vezes: l.vezes, pedidos: [], confirmadoEm: null });
+      const x = m.get(k);
+      if (e.pedido && !x.pedidos.includes(e.pedido)) x.pedidos.push(e.pedido);
+      if (l.confirmado && !x.confirmadoEm) x.confirmadoEm = e.pedido;
     }
   return [...m.values()];
 }
@@ -362,7 +369,8 @@ export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
     titulo: e.pedido ? `Pedido ${e.pedido}` : "Pedido",
     pecas: e.achado && !e.divergente ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
     prazo: e.prazo ? `Desp. ${e.prazo.slice(8, 10)}/${e.prazo.slice(5, 7)}` : "",
-    linhas: mostra.map((l) => ({ sku: `${l.qtd}× ${l.sku}`, pc: l.pecas !== l.qtd || l.pecas > 1 ? `= ${l.pecas} pç` : "", nome: l.nome })),
+    // na etiqueta vale o texto curto que você escreveu; a tela e a lista A4 ficam com o nome inteiro
+    linhas: mostra.map((l) => ({ sku: `${l.qtd}× ${l.sku}`, pc: l.pecas !== l.qtd || l.pecas > 1 ? `= ${l.pecas} pç` : "", nome: l.curto || l.nome })),
     resto: resto > 0 ? `+ ${resto} ${resto === 1 ? "item" : "itens"} — ver lista` : "",
     // a etiqueta vai pro cliente: nada de "não encontrado" — só um lembrete neutro pra você
     aviso: !e.pedido || !e.achado || e.divergente || e.problema ? "Verificar itens" : "",
@@ -410,4 +418,42 @@ export function conferidoDe(e, mapaShopee, mapaApp) {
 export function etiquetaDaGuardada(g) {
   const linhas = Array.isArray(g.itens) ? g.itens : [];
   return { pedido: g.pedido, rastreio: g.rastreio, prazo: g.prazo || null, linhas, pecas: num(g.pecas) || linhas.reduce((s, l) => s + num(l.pecas), 0), achado: linhas.length > 0 };
+}
+
+// ---------- Texto curto pra etiqueta (05/12/2026, pedido do Gustavo) ----------
+// Medidas da faixa (as mesmas de gerarEtiquetas.js): linha ~267 pt na etiqueta de 4 por A4,
+// SKU em negrito 6 pt (no máx. 60% da linha), nome 5,5 pt. `medir(texto, tamanho, negrito)`
+// vem de fora (canvas no navegador, Helvetica/Arial) — aqui só a conta.
+export const FAIXA = { linha: 267, t: 6, tn: 5.5, maxLetras: 60 };
+
+/** Espaço (pt) que sobra pro nome numa linha da faixa. */
+export function espacoDoNome(l, medir) {
+  const pc = l.pecas !== l.qtd || l.pecas > 1 ? ` (${l.pecas} pç)` : "";
+  const sku = `${l.qtd}× ${l.sku}${pc}`;
+  const wSku = Math.min(medir(sku, FAIXA.t, true), FAIXA.linha * 0.6);
+  return FAIXA.linha - wSku - 4;
+}
+
+/**
+ * Produtos cujo nome não cabe na linha da etiqueta (seria cortado com "…") ou que já têm
+ * texto curto (pra editar). Um por produto. → [{ itemId, nome, sku, espaco, curto, cabe }]
+ */
+export function nomesQueNaoCabem(montadas, medir) {
+  const m = new Map();
+  for (const e of montadas || [])
+    for (const l of e.linhas || []) {
+      if (!l.itemId || !l.ligado || m.has(l.itemId)) continue;
+      const espaco = espacoDoNome(l, medir);
+      const cabe = medir(l.nome, FAIXA.tn, false) <= espaco;
+      if (cabe && !l.curto) continue;
+      m.set(l.itemId, { itemId: l.itemId, nome: l.nome, sku: l.sku, espaco, curto: l.curto || "", cabe });
+    }
+  return [...m.values()];
+}
+
+/** Quantas letras ainda cabem (negativo = passou), pela largura média das letras do texto. */
+export function letrasQueCabem(texto, espaco, medir) {
+  const t = String(texto || "");
+  const media = t.length ? medir(t, FAIXA.tn, false) / t.length : medir("abcdefghij", FAIXA.tn, false) / 10;
+  return Math.floor((espaco - medir(t, FAIXA.tn, false)) / Math.max(media, 0.1));
 }
