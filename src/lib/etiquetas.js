@@ -231,9 +231,36 @@ export function situacoesDoApp(pedidos) {
   for (const p of pedidos || []) {
     const k = norm(p.ordem_compra);
     if (!k || p.origem === "fisico") continue;
-    if (!m.has(k)) m.set(k, { etapa: etapaOlist(p.situacao), situacao: p.situacao || "", plataforma: p.plataforma || null });
+    if (!m.has(k)) m.set(k, { etapa: etapaOlist(p.situacao), situacao: p.situacao || "", plataforma: p.plataforma || null, data: p.data || null });
   }
   return m;
+}
+
+/** Pedido faturado/preparando há esse tanto de dias = "parado" (pode ter ficado pra trás). */
+export const DIAS_PARADO = 2;
+
+/**
+ * O que a Olist diz que ainda falta sair (sem precisar do PDF): faturados (falta a etiqueta) e
+ * preparando envio (falta a nota), do mais antigo pro mais novo, com a contagem por plataforma
+ * e os parados há ≥ DIAS_PARADO dias.
+ */
+export function pendentesOlist(situacoes, hoje) {
+  const faturados = [];
+  const preparando = [];
+  const porPlataforma = {};
+  for (const [pedido, x] of situacoes || []) {
+    if (x.etapa !== "faturado" && x.etapa !== "preparando") continue;
+    const dias = x.data && hoje ? Math.round((Date.parse(`${hoje}T12:00:00`) - Date.parse(`${x.data}T12:00:00`)) / 864e5) : null;
+    const it = { pedido, plataforma: x.plataforma || "outra", data: x.data, dias, etapa: x.etapa };
+    (x.etapa === "faturado" ? faturados : preparando).push(it);
+    const c = (porPlataforma[it.plataforma] ||= { faturados: 0, preparando: 0 });
+    c[x.etapa === "faturado" ? "faturados" : "preparando"]++;
+  }
+  const ord = (a, b) => (a.data || "").localeCompare(b.data || "") || a.pedido.localeCompare(b.pedido);
+  faturados.sort(ord);
+  preparando.sort(ord);
+  const parados = [...faturados, ...preparando].filter((x) => x.dias != null && x.dias >= DIAS_PARADO).sort(ord);
+  return { faturados, preparando, parados, porPlataforma };
 }
 
 /**

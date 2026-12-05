@@ -3140,3 +3140,9 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .lista-simples { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .lista-simples li { line-height: 1.45; }
 .lista-simples .st { margin-right: 6px; }
+
+/* Expedição — passos com "como exportar" */
+.passos-exp { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+.passos-exp > li { padding-left: 4px; }
+.passos-exp .hint { display: block; margin-top: 3px; }
+.exp-pendentes { margin-top: 6px; font-size: 13px; }

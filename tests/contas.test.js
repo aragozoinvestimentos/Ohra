@@ -2139,3 +2139,20 @@ describe("expedição — travas, Olist e data limite", () => {
     expect(etiquetasDoPdf([dup])[0].problema).toBe("mais de uma etiqueta no mesmo recorte");
   });
 });
+
+import { pendentesOlist } from "../src/lib/etiquetas.js";
+describe("Expedição — o que a Olist diz que falta sair", () => {
+  it("separa faturados e sem nota, conta por plataforma e marca os parados", () => {
+    const sit = situacoesDoApp([
+      { ordem_compra: "A", situacao: "Faturado", plataforma: "shopee", data: "2026-12-05" },
+      { ordem_compra: "B", situacao: "Faturado", plataforma: "shopee", data: "2026-12-02" },
+      { ordem_compra: "C", situacao: "Preparando envio", plataforma: "tiktok", data: "2026-12-04" },
+      { ordem_compra: "D", situacao: "Pronto para envio", plataforma: "shopee", data: "2026-12-01" },
+    ]);
+    const r = pendentesOlist(sit, "2026-12-05");
+    expect(r.faturados.map((x) => x.pedido)).toEqual(["B", "A"]);
+    expect(r.preparando.map((x) => x.pedido)).toEqual(["C"]);
+    expect(r.porPlataforma.shopee).toEqual({ faturados: 2, preparando: 0 });
+    expect(r.parados.map((x) => x.pedido)).toEqual(["B"]);
+  });
+});

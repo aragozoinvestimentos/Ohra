@@ -4,10 +4,11 @@ import { usePedidos } from "../hooks/usePedidos.js";
 import { useExpedicao } from "../hooks/useExpedicao.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { ehSaiu } from "../lib/pedidos.js";
-import { conferenciaOlist, conferidoDe, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
+import { conferenciaOlist, conferidoDe, pendentesOlist, DIAS_PARADO, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
 import { apagarEtiquetas, guardarEtiquetas, marcarReimpressas } from "../lib/expedicaoAcoes.js";
 import { apagarDoAparelho, guardarNoAparelho, lerDoAparelho, limparAparelho } from "../lib/etiquetasAparelho.js";
 import { dataSP, hojeSP } from "../lib/datas.js";
+import { irParaAba } from "../lib/navegar.js";
 import Kpis from "./Kpis.jsx";
 import Ajuda from "./Ajuda.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
@@ -81,6 +82,7 @@ export default function Expedicao({ onToast }) {
   const situacoes = useMemo(() => situacoesDoApp(pedidos), [pedidos]);
   const ultimaOlist = useMemo(() => (importacoes || []).filter((i) => i.relatorio === "pedidos:olist").map((i) => i.criado_em).sort().pop() || null, [importacoes]);
   const olistDeHoje = ultimaOlist && dataSP(ultimaOlist) === hojeSP();
+  const pend = useMemo(() => pendentesOlist(situacoes, hojeSP()), [situacoes]);
   const confOlist = useMemo(() => (montado ? conferenciaOlist(montado.etiquetas, situacoes, { shopeeInfo: shopee?.info }) : null), [montado, situacoes, shopee]);
   const lista = useMemo(() => (montado ? listaSeparacao(montado.etiquetas) : null), [montado]);
   const conf = (e) => conferidoDe(e, shopee?.mapa, doApp);
@@ -175,24 +177,72 @@ export default function Expedicao({ onToast }) {
           Etiquetas com SKU e lista de separação
           <Ajuda texto="Cada etiqueta da Olist vira uma página 10×15 (a etiqueta original, sem perder o QR e o código de barras) com uma faixa pequena embaixo: o pedido, quantas peças e cada SKU com o nome. A lista A4 soma cada SKU pra separar tudo de uma vez. O arquivo da Shopee tem dados dos clientes: ele só é lido na hora e não fica guardado." />
         </h3>
-        <div className="grid-auto">
-          <div className="field">
-            <label>1 · PDF das etiquetas (gerado na Olist)</label>
-            <input ref={inPdf} type="file" accept="application/pdf,.pdf" onChange={(e) => escolherPdf(e.target.files?.[0])} />
-            <small className="hint">{lendo === "pdf" ? "Lendo…" : pdf ? `✓ ${pdf.nome}: ${pdf.etiquetas.length} etiquetas` : "A4 com 4 etiquetas por folha ou uma por página — do jeito que a Olist gera."}</small>
-          </div>
-          <div className="field">
-            <label>2 · Pedidos a enviar da Shopee (recomendado)</label>
-            <input ref={inShopee} type="file" accept=".xlsx,.csv" onChange={(e) => escolherShopee(e.target.files?.[0])} />
+        <ol className="passos-exp">
+          <li>
+            <b>Pedidos da Olist de hoje (a base)</b>{" "}
+            {!ultimaOlist ? (
+              <span className="st st-atencao">⚠ nunca importado</span>
+            ) : olistDeHoje ? (
+              <span className="st st-oportunidade">✓ importado hoje às {dhm(ultimaOlist).slice(6)}</span>
+            ) : (
+              <span className="st st-atencao">⚠ último em {dhm(ultimaOlist)} — importe o de hoje</span>
+            )}{" "}
+            <button className="link-btn" onClick={() => irParaAba("importar")}>
+              Atualizar dados →
+            </button>
             <small className="hint">
-              {lendo === "shopee"
-                ? "Lendo…"
-                : shopee
-                  ? `✓ ${shopee.nome}: ${shopee.pedidos} pedidos — confere cada etiqueta (só lido agora, não fica guardado)`
-                  : `Shopee → Minhas vendas → A enviar → Exportar. Confere pedido a pedido com as etiquetas; sem ele, uso os pedidos já importados no app (${doApp.size}).`}
+              O mesmo arquivo de sempre: Olist → Vendas → Pedidos de venda → <b>Exportar</b> (sem filtrar o e-commerce) e suba em Atualizar dados. É dele que vem a situação de cada pedido (Faturado, Preparando envio, Pronto para envio, Enviado) — importe logo antes de imprimir.
             </small>
-          </div>
-        </div>
+            {ultimaOlist && (
+              <div className="exp-pendentes">
+                Na Olist{olistDeHoje ? "" : " (no último arquivo)"}: <b>{pend.faturados.length}</b> faturados esperando etiqueta · <b>{pend.preparando.length}</b> em “Preparando envio” (nota pendente)
+                {Object.keys(pend.porPlataforma).length > 1 && (
+                  <> — {Object.entries(pend.porPlataforma).map(([pl, c]) => `${pl} ${c.faturados}+${c.preparando}`).join(" · ")}</>
+                )}
+                {pend.parados.length > 0 && (
+                  <div className="st st-atencao" style={{ marginTop: 4, display: "block" }}>
+                    ⚠ {pend.parados.length} parados há {DIAS_PARADO}+ dias: {listaCurta(pend.parados.map((x) => `${x.pedido} (${x.etapa === "faturado" ? "faturado" : "sem nota"} desde ${ddmm(x.data)})`), 5)} — confira se não ficaram pra trás.
+                  </div>
+                )}
+              </div>
+            )}
+          </li>
+          <li>
+            <div className="field">
+              <label>PDF das etiquetas (gerado na Olist)</label>
+              <input ref={inPdf} type="file" accept="application/pdf,.pdf" onChange={(e) => escolherPdf(e.target.files?.[0])} />
+              <small className="hint">
+                {lendo === "pdf" ? (
+                  "Lendo…"
+                ) : pdf ? (
+                  `✓ ${pdf.nome}: ${pdf.etiquetas.length} etiquetas`
+                ) : (
+                  <>
+                    Na Olist, na lista de pedidos, filtre a situação <b>Faturado</b>, marque todos e gere as etiquetas (do jeito que você já faz) — baixe o PDF e suba aqui. <b>Não precisa de período</b>: “Faturado” já é tudo que falta imprimir. A4 com 4 por folha ou uma por página, tanto faz.
+                    {ultimaOlist ? ` Pelo arquivo da Olist, devem vir ${pend.faturados.length} etiquetas.` : ""}
+                  </>
+                )}
+              </small>
+            </div>
+          </li>
+          <li>
+            <div className="field">
+              <label>Pedidos a enviar da Shopee (recomendado)</label>
+              <input ref={inShopee} type="file" accept=".xlsx,.csv" onChange={(e) => escolherShopee(e.target.files?.[0])} />
+              <small className="hint">
+                {lendo === "shopee" ? (
+                  "Lendo…"
+                ) : shopee ? (
+                  `✓ ${shopee.nome}: ${shopee.pedidos} pedidos — confere cada etiqueta (só lido agora, não fica guardado)`
+                ) : (
+                  <>
+                    Shopee → Minhas vendas → aba <b>A enviar</b> → <b>Exportar</b>. Se pedir período, pegue os <b>últimos 15 dias</b> — “A enviar” já é só o que falta sair, e o período largo não deixa pedido antigo de fora. Confere pedido, rastreio, itens e a data limite; sem ele, uso os pedidos já importados ({doApp.size}).
+                  </>
+                )}
+              </small>
+            </div>
+          </li>
+        </ol>
         {(pdf || shopee) && (
           <button className="link-btn" onClick={limpar}>
             limpar e começar de novo
@@ -268,7 +318,7 @@ export default function Expedicao({ onToast }) {
               <ul className="lista-simples">
                 {confOlist.faltamEtiqueta.length > 0 && (
                   <li>
-                    <span className="st st-atencao">⚠ faltou etiqueta</span> {confOlist.faltamEtiqueta.length} faturados na Olist sem etiqueta neste PDF: {listaCurta(confOlist.faltamEtiqueta)}
+                    <span className="st st-atencao">⚠ faltou etiqueta</span> {confOlist.faltamEtiqueta.length} faturados na Olist sem etiqueta neste PDF: {listaCurta(confOlist.faltamEtiqueta)} — na Olist, gere a etiqueta deles (filtro Faturado) e suba o PDF junto.
                   </li>
                 )}
                 {confOlist.reimpressao.length > 0 && (
@@ -283,7 +333,7 @@ export default function Expedicao({ onToast }) {
                 )}
                 {confOlist.notaPendente.length > 0 && (
                   <li>
-                    <span className="st st-info">nota pendente</span> {confOlist.notaPendente.length} em “Preparando envio” (nota fiscal pendente — ainda sem etiqueta): {listaCurta(confOlist.notaPendente)}
+                    <span className="st st-info">nota pendente</span> {confOlist.notaPendente.length} em “Preparando envio” (nota fiscal pendente — ainda sem etiqueta): {listaCurta(confOlist.notaPendente)} — emita a nota na Olist pra eles entrarem no próximo lote.
                   </li>
                 )}
                 {ultimaOlist && confOlist.foraDaOlist.length > 0 && (
@@ -293,12 +343,12 @@ export default function Expedicao({ onToast }) {
                 )}
                 {naShopeeSemEtiqueta.length > 0 && (
                   <li>
-                    <span className="st st-atencao">⚠ sem etiqueta</span> {naShopeeSemEtiqueta.length} a enviar na Shopee sem etiqueta neste PDF: {listaCurta(naShopeeSemEtiqueta)}
+                    <span className="st st-atencao">⚠ sem etiqueta</span> {naShopeeSemEtiqueta.length} a enviar na Shopee sem etiqueta neste PDF: {listaCurta(naShopeeSemEtiqueta)} — veja na Olist em que situação eles estão (nota pendente? faltou gerar a etiqueta?).
                   </li>
                 )}
                 {ultimaOlist && confOlist.shopeeForaOlist.length > 0 && (
                   <li>
-                    <span className="st st-atencao">⚠ só na Shopee</span> {listaCurta(confOlist.shopeeForaOlist)} estão a enviar na Shopee e não aparecem na Olist.
+                    <span className="st st-atencao">⚠ só na Shopee</span> {listaCurta(confOlist.shopeeForaOlist)} estão a enviar na Shopee e não aparecem na Olist — a Olist ainda não puxou esses pedidos: confira a integração na Olist, depois exporte e importe os pedidos de novo.
                   </li>
                 )}
                 {!confOlist.faltamEtiqueta.length && !naShopeeSemEtiqueta.length && !confOlist.reimpressao.length && !confOlist.jaEnviado.length && !confOlist.foraDaOlist.length && !confOlist.shopeeForaOlist.length && (
