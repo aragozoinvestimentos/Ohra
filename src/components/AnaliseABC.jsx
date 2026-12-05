@@ -154,6 +154,13 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
     const porK = new Map((kitsCat || []).map((k) => [k.id, k]));
     return (l, pid, kitId) => corDaVenda(l, porP.get(pid), { kit: kitId ? porK.get(kitId) : null });
   }, [esc.produtos, kitsCat]);
+  const [coresAbertas, setCoresAbertas] = useState(() => new Set()); // produto com as cores expandidas (começa recolhido)
+  const alternarCores = (k) => setCoresAbertas((s0) => {
+    const n = new Set(s0);
+    if (n.has(k)) n.delete(k);
+    else n.add(k);
+    return n;
+  });
   const xyz = useMemo(() => {
     const daPlat = (l) => !f.plat || (l.origem === "fisico" ? "fisico" : l.plataforma) === f.plat;
     // Em PEÇAS por produto (05/12/2026): Kit 3 + avulso somam no mesmo produto; kit abre nas peças.
@@ -507,6 +514,13 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
                   <td>
                     <b>{x.nome}</b>
                     {x.sazonal && <span className="ana-chip">❄ temporada</span>}
+                    {x.porCor?.cores?.length > 0 && (
+                      <div>
+                        <button type="button" className="link-btn" onClick={() => alternarCores(x.chave)}>
+                          {coresAbertas.has(x.chave) ? "▾" : "▸"} {x.porCor.cores.length} cores
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <span style={{ whiteSpace: "nowrap" }}><Mini v={x.v} /> <span className="faint">{x.v.join(" · ")}</span></span>
@@ -535,7 +549,7 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
                     )}
                   </td>
                 </tr>
-                {x.porCor?.cores?.map((c) => {
+                {coresAbertas.has(x.chave) && x.porCor?.cores?.map((c) => {
                   const tem = temPorCor.get(x.produtoId)?.get(c.cor);
                   const disp = tem ? Number(tem.disponivel ?? tem.saldo) || 0 : null;
                   return (
@@ -565,7 +579,7 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
                     </tr>
                   );
                 })}
-                {x.porCor?.semCor > 0 && (
+                {coresAbertas.has(x.chave) && x.porCor?.semCor > 0 && (
                   <tr className="linha-sub">
                     <td style={{ paddingLeft: 22 }} className="faint" colSpan={8}>↳ {x.porCor.semCor} peças sem cor identificada pelo SKU (contam no total do produto)</td>
                   </tr>
