@@ -4,7 +4,7 @@ import { usePedidos } from "../hooks/usePedidos.js";
 import { useExpedicao } from "../hooks/useExpedicao.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { ehSaiu } from "../lib/pedidos.js";
-import { conferidoDe, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
+import { conferenciaOlist, conferidoDe, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
 import { apagarEtiquetas, guardarEtiquetas, marcarReimpressas } from "../lib/expedicaoAcoes.js";
 import { apagarDoAparelho, guardarNoAparelho, lerDoAparelho, limparAparelho } from "../lib/etiquetasAparelho.js";
 import { dataSP, hojeSP } from "../lib/datas.js";
@@ -45,24 +45,43 @@ async function baixar(saida, bytesOriginal, montadas, sufixo = "") {
   const { pdfEtiquetas, pdfLista, baixarPdf } = await import("../lib/gerarEtiquetas.js");
   const d = hojeSP();
   if (saida !== "lista") baixarPdf(await pdfEtiquetas(bytesOriginal, montadas), `etiquetas-10x15-${d}${sufixo}.pdf`);
-  if (saida !== "etiquetas") baixarPdf(await pdfLista(montadas, { data: dm(d) }), `lista-separacao-${d}${sufixo}.pdf`);
+  if (saida !== "etiquetas") baixarPdf(await pdfLista(montadas, { data: dm(d), hoje: d }), `lista-separacao-${d}${sufixo}.pdf`);
+}
+const ddmm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
+const listaCurta = (xs, n = 8) => (xs.length > n ? `${xs.slice(0, n).join(", ")} e mais ${xs.length - n}` : xs.join(", "));
+
+// O que a tabela mostra na coluna "Conferido" (a pior situação primeiro).
+function conferenciaDaLinha(e, fonte) {
+  if (e.problema) return { t: `⚠ ${e.problema}`, cls: "st st-resolver" };
+  if (e.rastreioConfere === false) return { t: "! rastreio não bate com a Shopee", cls: "st st-resolver" };
+  if (e.repetida) return { t: "⚠ etiqueta repetida no PDF", cls: "st st-atencao" };
+  if (e.divergente) return { t: "⚠ Shopee e Olist diferentes", cls: "st st-atencao" };
+  if (!e.achado) return { t: "⚠ verificar itens", cls: "st st-atencao" };
+  if (e.rastreioConfere) return { t: "✓ pedido e rastreio conferem", cls: "st st-oportunidade" };
+  return CONF[fonte] || { t: "⚠ verificar itens", cls: "st st-atencao" };
 }
 
 export default function Expedicao({ onToast }) {
   const { lojaId } = useLoja();
   const { itens } = useRankingData();
-  const { pedidos } = usePedidos();
+  const { pedidos, importacoes } = usePedidos();
   const exp = useExpedicao();
   const [pdf, setPdf] = useState(null); // { nome, bytes, etiquetas }
   const [shopee, setShopee] = useState(null); // { nome, mapa, pedidos } — só na memória
   const [lendo, setLendo] = useState("");
   const [saida, setSaida] = useState("ambos");
   const [gerando, setGerando] = useState(false);
+  const [mesmoAssim, setMesmoAssim] = useState(false);
   const inPdf = useRef(null);
   const inShopee = useRef(null);
 
   const doApp = useMemo(() => itensDosPedidosDoApp(pedidos), [pedidos]);
-  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens) : null), [pdf, shopee, doApp, itens]);
+  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info }) : null), [pdf, shopee, doApp, itens]);
+  // Olist = a base: a situação de cada pedido vem do último arquivo importado em Atualizar dados
+  const situacoes = useMemo(() => situacoesDoApp(pedidos), [pedidos]);
+  const ultimaOlist = useMemo(() => (importacoes || []).filter((i) => i.relatorio === "pedidos:olist").map((i) => i.criado_em).sort().pop() || null, [importacoes]);
+  const olistDeHoje = ultimaOlist && dataSP(ultimaOlist) === hojeSP();
+  const confOlist = useMemo(() => (montado ? conferenciaOlist(montado.etiquetas, situacoes, { shopeeInfo: shopee?.info }) : null), [montado, situacoes, shopee]);
   const lista = useMemo(() => (montado ? listaSeparacao(montado.etiquetas) : null), [montado]);
   const conf = (e) => conferidoDe(e, shopee?.mapa, doApp);
   const naShopeeSemEtiqueta = useMemo(() => {
@@ -111,7 +130,7 @@ export default function Expedicao({ onToast }) {
       if (r.erro) {
         onToast?.(r.erro);
         setShopee(null);
-      } else setShopee({ nome: arq.name, mapa: r.mapa, pedidos: r.pedidos });
+      } else setShopee({ nome: arq.name, mapa: r.mapa, info: r.info, pedidos: r.pedidos });
     } catch (e) {
       onToast?.(`Não consegui ler o arquivo (${e.message}).`);
     }
@@ -120,6 +139,7 @@ export default function Expedicao({ onToast }) {
 
   async function gerar() {
     if (!montado) return;
+    if (montado.bloqueios.length && !mesmoAssim) return;
     setGerando(true);
     try {
       await baixar(saida, pdf.bytes, montado.etiquetas);
@@ -139,12 +159,14 @@ export default function Expedicao({ onToast }) {
   function limpar() {
     setPdf(null);
     setShopee(null);
+    setMesmoAssim(false);
     if (inPdf.current) inPdf.current.value = "";
     if (inShopee.current) inShopee.current.value = "";
   }
 
   const achados = montado ? montado.etiquetas.filter((e) => e.achado).length : 0;
-  const nVerificar = montado ? montado.naoAchados.length + montado.semPedido : 0;
+  const nVerificar = montado ? montado.etiquetas.filter((e) => e.verificar.length).length : 0;
+  const bloqueado = !!montado?.bloqueios.length && !mesmoAssim;
 
   return (
     <>
@@ -188,21 +210,103 @@ export default function Expedicao({ onToast }) {
               { label: "SKUs diferentes", valor: lista.linhas.length },
             ]}
           />
+          {montado.bloqueios.length > 0 && (
+            <div className="alerta alerta-bad">
+              <b>Pare e confira antes de imprimir</b>
+              {montado.bloqueios.map((e) => (
+                <div key={`${e.pagina}-${e.pedido}`}>
+                  Pedido {e.pedido || "?"}: {e.problema || `o rastreio da etiqueta (${e.rastreio}) não é o que a Shopee mostra pra esse pedido (${shopee?.info?.get(e.pedido)?.rastreio})`}.
+                </div>
+              ))}
+              <label className="check-inline" style={{ marginTop: 6 }}>
+                <input type="checkbox" checked={mesmoAssim} onChange={(ev) => setMesmoAssim(ev.target.checked)} /> Conferi no site — gerar mesmo assim
+              </label>
+            </div>
+          )}
           {nVerificar > 0 && (
             <div className="alerta alerta-warn">
               <b>
                 {nVerificar} {nVerificar === 1 ? "etiqueta sai" : "etiquetas saem"} com “Verificar itens”
               </b>
-              {montado.naoAchados.length > 0 && <> Pedidos {montado.naoAchados.join(", ")} não estão {shopee ? "no arquivo da Shopee nem " : ""}nos pedidos importados — {shopee ? "exporte de novo os pedidos a enviar" : "suba o arquivo da Shopee (passo 2)"} ou confira no site.</>}
+              {montado.naoAchados.length > 0 && <> Pedidos {listaCurta(montado.naoAchados)} não estão {shopee ? "no arquivo da Shopee nem " : ""}nos pedidos importados — {shopee ? "exporte de novo os pedidos a enviar" : "suba o arquivo da Shopee (passo 2)"} ou confira no site.</>}
+              {montado.divergentes.length > 0 && <> Em {listaCurta(montado.divergentes)} a Shopee e a Olist mostram itens diferentes — confira no site.</>}
               {montado.semPedido > 0 && <> Em {montado.semPedido} não consegui ler o nº do pedido.</>}
             </div>
           )}
-          {naShopeeSemEtiqueta.length > 0 && (
+          {montado.repetidos.length > 0 && (
+            <div className="alerta alerta-warn">
+              <b>Etiqueta repetida no PDF:</b> {listaCurta(montado.repetidos)} — vai sair duas vezes. Confira se não gerou o mesmo pedido duas vezes na Olist.
+            </div>
+          )}
+          {montado.pelaRegra.length > 0 && (
             <div className="alerta alerta-info">
-              <b>
-                {naShopeeSemEtiqueta.length} {naShopeeSemEtiqueta.length === 1 ? "pedido a enviar está" : "pedidos a enviar estão"} na Shopee sem etiqueta neste PDF:
-              </b>{" "}
-              {naShopeeSemEtiqueta.join(", ")}.
+              <b>Conferir o SKU:</b> {listaCurta(montado.pelaRegra)} não tem cadastro exato — o nome veio do produto com o começo do SKU. A faixa mostra o SKU exato da Shopee.
+            </div>
+          )}
+          {confOlist && (
+            <div className="panel">
+              <h3>
+                Conferência com a Olist{shopee ? " e a Shopee" : ""}
+                <Ajuda texto="A Olist é a base: Faturado = nota pronta e falta imprimir a etiqueta; Preparando envio = nota pendente; Pronto para envio = etiqueta já impressa. A situação vem do último arquivo de pedidos importado em Atualizar dados — o mesmo de sempre, sem exportar de novo." />
+              </h3>
+              {!ultimaOlist ? (
+                <div className="alerta alerta-warn">Nenhum arquivo de pedidos da Olist importado ainda — importe em Atualizar dados pra conferir.</div>
+              ) : !olistDeHoje ? (
+                <div className="alerta alerta-warn">
+                  Os pedidos da Olist foram importados em {dhm(ultimaOlist)} — a situação pode estar velha. Importe o arquivo de hoje em Atualizar dados antes de imprimir.
+                </div>
+              ) : (
+                <small className="hint">Situação da Olist do arquivo importado hoje às {dhm(ultimaOlist).slice(6)}.</small>
+              )}
+              <Kpis
+                itens={[
+                  { label: `Faturados na Olist${confOlist.plataformas.length === 1 ? ` (${confOlist.plataformas[0]})` : ""}`, valor: confOlist.faturados.length },
+                  { label: "Etiquetas no PDF", valor: montado.total, tom: confOlist.faltamEtiqueta.length ? "warn" : undefined },
+                  shopee && { label: "A enviar na Shopee", valor: shopee.pedidos },
+                ]}
+              />
+              <ul className="lista-simples">
+                {confOlist.faltamEtiqueta.length > 0 && (
+                  <li>
+                    <span className="st st-atencao">⚠ faltou etiqueta</span> {confOlist.faltamEtiqueta.length} faturados na Olist sem etiqueta neste PDF: {listaCurta(confOlist.faltamEtiqueta)}
+                  </li>
+                )}
+                {confOlist.reimpressao.length > 0 && (
+                  <li>
+                    <span className="st st-info">já impresso</span> {listaCurta(confOlist.reimpressao)} já estão em “Pronto para envio” na Olist — é reimpressão?
+                  </li>
+                )}
+                {confOlist.jaEnviado.length > 0 && (
+                  <li>
+                    <span className="st st-atencao">⚠ já enviado</span> {listaCurta(confOlist.jaEnviado)} já estão como Enviado na Olist.
+                  </li>
+                )}
+                {confOlist.notaPendente.length > 0 && (
+                  <li>
+                    <span className="st st-info">nota pendente</span> {confOlist.notaPendente.length} em “Preparando envio” (nota fiscal pendente — ainda sem etiqueta): {listaCurta(confOlist.notaPendente)}
+                  </li>
+                )}
+                {ultimaOlist && confOlist.foraDaOlist.length > 0 && (
+                  <li>
+                    <span className="st st-atencao">⚠ fora da Olist</span> {listaCurta(confOlist.foraDaOlist)} estão no PDF mas não nos pedidos importados — importe o arquivo de hoje.
+                  </li>
+                )}
+                {naShopeeSemEtiqueta.length > 0 && (
+                  <li>
+                    <span className="st st-atencao">⚠ sem etiqueta</span> {naShopeeSemEtiqueta.length} a enviar na Shopee sem etiqueta neste PDF: {listaCurta(naShopeeSemEtiqueta)}
+                  </li>
+                )}
+                {ultimaOlist && confOlist.shopeeForaOlist.length > 0 && (
+                  <li>
+                    <span className="st st-atencao">⚠ só na Shopee</span> {listaCurta(confOlist.shopeeForaOlist)} estão a enviar na Shopee e não aparecem na Olist.
+                  </li>
+                )}
+                {!confOlist.faltamEtiqueta.length && !naShopeeSemEtiqueta.length && !confOlist.reimpressao.length && !confOlist.jaEnviado.length && !confOlist.foraDaOlist.length && !confOlist.shopeeForaOlist.length && (
+                  <li>
+                    <span className="st st-oportunidade">✓</span> Tudo que está faturado na Olist tem etiqueta neste PDF.
+                  </li>
+                )}
+              </ul>
             </div>
           )}
           {montado.semCadastro.length > 0 && (
@@ -214,17 +318,18 @@ export default function Expedicao({ onToast }) {
             <h3>3 · Conferir e imprimir</h3>
             <div className="toolbar" style={{ flexWrap: "wrap", gap: 12 }}>
               <Saida valor={saida} onChange={setSaida} nome="saida-etq" />
-              <button className="btn primary" disabled={gerando} onClick={gerar}>
+              <button className="btn primary" disabled={gerando || bloqueado} onClick={gerar} title={bloqueado ? "Confira os pedidos em vermelho acima" : undefined}>
                 {gerando ? "Gerando…" : "Gerar e imprimir"}
               </button>
             </div>
-            <small className="hint">Na impressora de etiqueta, imprima em 100% (tamanho real), papel 10×15.</small>
+            <small className="hint">Na impressora de etiqueta, imprima em 100% (tamanho real), papel 10×15. As etiquetas saem na ordem da data limite de despacho (a que vence primeiro em cima).</small>
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th>#</th>
                     <th>Pedido</th>
+                    <th>Desp.</th>
                     <th>Itens</th>
                     <th className="num">Peças</th>
                     <th>Conferido</th>
@@ -232,13 +337,14 @@ export default function Expedicao({ onToast }) {
                 </thead>
                 <tbody>
                   {[...montado.etiquetas.map((e, i) => ({ e, i }))]
-                    .sort((a, b) => Number(a.e.achado) - Number(b.e.achado) || a.i - b.i)
+                    .sort((a, b) => Number(!a.e.verificar.length) - Number(!b.e.verificar.length) || a.i - b.i)
                     .map(({ e, i }) => {
-                      const c = CONF[conf(e)];
+                      const c = conferenciaDaLinha(e, conf(e));
                       return (
                         <tr key={`${e.pagina}-${i}`}>
                           <td>{i + 1}</td>
                           <td>{e.pedido || <span className="muted">não lido</span>}</td>
+                          <td>{ddmm(e.prazo)}</td>
                           <td style={{ whiteSpace: "normal" }}>
                             {e.achado
                               ? e.linhas.map((l, j) => (
@@ -252,7 +358,10 @@ export default function Expedicao({ onToast }) {
                               : "—"}
                           </td>
                           <td className="num">{e.achado ? e.pecas : "—"}</td>
-                          <td>{c ? <span className={c.cls}>{c.t}</span> : <span className="st st-atencao">⚠ verificar itens</span>}</td>
+                          <td>
+                            <span className={c.cls}>{c.t}</span>
+                            {e.linhas.some((l) => l.ligado && !l.exato) && <div className="muted">⚠ conferir SKU</div>}
+                          </td>
                         </tr>
                       );
                     })}
@@ -314,7 +423,9 @@ function Guardadas({ exp, lojaId, onToast }) {
     setGerando(true);
     try {
       const m = await lerDoAparelho(lojaId, alvo.map((g) => g.pedido));
-      const montadas = alvo.map((g) => ({ ...etiquetaDaGuardada(g), bytes: m.get(g.pedido) }));
+      const montadas = alvo
+        .map((g) => ({ ...etiquetaDaGuardada(g), bytes: m.get(g.pedido) }))
+        .sort((a, b) => (a.prazo || "9999").localeCompare(b.prazo || "9999"));
       const semDesenho = montadas.filter((x) => !x.bytes);
       if (saida !== "lista" && semDesenho.length) {
         onToast?.(`${semDesenho.length === montadas.length ? "Nenhuma etiqueta" : `${semDesenho.length} etiquetas`} deste lote não estão neste aparelho (foram impressas em outro ou o navegador limpou). Suba o PDF de novo no passo 1.`);
@@ -326,7 +437,7 @@ function Guardadas({ exp, lojaId, onToast }) {
       }
       if (saida !== "etiquetas") {
         const { pdfLista, baixarPdf } = await import("../lib/gerarEtiquetas.js");
-        baixarPdf(await pdfLista(montadas, { data: dm(hojeSP()) }), `lista-separacao-${hojeSP()}-reimpressao.pdf`);
+        baixarPdf(await pdfLista(montadas, { data: dm(hojeSP()), hoje: hojeSP() }), `lista-separacao-${hojeSP()}-reimpressao.pdf`);
       }
       await marcarReimpressas(alvo.map((g) => g.id));
     } catch (e) {
@@ -360,6 +471,7 @@ function Guardadas({ exp, lojaId, onToast }) {
             <tr>
               <th />
               <th>Pedido</th>
+              <th>Desp.</th>
               <th>Itens</th>
               <th className="num">Peças</th>
               <th>Impressa</th>
@@ -376,6 +488,7 @@ function Guardadas({ exp, lojaId, onToast }) {
                     <input type="checkbox" checked={sel.has(g.id)} onChange={() => trocar(g.id)} aria-label={`selecionar ${g.pedido}`} />
                   </td>
                   <td>{g.pedido}</td>
+                  <td>{ddmm(g.prazo)}</td>
                   <td style={{ whiteSpace: "normal" }}>
                     {e.achado
                       ? e.linhas.map((l, j) => (

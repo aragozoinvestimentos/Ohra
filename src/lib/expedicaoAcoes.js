@@ -18,10 +18,13 @@ export async function guardarEtiquetas(lojaId, montadas, { conferido = () => nul
       pecas: e.pecas || 0,
       conferido: conferido(e),
       lote: lote || null,
+      prazo: e.prazo || null,
       impresso_em: agora,
     }));
   if (!linhas.length) return { ok: true };
-  const r = await supabase.from("expedicao_etiquetas").upsert(linhas, { onConflict: "loja_id,pedido" });
+  let r = await supabase.from("expedicao_etiquetas").upsert(linhas, { onConflict: "loja_id,pedido" });
+  // v76 rodado antes da coluna prazo: grava sem ela
+  if (r.error && /prazo/i.test(r.error.message)) r = await supabase.from("expedicao_etiquetas").upsert(linhas.map((l) => { const c = { ...l }; delete c.prazo; return c; }), { onConflict: "loja_id,pedido" });
   if (r.error) return { ok: false, erro: /relation|does not exist|schema cache/i.test(r.error.message) ? SQL_EXPEDICAO : r.error.message };
   avisar();
   return { ok: true };

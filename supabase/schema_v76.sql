@@ -19,6 +19,9 @@ create table if not exists public.expedicao_etiquetas (
   impresso_em timestamptz
 );
 
+-- data limite de despacho (vem do exportado da Shopee) — pra reimprimir na mesma ordem
+alter table public.expedicao_etiquetas add column if not exists prazo date;
+
 create unique index if not exists expedicao_etiquetas_uk on public.expedicao_etiquetas (loja_id, pedido);
 
 do $$

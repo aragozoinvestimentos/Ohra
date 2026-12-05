@@ -3135,3 +3135,8 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .conta-sobra .fim.baixo-min { background: var(--st-atencao-soft); }
 .conta-sobra .fim.neg { background: var(--st-resolver-soft); color: var(--st-resolver); }
 .conta-sobra .fim.pos { background: var(--st-oportunidade-soft); }
+
+/* Expedição — conferência com a Olist (05/12/2026) */
+.lista-simples { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.lista-simples li { line-height: 1.45; }
+.lista-simples .st { margin-right: 6px; }

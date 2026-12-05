@@ -64,7 +64,12 @@ export function etiquetasDoPdf(paginas) {
       }
       const r = dentro.find((it) => /^[A-Z]{2}\d{9,}[A-Z]{1,2}$/.test(it.t.trim()));
       if (r) cx.rastreio = r.t.trim();
-      out.push({ pagina: n, caixa: { x: cx.x, y: cx.y, w: cx.w, h: cx.h }, q: cx.q, pedido: cx.pedido, rastreio: cx.rastreio });
+      // Trava do recorte: cada pedaço tem que ter UM "Pedido:" e UM "DESTINATÁRIO" — senão o
+      // layout da folha mudou e o recorte pode pegar pedaço de outra etiqueta.
+      const nPed = dentro.filter((it) => /^Pedido:?/i.test(it.t.trim())).length;
+      const nDest = dentro.filter((it) => /^DESTINAT/i.test(it.t.trim())).length;
+      const problema = nPed > 1 || nDest > 1 ? "mais de uma etiqueta no mesmo recorte" : nPed === 0 || nDest === 0 ? "etiqueta incompleta no recorte" : null;
+      out.push({ pagina: n, caixa: { x: cx.x, y: cx.y, w: cx.w, h: cx.h }, q: cx.q, pedido: cx.pedido, rastreio: cx.rastreio, problema });
     }
   });
   out.sort((a, b) => a.pagina - b.pagina || a.q - b.q);
@@ -81,9 +86,15 @@ const COLS_SHOPEE = {
   sku: ["Número de referência SKU"],
   variacao: ["Nome da variação"],
   qtd: ["Quantidade"],
+  rastreio: ["Número de rastreamento"],
+  prazo: ["Data prevista de envio"],
 };
 
-/** Planilha (linhas: string[][]) do exportado de pedidos da Shopee → Map pedido → [{ sku, skuPrincipal, nome, variacao, qtd }] ou { erro }. */
+/**
+ * Planilha (linhas: string[][]) do exportado de pedidos da Shopee →
+ * { mapa: Map pedido → [{ sku, skuPrincipal, nome, variacao, qtd }], info: Map pedido → { rastreio, prazo, status }, pedidos } ou { erro }.
+ * Nome, endereço, telefone e CPF do cliente nunca são lidos.
+ */
 export function itensDoExportShopee(linhas) {
   const rows = (linhas || []).filter((l) => l && l.some((c) => String(c ?? "").trim()));
   const iCab = rows.findIndex((l) => l.some((c) => String(c).trim() === "ID do pedido"));
@@ -94,14 +105,20 @@ export function itensDoExportShopee(linhas) {
   if (col.sku < 0 && col.skuPrincipal < 0) return { erro: "Falta a coluna do SKU (“Número de referência SKU”)." };
   const v = (l, k) => (col[k] >= 0 ? String(l[col[k]] ?? "").trim() : "");
   const mapa = new Map();
+  const info = new Map();
   for (const l of rows.slice(iCab + 1)) {
     const pedido = norm(v(l, "pedido"));
     if (!pedido) continue;
     if (/cancel/i.test(v(l, "status"))) continue;
+    if (!info.has(pedido)) {
+      const pz = v(l, "prazo").match(/(\d{4})-(\d{2})-(\d{2})|(\d{2})\/(\d{2})\/(\d{4})/);
+      const prazo = pz ? (pz[1] ? `${pz[1]}-${pz[2]}-${pz[3]}` : `${pz[6]}-${pz[5]}-${pz[4]}`) : null;
+      info.set(pedido, { rastreio: norm(v(l, "rastreio")) || null, prazo, status: v(l, "status") });
+    }
     if (!mapa.has(pedido)) mapa.set(pedido, []);
     mapa.get(pedido).push({ sku: norm(v(l, "sku")) || norm(v(l, "skuPrincipal")), skuPrincipal: norm(v(l, "skuPrincipal")), nome: v(l, "produto"), variacao: v(l, "variacao"), qtd: num(v(l, "qtd")) || 1 });
   }
-  return { mapa, pedidos: mapa.size };
+  return { mapa, info, pedidos: mapa.size };
 }
 
 /** Pedidos importados no app (linhas cruas de pedidos_itens) → Map nº do marketplace → itens. */
@@ -130,6 +147,8 @@ export function linhasDoPedido(brutos, itensCatalogo) {
   const porSku = new Map();
   for (const b of brutos || []) {
     const it = ligarSku(b.sku, itensCatalogo) || (b.skuPrincipal ? ligarSku(b.skuPrincipal, itensCatalogo) : null);
+    // ligou só pelo começo do SKU (CH-OC-XYZ → CH-OC): a faixa mostra o SKU exato, a tela pede conferência
+    const exato = !!it && norm(it.sku) === norm(b.sku);
     const cor = corDaVariacao(b.variacao);
     const nome = it ? [it.nome, cor && !norm(it.nome).includes(norm(cor)) ? cor : ""].filter(Boolean).join(" · ") : [b.nome, cor].filter(Boolean).join(" · ") || "(produto não cadastrado)";
     const pecasUn = it ? Math.max(1, num(it.pecas) || 1) : 1;
@@ -138,28 +157,119 @@ export function linhasDoPedido(brutos, itensCatalogo) {
     if (ant) {
       ant.qtd += b.qtd;
       ant.pecas += b.qtd * pecasUn;
-    } else porSku.set(k, { qtd: b.qtd, sku: b.sku || "sem SKU", nome, pecas: b.qtd * pecasUn, ligado: !!it });
+    } else porSku.set(k, { qtd: b.qtd, sku: b.sku || "sem SKU", nome, pecas: b.qtd * pecasUn, ligado: !!it, exato });
   }
   return [...porSku.values()];
 }
 
+// SKU + quantidade de um pedido, pra comparar as duas fontes (Shopee × Olist).
+const assinaturaItens = (brutos) => {
+  const m = new Map();
+  for (const b of brutos || []) m.set(b.sku, (m.get(b.sku) || 0) + b.qtd);
+  return [...m.entries()].map(([k, q]) => `${k}=${q}`).sort().join(";");
+};
+
 /**
- * Junta etiquetas e itens. fontes = [Map pedido → itens] na ordem de preferência.
- * → { etiquetas: [{ ...e, linhas, pecas, achado }], semPedido, naoAchados, total }
+ * Junta etiquetas e itens. fontes = [Map pedido → itens] na ordem de preferência
+ * (Shopee › pedidos importados). info = Map pedido → { rastreio, prazo } do exportado da Shopee.
+ * Cada etiqueta ganha: linhas, pecas, achado, prazo, rastreioConfere (true/false/null),
+ * divergente (Shopee e Olist com itens diferentes), repetida, verificar (motivos).
+ * Saída em ordem de data limite (a que vence primeiro em cima; sem data no fim).
+ * → { etiquetas, total, semPedido, naoAchados, semCadastro, pelaRegra, bloqueios, repetidos }
  */
-export function montarEtiquetas(etiquetas, fontes, itensCatalogo) {
-  const out = (etiquetas || []).map((e) => {
-    const brutos = e.pedido ? fontes.map((m) => m?.get(e.pedido)).find((x) => x?.length) : null;
+export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null } = {}) {
+  const vistos = new Map();
+  for (const e of etiquetas || []) if (e.pedido) vistos.set(e.pedido, (vistos.get(e.pedido) || 0) + 1);
+  const comItens = (fontes || []).filter(Boolean);
+  const out = (etiquetas || []).map((e, ordem) => {
+    const achados = e.pedido ? comItens.map((m) => m.get(e.pedido)).filter((x) => x?.length) : [];
+    const brutos = achados[0] || null;
     const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo) : [];
-    return { ...e, linhas, pecas: linhas.reduce((s, l) => s + l.pecas, 0), achado: !!brutos };
+    const inf = e.pedido ? info?.get(e.pedido) : null;
+    const rastreioConfere = inf?.rastreio && e.rastreio ? inf.rastreio === norm(e.rastreio) : null;
+    const divergente = achados.length >= 2 && assinaturaItens(achados[0]) !== assinaturaItens(achados[1]);
+    const repetida = !!e.pedido && vistos.get(e.pedido) > 1;
+    const verificar = [
+      !e.pedido && "não li o nº do pedido",
+      e.pedido && !brutos && "itens não encontrados",
+      divergente && "Shopee e Olist com itens diferentes",
+      e.problema,
+    ].filter(Boolean);
+    return { ...e, ordem, linhas, pecas: linhas.reduce((s, l) => s + l.pecas, 0), achado: !!brutos, prazo: inf?.prazo || null, rastreioConfere, divergente, repetida, verificar };
   });
+  out.sort((a, b) => (a.prazo || "9999") .localeCompare(b.prazo || "9999") || a.ordem - b.ordem);
   return {
     etiquetas: out,
     total: out.length,
     semPedido: out.filter((e) => !e.pedido).length,
     naoAchados: out.filter((e) => e.pedido && !e.achado).map((e) => e.pedido),
     semCadastro: [...new Set(out.flatMap((e) => e.linhas.filter((l) => !l.ligado).map((l) => l.sku)))],
+    pelaRegra: [...new Set(out.flatMap((e) => e.linhas.filter((l) => l.ligado && !l.exato).map((l) => l.sku)))],
+    divergentes: out.filter((e) => e.divergente).map((e) => e.pedido),
+    // bloqueios: rastreio que não bate ou recorte errado — não gera sem você confirmar
+    bloqueios: out.filter((e) => e.rastreioConfere === false || e.problema),
+    repetidos: [...vistos].filter(([, n]) => n > 1).map(([p]) => p),
   };
+}
+
+// ---------- Conferência com a Olist (a base) e a Shopee ----------
+// Situação da Olist: Preparando envio (nota pendente) → Faturado (falta imprimir a etiqueta)
+// → Pronto para envio (etiqueta impressa) → Enviado.
+export function etapaOlist(situacao) {
+  const s = String(situacao || "").toLowerCase();
+  if (/cancel/.test(s)) return "cancelado";
+  if (/enviado|entregue/.test(s) && !/n[ãa]o enviado/.test(s)) return "enviado";
+  if (/pronto para envio/.test(s)) return "pronto";
+  if (/faturad/.test(s)) return "faturado";
+  if (/preparando/.test(s)) return "preparando";
+  return "outro";
+}
+
+/** Situação de cada pedido nos pedidos importados → Map nº do marketplace → { etapa, situacao, plataforma }. */
+export function situacoesDoApp(pedidos) {
+  const m = new Map();
+  for (const p of pedidos || []) {
+    const k = norm(p.ordem_compra);
+    if (!k || p.origem === "fisico") continue;
+    if (!m.has(k)) m.set(k, { etapa: etapaOlist(p.situacao), situacao: p.situacao || "", plataforma: p.plataforma || null });
+  }
+  return m;
+}
+
+/**
+ * Cruza as etiquetas do PDF com a Olist (base) e com a Shopee (a enviar).
+ * plataformas = Set das plataformas das etiquetas (padrão: as dos pedidos achados; a Olist
+ * tem todos os marketplaces e o PDF pode ser de um só).
+ * → { faturados, faltamEtiqueta, notaPendente, reimpressao, foraDaOlist, shopeeForaOlist, porPedido: Map pedido → etapa }
+ */
+export function conferenciaOlist(montadas, situacoes, { shopeeInfo = null } = {}) {
+  const noPdf = new Set((montadas || []).map((e) => e.pedido).filter(Boolean));
+  const plats = new Set([...noPdf].map((p) => situacoes?.get(p)?.plataforma).filter(Boolean));
+  const daPlataforma = (x) => !plats.size || !x.plataforma || plats.has(x.plataforma);
+  const faturados = [];
+  const notaPendente = [];
+  for (const [p, x] of situacoes || []) {
+    if (!daPlataforma(x)) continue;
+    if (x.etapa === "faturado") faturados.push(p);
+    if (x.etapa === "preparando") notaPendente.push(p);
+  }
+  const faltamEtiqueta = faturados.filter((p) => !noPdf.has(p));
+  const reimpressao = [...noPdf].filter((p) => situacoes?.get(p)?.etapa === "pronto");
+  const jaEnviado = [...noPdf].filter((p) => situacoes?.get(p)?.etapa === "enviado");
+  const foraDaOlist = [...noPdf].filter((p) => !situacoes?.has(p));
+  const shopeeForaOlist = shopeeInfo ? [...shopeeInfo.keys()].filter((p) => !situacoes?.has(p)) : [];
+  return { faturados, faltamEtiqueta, notaPendente, reimpressao, jaEnviado, foraDaOlist, shopeeForaOlist, plataformas: [...plats] };
+}
+
+/** Etiquetas agrupadas pela data limite (na ordem; sem data = um grupo no fim). → [{ prazo, etiquetas }] */
+export function gruposPorPrazo(montadas) {
+  const g = new Map();
+  for (const e of montadas || []) {
+    const k = e.prazo || "";
+    if (!g.has(k)) g.set(k, []);
+    g.get(k).push(e);
+  }
+  return [...g].sort((a, b) => (a[0] || "9999").localeCompare(b[0] || "9999")).map(([prazo, etiquetas]) => ({ prazo: prazo || null, etiquetas }));
 }
 
 /** Lista A4 de separação: total por SKU (ordem alfabética de SKU). */
@@ -181,16 +291,18 @@ export function listaSeparacao(montadas) {
 
 /** Texto das linhas da faixa (até MAX_LINHAS_FAIXA; o resto vira "+ N itens — ver lista"). */
 export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
-  const ls = e.linhas || [];
+  // itens divergentes entre Shopee e Olist: não imprime nenhum (só o "Verificar itens")
+  const ls = e.divergente ? [] : e.linhas || [];
   const mostra = ls.slice(0, max);
   const resto = ls.length - mostra.length;
   return {
     titulo: e.pedido ? `Pedido ${e.pedido}` : "Pedido",
-    pecas: e.achado ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
+    pecas: e.achado && !e.divergente ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
+    prazo: e.prazo ? `Desp. ${e.prazo.slice(8, 10)}/${e.prazo.slice(5, 7)}` : "",
     linhas: mostra.map((l) => ({ sku: `${l.qtd}× ${l.sku}`, pc: l.pecas !== l.qtd || l.pecas > 1 ? `= ${l.pecas} pç` : "", nome: l.nome })),
     resto: resto > 0 ? `+ ${resto} ${resto === 1 ? "item" : "itens"} — ver lista` : "",
     // a etiqueta vai pro cliente: nada de "não encontrado" — só um lembrete neutro pra você
-    aviso: !e.pedido || !e.achado ? "Verificar itens" : "",
+    aviso: !e.pedido || !e.achado || e.divergente || e.problema ? "Verificar itens" : "",
   };
 }
 
@@ -234,5 +346,5 @@ export function conferidoDe(e, mapaShopee, mapaApp) {
 /** Linha guardada → etiqueta montada (pra reimprimir). */
 export function etiquetaDaGuardada(g) {
   const linhas = Array.isArray(g.itens) ? g.itens : [];
-  return { pedido: g.pedido, rastreio: g.rastreio, linhas, pecas: num(g.pecas) || linhas.reduce((s, l) => s + num(l.pecas), 0), achado: linhas.length > 0 };
+  return { pedido: g.pedido, rastreio: g.rastreio, prazo: g.prazo || null, linhas, pecas: num(g.pecas) || linhas.reduce((s, l) => s + num(l.pecas), 0), achado: linhas.length > 0 };
 }

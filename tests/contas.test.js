@@ -2089,3 +2089,53 @@ describe("expedição — guardadas 7 dias", () => {
     expect(etiquetaDaGuardada({ pedido: "A1", itens: [{ qtd: 2, sku: "X", nome: "n", pecas: 2 }], pecas: 2 })).toMatchObject({ achado: true, pecas: 2 });
   });
 });
+
+import { conferenciaOlist, situacoesDoApp, etapaOlist, gruposPorPrazo } from "../src/lib/etiquetas.js";
+describe("expedição — travas, Olist e data limite", () => {
+  const pg = { largura: 595, altura: 842, itens: [
+    { t: "DESTINATÁRIO", x: 8.6, y: 3.3 }, { t: "Pedido:", x: 14, y: 80 }, { t: "A1AAAAAAAAAAAA", x: 51, y: 80 }, { t: "BR111111111111A", x: 60, y: 270 },
+    { t: "DESTINATÁRIO", x: 306, y: 3.3 }, { t: "Pedido:", x: 311, y: 80 }, { t: "B2BBBBBBBBBBBB", x: 348, y: 80 }, { t: "BR222222222222B", x: 360, y: 270 },
+  ] };
+  const cab = ["ID do pedido", "Status do pedido", "Número de rastreamento", "Data prevista de envio", "Nº de referência do SKU principal", "Nome do Produto", "Número de referência SKU", "Nome da variação", "Quantidade"];
+  const sh = itensDoExportShopee([cab, ["A1AAAAAAAAAAAA", "A Enviar", "BR111111111111A", "2026-12-08 23:59", "X", "x", "S1", "", "1"], ["B2BBBBBBBBBBBB", "A Enviar", "BR999999999999Z", "2026-12-07 23:59", "Y", "y", "S2", "", "2"]]);
+  it("lê rastreio e data limite, confere o rastreio e ordena pela data", () => {
+    expect(sh.info.get("A1AAAAAAAAAAAA")).toMatchObject({ rastreio: "BR111111111111A", prazo: "2026-12-08" });
+    const m = montarEtiquetas(etiquetasDoPdf([pg]), [sh.mapa], [], { info: sh.info });
+    expect(m.etiquetas.map((e) => e.pedido)).toEqual(["B2BBBBBBBBBBBB", "A1AAAAAAAAAAAA"]);
+    expect(m.etiquetas[1].rastreioConfere).toBe(true);
+    expect(m.etiquetas[0].rastreioConfere).toBe(false);
+    expect(m.bloqueios.map((e) => e.pedido)).toEqual(["B2BBBBBBBBBBBB"]);
+    expect(linhasDaFaixa(m.etiquetas[0]).prazo).toBe("Desp. 07/12");
+    expect(gruposPorPrazo(m.etiquetas).map((g) => g.prazo)).toEqual(["2026-12-07", "2026-12-08"]);
+  });
+  it("Shopee e Olist com itens diferentes = verificar itens, sem imprimir os itens", () => {
+    const app = new Map([["A1AAAAAAAAAAAA", [{ sku: "S1", qtd: 2 }]]]);
+    const m = montarEtiquetas(etiquetasDoPdf([pg]), [sh.mapa, app], [], { info: sh.info });
+    const e = m.etiquetas.find((x) => x.pedido === "A1AAAAAAAAAAAA");
+    expect(e.divergente).toBe(true);
+    expect(linhasDaFaixa(e)).toMatchObject({ aviso: "Verificar itens", linhas: [] });
+  });
+  it("conferência com a Olist pela situação", () => {
+    expect(etapaOlist("Faturado")).toBe("faturado");
+    expect(etapaOlist("Preparando envio")).toBe("preparando");
+    expect(etapaOlist("Pronto para envio")).toBe("pronto");
+    const sit = situacoesDoApp([
+      { ordem_compra: "A1AAAAAAAAAAAA", situacao: "Faturado", plataforma: "shopee" },
+      { ordem_compra: "B2BBBBBBBBBBBB", situacao: "Pronto para envio", plataforma: "shopee" },
+      { ordem_compra: "C3", situacao: "Faturado", plataforma: "shopee" },
+      { ordem_compra: "D4", situacao: "Preparando envio", plataforma: "shopee" },
+      { ordem_compra: "T5", situacao: "Faturado", plataforma: "tiktok" },
+    ]);
+    const m = montarEtiquetas(etiquetasDoPdf([pg]), [sh.mapa], []);
+    const c = conferenciaOlist(m.etiquetas, sit, { shopeeInfo: new Map([["Z9", {}], ["A1AAAAAAAAAAAA", {}]]) });
+    expect(c.faturados.sort()).toEqual(["A1AAAAAAAAAAAA", "C3"]);
+    expect(c.faltamEtiqueta).toEqual(["C3"]);
+    expect(c.reimpressao).toEqual(["B2BBBBBBBBBBBB"]);
+    expect(c.notaPendente).toEqual(["D4"]);
+    expect(c.shopeeForaOlist).toEqual(["Z9"]);
+  });
+  it("recorte com duas etiquetas = problema", () => {
+    const dup = { largura: 595, altura: 842, itens: [{ t: "DESTINATÁRIO", x: 8, y: 3 }, { t: "Pedido:", x: 14, y: 80 }, { t: "A1AAAAAAAAAAAA", x: 51, y: 80 }, { t: "Pedido:", x: 14, y: 200 }, { t: "DESTINATÁRIO", x: 8, y: 150 }] };
+    expect(etiquetasDoPdf([dup])[0].problema).toBe("mais de uma etiqueta no mesmo recorte");
+  });
+});

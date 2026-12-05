@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-05", texto: "Expedição confere antes de imprimir: rastreio da etiqueta × Shopee (não bate = para), etiqueta repetida, Shopee × Olist com itens diferentes e a situação da Olist (Faturado sem etiqueta = faltou; Pronto para envio = reimpressão; Preparando envio = nota pendente). A etiqueta ganhou \"Desp. dd/mm\" e tudo sai na ordem da data limite de despacho." },
   { data: "2026-12-05", texto: "Expedição virou item próprio em Operação: sobe o PDF de etiquetas e o arquivo da Shopee (confere pedido a pedido), imprime, e as etiquetas ficam guardadas 7 dias pra reimprimir um pedido só — somem quando o pedido vira Enviado. Dado do cliente nunca vai pro banco: o desenho da etiqueta fica só no aparelho." },
   { data: "2026-12-05", texto: "Etiquetas com SKU: a faixa ficou discreta (letra menor que a do endereço, uma linha por item) e pedido sem itens mostra só \"Verificar itens\" — a etiqueta vai pro cliente." },
   { data: "2026-12-05", texto: "Estoque e compras → Etiquetas e separação: o PDF de etiquetas da Olist (4 por folha A4 ou uma por página) vira uma etiqueta 10×15 por página com a faixa \"Pedido N · X peças\" e cada SKU com o nome, + a lista A4 de separação com o total por SKU. Os itens vêm do exportado de pedidos a enviar da Shopee (lido na hora, nada gravado) ou dos pedidos já importados." },

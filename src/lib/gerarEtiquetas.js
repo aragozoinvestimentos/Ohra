@@ -1,7 +1,7 @@
 // Gera os PDFs das etiquetas (10×15, uma por página, etiqueta original vetorial
 // reduzida + faixa com os SKUs) e da lista A4 de separação. pdf-lib carregado só no
 // clique. As contas ficam em etiquetas.js (puro).
-import { ETIQUETA_10X15, A4, linhasDaFaixa, listaSeparacao } from "./etiquetas.js";
+import { ETIQUETA_10X15, A4, gruposPorPrazo, linhasDaFaixa, listaSeparacao } from "./etiquetas.js";
 
 // Helvetica padrão só escreve o alfabeto Latin-1 (WinAnsi): troca o resto.
 const TROCA = { "≤": "<=", "≥": ">=", "→": "->", "✓": "v", " ": " " };
@@ -101,7 +101,10 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     pg.drawLine({ start: { x: x0, y }, end: { x: x0 + wE, y }, thickness: 0.4, color: cinza });
     y -= LH;
     const cab = [f.titulo, f.pecas].filter(Boolean).join(" · ");
-    pg.drawText(cortar(cab, fB, T, xR - xL), { x: xL, y, size: T, font: fB, color: preto });
+    // data limite de despacho no canto direito ("Desp. 07/12"), mesmo tamanho pequeno
+    const wPz = f.prazo ? fB.widthOfTextAtSize(f.prazo, T) : 0;
+    if (f.prazo) pg.drawText(f.prazo, { x: xR - wPz, y, size: T, font: fB, color: preto });
+    pg.drawText(cortar(cab, fB, T, xR - xL - wPz - 6), { x: xL, y, size: T, font: fB, color: preto });
     for (const l of f.linhas) {
       y -= LH;
       const sku = `${l.sku}${l.pc ? ` (${l.pc.replace(/^=\s*/, "")})` : ""}`;
@@ -123,7 +126,7 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
 }
 
 /** Lista A4 de separação (total por SKU + conferência por pedido). */
-export async function pdfLista(montadas, { titulo = "Lista de separação", data = "" } = {}) {
+export async function pdfLista(montadas, { titulo = "Lista de separação", data = "", hoje = "" } = {}) {
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const doc = await PDFDocument.create();
   const fN = await doc.embedFont(StandardFonts.Helvetica);
@@ -140,12 +143,18 @@ export async function pdfLista(montadas, { titulo = "Lista de separação", data
     y = H - M;
   };
   const precisa = (h) => {
-    if (y - h < M) nova();
+    if (y - h < M) {
+      nova();
+      return true;
+    }
+    return false;
   };
+  const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const nomeGrupo = (pz) => (!pz ? "Sem data limite" : `Despachar até ${dm(pz)}${pz < hoje ? " (atrasado)" : pz === hoje ? " (hoje)" : ""}`);
   pg.drawText(limpar(titulo), { x: M, y: y - 16, size: 16, font: fB, color: preto });
   y -= 22;
   pg.drawText(limpar(`${data ? `${data} · ` : ""}${lista.pedidos} pedidos · ${lista.pecas} peças · ${lista.linhas.length} SKUs`), { x: M, y: y - 10, size: 10, font: fN, color: cinza });
-  y -= 26;
+  y -= 22;
   const colX = { ok: M, qtd: M + 22, sku: M + 70, nome: M + 220, pc: W - M - 40 };
   const cab = () => {
     for (const [k, t] of [["qtd", "Qtd"], ["sku", "SKU"], ["nome", "Produto"], ["pc", "Peças"]]) pg.drawText(t, { x: colX[k], y: y - 9, size: 9, font: fB, color: cinza });
@@ -153,20 +162,32 @@ export async function pdfLista(montadas, { titulo = "Lista de separação", data
     pg.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.8, color: preto });
     y -= 4;
   };
-  cab();
-  for (const l of lista.linhas) {
-    precisa(20);
-    if (y === H - M) cab();
-    y -= 13;
-    pg.drawRectangle({ x: colX.ok, y: y - 1, width: 10, height: 10, borderColor: preto, borderWidth: 0.8 });
-    pg.drawText(String(l.qtd), { x: colX.qtd, y, size: 11, font: fB, color: preto });
-    pg.drawText(cortar(l.sku, fB, 11, colX.nome - colX.sku - 6), { x: colX.sku, y, size: 11, font: fB, color: preto });
-    pg.drawText(cortar(l.nome, fN, 9, colX.pc - colX.nome - 8), { x: colX.nome, y: y + 1, size: 9, font: fN, color: preto });
-    pg.drawText(String(l.pecas), { x: colX.pc, y, size: 11, font: fB, color: preto });
-    y -= 6;
-    pg.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.3, color: cinza });
+  // separar pela data limite (a que vence primeiro em cima); um grupo só = sem subtítulo
+  const grupos = gruposPorPrazo(montadas);
+  const comSubtitulo = grupos.length > 1 || (grupos[0] && grupos[0].prazo);
+  for (const g of grupos) {
+    const lg = listaSeparacao(g.etiquetas);
+    if (!lg.linhas.length) continue;
+    if (comSubtitulo) {
+      precisa(60);
+      y -= 18;
+      pg.drawText(limpar(`${nomeGrupo(g.prazo)} · ${lg.pedidos} ${lg.pedidos === 1 ? "pedido" : "pedidos"} · ${lg.pecas} ${lg.pecas === 1 ? "peça" : "peças"}`), { x: M, y, size: 12, font: fB, color: preto });
+      y -= 6;
+    }
+    cab();
+    for (const l of lg.linhas) {
+      if (precisa(20)) cab();
+      y -= 13;
+      pg.drawRectangle({ x: colX.ok, y: y - 1, width: 10, height: 10, borderColor: preto, borderWidth: 0.8 });
+      pg.drawText(String(l.qtd), { x: colX.qtd, y, size: 11, font: fB, color: preto });
+      pg.drawText(cortar(l.sku, fB, 11, colX.nome - colX.sku - 6), { x: colX.sku, y, size: 11, font: fB, color: preto });
+      pg.drawText(cortar(l.nome, fN, 9, colX.pc - colX.nome - 8), { x: colX.nome, y: y + 1, size: 9, font: fN, color: preto });
+      pg.drawText(String(l.pecas), { x: colX.pc, y, size: 11, font: fB, color: preto });
+      y -= 6;
+      pg.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.3, color: cinza });
+    }
   }
-  // conferência por pedido
+  // conferência por pedido (na mesma ordem das etiquetas)
   precisa(40);
   y -= 24;
   pg.drawText("Por pedido (conferir na hora de embalar)", { x: M, y, size: 11, font: fB, color: preto });
@@ -175,7 +196,7 @@ export async function pdfLista(montadas, { titulo = "Lista de separação", data
     const f = linhasDaFaixa(e, 99);
     precisa(16 + f.linhas.length * 11);
     y -= 14;
-    pg.drawText(limpar(f.titulo), { x: M, y, size: 9.5, font: fB, color: preto });
+    pg.drawText(limpar([f.titulo, f.prazo].filter(Boolean).join("  ·  ")), { x: M, y, size: 9.5, font: fB, color: preto });
     if (f.pecas) pg.drawText(f.pecas, { x: W - M - fB.widthOfTextAtSize(f.pecas, 9.5), y, size: 9.5, font: fB, color: preto });
     if (f.aviso) {
       y -= 11;
