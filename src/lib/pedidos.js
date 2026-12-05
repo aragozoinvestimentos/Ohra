@@ -449,8 +449,10 @@ export function agruparPorItem(linhas, { itens, porPai = false }) {
 // Em PEÇAS por produto (05/12/2026, pedido do Gustavo — XYZ e estoque): variação de
 // quantidade vira o produto pai × quantidade e kit de produtos diferentes abre nas peças
 // (o que vai pra prateleira). Valor e lucro do kit são repartidos pelas peças.
-export function emPecas(linhas, { itens }) {
+export function emPecas(linhas, { itens, corDe = null }) {
   const porId = new Map((itens || []).map((i) => [i.id, i]));
+  // corDe(linha, produtoId, kitId) → cor da peça (estoqueCor.corDaVenda); undefined = sem cores.
+  const comCor = (l, x, pid, kitId) => (corDe ? { ...x, cor: corDe(l, pid, kitId) } : x);
   const out = [];
   for (const l of linhas) {
     if (!l.valido || !l.item) {
@@ -461,7 +463,7 @@ export function emPecas(linhas, { itens }) {
     if (it.id.startsWith("v:")) {
       const pai = porId.get(`p:${it.produtoId}`);
       if (!pai) out.push(l);
-      else out.push({ ...l, id_item: pai.id, item: pai, q: num(l.q) * (num(it.quantidade || it.pecas) || 1) });
+      else out.push(comCor(l, { ...l, id_item: pai.id, item: pai, q: num(l.q) * (num(it.quantidade || it.pecas) || 1) }, it.produtoId, null));
     } else if (it.id.startsWith("k:")) {
       const comps = (it.componentes || []).map((c) => ({ item: porId.get(`p:${c.produtoId}`), n: num(c.quantidade) || 1 })).filter((c) => c.item);
       const total = comps.reduce((t, c) => t + c.n, 0);
@@ -471,9 +473,9 @@ export function emPecas(linhas, { itens }) {
       }
       for (const c of comps) {
         const f = c.n / total;
-        out.push({ ...l, id_item: c.item.id, item: c.item, q: num(l.q) * c.n, pago: num(l.pago) * f, lucro: l.lucro == null ? null : l.lucro * f });
+        out.push(comCor(l, { ...l, id_item: c.item.id, item: c.item, q: num(l.q) * c.n, pago: num(l.pago) * f, lucro: l.lucro == null ? null : l.lucro * f }, c.item.id.slice(2), it.id.slice(2)));
       }
-    } else out.push(l);
+    } else out.push(it.id.startsWith("p:") ? comCor(l, l, it.id.slice(2), null) : l);
   }
   return out;
 }

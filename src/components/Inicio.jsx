@@ -30,6 +30,8 @@ import { useFarmAlteracoes } from "../hooks/useFarmAlteracoes.js";
 import { avisosDesgaste } from "../lib/farm.js";
 import { avisoFilamento, CHAVE_TEMPOS, compararFilamentos, lucroPorHoraLoja, pecasPorMes, usoDaFarm } from "../lib/filamentoHora.js";
 import { ehFilamento, materiaisComFilamento } from "../lib/trocaFilamento.js";
+import { useCapacidadeFarm } from "../hooks/useCapacidadeFarm.js";
+import { avisoCapacidade } from "../lib/capacidadeFarm.js";
 import { custoProducaoAtual } from "../lib/aoVivo.js";
 import { avisosManutencao } from "../lib/manutencao.js";
 import { useManutencoes } from "../hooks/useManutencoes.js";
@@ -255,6 +257,9 @@ export default function Inicio({ onIrPara, onToast }) {
     }
     return out;
   }, [temposFil, dados.materiais, dados.produtos, pedidosValidos, impressoras, farmConfig, hoje]);
+  // Hora de mais uma impressora? (05/12/2026, lib/capacidadeFarm.js)
+  const { cap: capFarm } = useCapacidadeFarm();
+  const avisoCap = useMemo(() => avisoCapacidade(capFarm, hoje), [capFarm, hoje]);
   // 7º dia do lance automático / último dia do teste (05/11/2026): manter ou encerrar.
   async function manterAds7(a) {
     let r;
@@ -381,7 +386,7 @@ export default function Inicio({ onIrPara, onToast }) {
     if (!conv.length) return null;
     return avisoConvidarAfiliados(afiliadosQueVendem({ conversoes: conv, pedidos: pedidosValidos, parceiros: af.parceiros, hoje }));
   }, [pedImpAf.importacoes, pedidosValidos, af.parceiros, hoje]);
-  const afLoja = useMemo(() => [...afLojaTudo.avisos, ...(afConvidar ? [afConvidar] : []), ...avisosFil], [afLojaTudo.avisos, afConvidar, avisosFil]);
+  const afLoja = useMemo(() => [...afLojaTudo.avisos, ...(afConvidar ? [afConvidar] : []), ...avisosFil, ...(avisoCap ? [avisoCap] : [])], [afLojaTudo.avisos, afConvidar, avisosFil, avisoCap]);
 
   // --- Pra fazer + status ---
   // Venda direta (Orgânico): preço velho ou custo subiu → "vale revisar o preço?"
@@ -569,7 +574,7 @@ export default function Inicio({ onIrPara, onToast }) {
       : null,
     limiteMei: limMei,
     // afiliados (comissão da loja, 29/10/2026) pro consultor
-    afiliados: afLoja.filter((p) => !String(p.id).startsWith("filamento|")).map((p) => p.titulo),
+    afiliados: afLoja.filter((p) => !/^(filamento|farm-capacidade)\|/.test(String(p.id))).map((p) => p.titulo),
     afiliadosInfo: afLojaTudo.info,
     // contas a pagar (atrasadas + próximos 7 dias) pro consultor da Sede
     aPagar: caixa

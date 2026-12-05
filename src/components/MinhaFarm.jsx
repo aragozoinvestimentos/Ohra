@@ -14,6 +14,7 @@ import { hojeSP } from "../lib/datas.js";
 import { irParaAba, pegarPedido } from "../lib/navegar.js";
 import { BRL } from "../lib/format.js";
 import Kpis from "./Kpis.jsx";
+import { useCapacidadeFarm } from "../hooks/useCapacidadeFarm.js";
 import Ajuda from "./Ajuda.jsx";
 import CanalTag from "./CanalTag.jsx";
 import EditarDialog from "./EditarDialog.jsx";
@@ -52,6 +53,7 @@ export default function MinhaFarm({ onToast }) {
   // "Ver produtos" vindo do Início → rola até a lista do custo que subiu.
   useEffect(() => {
     const aplicar = (p) => {
+      if (p?.capacidade) setTimeout(() => document.getElementById("farm-capacidade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
       if (p?.alteracoes) setTimeout(() => refAlt.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
       // "Abrir lista" da manutenção vindo do Início → abre a impressora.
       if (p?.manutencao) {
@@ -217,6 +219,8 @@ export default function MinhaFarm({ onToast }) {
           { label: "Tarifa", valor: cfg ? `${BRL(cfg.tarifa_kwh)}/kWh` : "—", sub: "energia de todas as impressoras" },
         ]}
       />
+
+      <CapacidadeFarm />
 
       {pendentes.length > 0 && (
         <div className="panel" ref={refAlt}>
@@ -423,5 +427,81 @@ export default function MinhaFarm({ onToast }) {
       {confirmar && <ConfirmDialog titulo={confirmar.titulo} mensagem={confirmar.mensagem} confirmarLabel="Desativar" onConfirm={confirmar.acao} onCancel={() => setConfirmar(null)} />}
       <p className="hint">Começou a usar em {padrao ? dm(padrao.data_cadastro) : "—"} (padrão). Mudanças aqui recalculam o custo e a margem de todos os produtos na hora; preço salvo, riscado e promo nunca mudam sozinhos.</p>
     </>
+  );
+}
+
+// Hora de mais uma impressora? (05/12/2026, lib/capacidadeFarm.js decide; só informa)
+function CapacidadeFarm() {
+  const { cap, precoNova, setPrecoNova, precoPadrao } = useCapacidadeFarm();
+  const [txt, setTxt] = useState(null);
+  if (!cap) return null;
+  const pct = Math.round(cap.uso * 100);
+  const cresc = cap.crescimentoSemana;
+  const dmC = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+  const cor = cap.uso >= 0.9 ? "var(--st-atencao)" : cap.uso >= 0.8 ? "var(--st-atencao)" : "var(--st-oportunidade)";
+  return (
+    <div className="panel" id="farm-capacidade">
+      <h3 className="section-title">
+        Hora de mais uma impressora?{" "}
+        <Ajuda texto="Horas de impressão que as vendas pedem (pedidos importados × tempo de cada peça) contra as horas da farm (impressoras ativas × horas por dia). O ritmo compara as 4 últimas semanas com as 4 antes. O que custa ficar sem = horas que faltariam × o lucro por hora de impressora da loja (pedidos de 30 dias). Só informa." />
+      </h3>
+      <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))" }}>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Hoje (vendas de 14 dias)</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{pct}% ocupada</div>
+          <div style={{ height: 8, background: "var(--line)", borderRadius: 4, overflow: "hidden", margin: "4px 0" }}>
+            <div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: cor }} />
+          </div>
+          <div className="hint" style={{ margin: 0 }}>
+            {cap.pedidasDia.toFixed(1).replace(".", ",")} h/dia pedidas · {cap.capDia} h/dia na farm ({cap.ativas} × {cap.horasDia} h)
+          </div>
+        </div>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Ritmo (4 semanas × 4 antes)</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>
+            {cresc == null ? "—" : `${cresc >= 0 ? "↑" : "↓"} ${Math.abs(Math.round(cresc * 100))}%/semana`}
+          </div>
+          <div className="hint" style={{ margin: 0 }}>
+            {cap.uso >= 1 ? "já passou da capacidade" : cap.lotaEm ? `nesse ritmo lota por volta de ${dmC(cap.lotaEm)}` : cresc == null ? "pouco histórico pra medir" : "nesse ritmo não lota"}
+          </div>
+        </div>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>O que custa ficar sem</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{cap.lucroHora ? `${BRL(Math.max(cap.perdeHojeMes, cap.perde3mMes))}/mês` : "—"}</div>
+          <div className="hint" style={{ margin: 0 }}>
+            {!cap.lucroHora ? "sem pedidos com tempo de impressão" : cap.perdeHojeMes > 0 ? "hoje, deixando de imprimir" : cap.perde3mMes > 0 ? "em 3 meses, no ritmo de hoje" : `nada por enquanto · hora de impressora vale ${BRL(cap.lucroHora)}`}
+          </div>
+        </div>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Uma nova se paga em</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{cap.pagaEm != null ? `~${Math.max(1, Math.round(cap.pagaEm))} meses` : "—"}</div>
+          <div className="hint" style={{ margin: 0 }}>
+            preço R${" "}
+            <input
+              type="text"
+              inputMode="decimal"
+              style={{ width: 80 }}
+              placeholder={precoPadrao ? String(precoPadrao).replace(".", ",") : "ex.: 2500"}
+              value={txt ?? (precoNova ? String(precoNova).replace(".", ",") : "")}
+              onChange={(e) => setTxt(e.target.value)}
+              onBlur={() => {
+                if (txt == null) return;
+                const v = Number(String(txt).replace(/\./g, "").replace(",", "."));
+                setPrecoNova(v > 0 ? v : null);
+                setTxt(null);
+              }}
+            />
+            {!precoNova && precoPadrao ? " (o da sua impressora)" : ""}
+          </div>
+        </div>
+      </div>
+      {cap.temporada ? (
+        <div className="alerta alerta-warn" style={{ marginTop: 10 }}>
+          A maior parte das horas é de <b>produto de época</b> na temporada. Antes de comprar, considere mais horas por dia ou deixar estoque pronto antes do pico — depois da data a procura cai.
+        </div>
+      ) : cap.aviso ? (
+        <div className="alerta alerta-warn" style={{ marginTop: 10 }}>Vale avaliar mais uma impressora — o aviso também está no Início.</div>
+      ) : null}
+    </div>
   );
 }

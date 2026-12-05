@@ -96,3 +96,51 @@ export function piorCor(porCor) {
 export const PESO_SITUACAO = PIOR;
 
 export const textoPorCor = (porCor) => (porCor || []).map((x) => `${x.cor} ${Number.isInteger(x.est.saldo) ? x.est.saldo : x.est.saldo.toFixed(1).replace(".", ",")}`).join(" · ");
+
+/**
+ * Curva XYZ por COR (05/12/2026, pedido do Gustavo): a linha do produto continua decidindo
+ * a classe e o total a manter (em peças); aqui ele é repartido pela venda de cada cor nas
+ * 8 semanas + esta semana. Cor sem venda = sob pedido; cor acelerando usa o ritmo dela.
+ * x = linha da curvaXYZ (linhas já com `cor`, de emPecas); cores = [{ nome }].
+ * → { cores: [{ cor, unidades, parte, porDia, manter, reimprimir, sobPedido }], semCor } | null
+ */
+export function xyzPorCor({ x, cores = [], semanas = [], semanaAtual, diasAtual = 7 }) {
+  if (!x || !cores.length || !semanas.length) return null;
+  const ini = semanas[0];
+  const ini2 = semanas[Math.max(0, semanas.length - 2)];
+  const conta = new Map(cores.map((c) => [c.nome, { total: 0, ult2: 0, atual: 0 }]));
+  let semCor = 0;
+  for (const l of x.linhas || []) {
+    if (!l.valido || l.data < ini) continue;
+    const q = Number(l.q) || 0;
+    const c = l.cor ? conta.get([...conta.keys()].find((k) => mesmo(k, l.cor))) : null;
+    if (!c) {
+      semCor += q;
+      continue;
+    }
+    c.total += q;
+    if (semanaAtual && l.data >= semanaAtual) c.atual += q;
+    else if (l.data >= ini2) c.ult2 += q;
+  }
+  const ident = [...conta.values()].reduce((t, c) => t + c.total, 0);
+  if (!ident) return { cores: [], semCor };
+  const porDiaTotal = Number(x.porDia) || 0;
+  const linhas = cores.map((c) => {
+    const k = conta.get(c.nome);
+    const parte = k.total / ident;
+    const recente = Math.max(k.ult2 / 14, k.atual / Math.max(1, diasAtual));
+    const porDia = Math.max(parte * porDiaTotal, recente);
+    const sobPedido = k.total === 0 || !(x.manter > 0);
+    const fator = porDiaTotal > 0 ? porDia / porDiaTotal : parte;
+    return {
+      cor: c.nome,
+      unidades: k.total,
+      parte,
+      porDia,
+      sobPedido,
+      manter: sobPedido ? 0 : Math.max(1, Math.ceil(x.manter * fator - 1e-9)),
+      reimprimir: sobPedido ? 0 : Math.max(1, Math.ceil((x.reimprimir || 0) * fator - 1e-9)),
+    };
+  });
+  return { cores: linhas.sort((a, b) => b.unidades - a.unidades), semCor };
+}

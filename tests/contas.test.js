@@ -1992,3 +1992,39 @@ describe("XYZ em peças (variação e kit somam no produto)", () => {
     expect(ls.filter((l) => l.id_item === "p:lt")[0].q).toBe(1);
   });
 });
+
+import { xyzPorCor } from "../src/lib/estoqueCor.js";
+describe("XYZ por cor", () => {
+  it("reparte o manter pela venda de cada cor; cor sem venda = sob pedido", () => {
+    const semanas = ["2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"];
+    const ls = [
+      ...Array.from({ length: 6 }, () => ({ valido: true, data: "2026-11-10", q: 3, cor: "Preto" })),
+      ...Array.from({ length: 2 }, () => ({ valido: true, data: "2026-11-10", q: 3, cor: "Vermelho" })),
+      { valido: true, data: "2026-11-11", q: 2, cor: null },
+    ];
+    const r = xyzPorCor({ x: { linhas: ls, manter: 20, reimprimir: 6, porDia: 0.4 }, cores: [{ nome: "Preto" }, { nome: "Vermelho" }, { nome: "Branco" }], semanas, semanaAtual: "2026-12-07", diasAtual: 1 });
+    const preto = r.cores.find((c) => c.cor === "Preto");
+    expect(preto.parte).toBe(0.75);
+    expect(preto.manter).toBe(15);
+    expect(r.cores.find((c) => c.cor === "Branco").sobPedido).toBe(true);
+    expect(r.semCor).toBe(2);
+  });
+});
+
+import { capacidadeDaFarm } from "../src/lib/capacidadeFarm.js";
+describe("Hora de mais uma impressora", () => {
+  it("farm passando da capacidade: perde R$ e se paga", () => {
+    const produtos = [{ id: "a", pecas_por_impressao: 1, producao_detalhe: { tempo: 60 } }]; // 1 h por peça
+    const item = { id: "p:a" };
+    const pedidos = [];
+    for (let d = 1; d <= 60; d++) {
+      const dt = new Date(Date.UTC(2026, 9, 6 + d)).toISOString().slice(0, 10);
+      pedidos.push({ valido: true, item, data: dt, q: d > 30 ? 10 : 6, pago: 100, lucro: 40, recebe: 100, taxas: 0, imposto: 0, custo: 0 });
+    }
+    const c = capacidadeDaFarm({ pedidos, produtos, impressoras: [{ ativa: true, valor_pago: 2500 }], farmConfig: { horas_dia_operacao: 8 }, hoje: "2026-12-05", preco: 2500 });
+    expect(c.uso).toBeGreaterThan(1);
+    expect(c.perdeHojeMes).toBeGreaterThan(0);
+    expect(c.pagaEm).toBeGreaterThan(0);
+    expect(c.aviso).toBe(true);
+  });
+});

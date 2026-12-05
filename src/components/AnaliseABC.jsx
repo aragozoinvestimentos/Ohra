@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { BRL } from "../lib/format.js";
 import { supabase } from "../lib/supabaseClient.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { agruparPorItem, emPecas, compradosJuntos, origemDaLinha, concentracao, curvaABC, curvaXYZ, ESTOQUE_PADRAO, MIN_PEDIDOS_CESTA, projecaoMes, ultimasSemanas, PLATAFORMAS, somarDias } from "../lib/pedidos.js";
 import { infoSazonal, quandoVendeDe } from "../lib/calendario.js";
+import { coresDoProduto, corDaVenda, xyzPorCor } from "../lib/estoqueCor.js";
+import { useCatalogo } from "../hooks/useCatalogo.js";
+import { useEstoque } from "../hooks/useEstoque.js";
 import { irParaAba } from "../lib/navegar.js";
 import { trocarSubAba } from "../lib/subAbas.js";
 import CanalTag from "./CanalTag.jsx";
@@ -143,10 +146,18 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
   const semanaAtual = useMemo(() => somarDias(semanas[semanas.length - 1], 7), [semanas]);
   const diasAtual = Math.max(1, Math.min(7, Math.round((new Date(`${hoje}T12:00:00`) - new Date(`${semanaAtual}T12:00:00`)) / 86400000) + 1));
   const calendario = cres.calendario;
+  // Cor (05/12/2026): produto com a variação "Cor" na Ficha ganha o estoque sugerido por cor.
+  const { kits: kitsCat = [] } = useCatalogo();
+  const estoque = useEstoque();
+  const corDe = useMemo(() => {
+    const porP = new Map((esc.produtos || []).map((p) => [p.id, p]));
+    const porK = new Map((kitsCat || []).map((k) => [k.id, k]));
+    return (l, pid, kitId) => corDaVenda(l, porP.get(pid), { kit: kitId ? porK.get(kitId) : null });
+  }, [esc.produtos, kitsCat]);
   const xyz = useMemo(() => {
     const daPlat = (l) => !f.plat || (l.origem === "fisico" ? "fisico" : l.plataforma) === f.plat;
     // Em PEÇAS por produto (05/12/2026): Kit 3 + avulso somam no mesmo produto; kit abre nas peças.
-    const doFiltro = emPecas(linhas.filter((l) => l.data >= semanas[0] && daPlat(l) && daOrigem(l)), { itens: esc.itens });
+    const doFiltro = emPecas(linhas.filter((l) => l.data >= semanas[0] && daPlat(l) && daOrigem(l)), { itens: esc.itens, corDe });
     const g = agruparPorItem(doFiltro, { itens: esc.itens, porPai: false });
     const abcP = curvaABC(g, { crit: "lucro", produtos: esc.produtos }); // A/B/C até hoje (com a semana em andamento)
     const mapa = new Map(abcP.linhas.map((l) => [l.chave, l.classe]));
@@ -160,11 +171,22 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
         return s && s.tipo === "epoca" && (s.fase === "subindo" || s.fase === "pico");
       });
     };
-    return curvaXYZ(
+    const curva = curvaXYZ(
       g.filter((x) => x.item),
       { semanas, abcPorChave: mapa, produtos: esc.produtos, farmConfig, regras, sazonalDe, semanaAtual, diasAtual, primeiraVenda }
     );
-  }, [linhas, semanas, semanaAtual, diasAtual, f.plat, daOrigem, esc.itens, esc.produtos, calendario, hoje, farmConfig, regras]);
+    return curva.map((x) => {
+      const produto = x.item?.id?.startsWith("p:") ? esc.produtos.find((p) => p.id === x.item.id.slice(2)) : null;
+      const cores = produto ? coresDoProduto(produto) : [];
+      return cores.length ? { ...x, porCor: xyzPorCor({ x, cores, semanas, semanaAtual, diasAtual }), produtoId: produto.id } : x;
+    });
+  }, [linhas, semanas, semanaAtual, diasAtual, f.plat, daOrigem, esc.itens, esc.produtos, calendario, hoje, farmConfig, regras, corDe]);
+  // Estoque que você TEM por cor (só produto com controle de estoque pronto).
+  const temPorCor = useMemo(() => {
+    const m = new Map();
+    for (const e of estoque.linhas || []) if (e.porCor?.length) m.set(e.produto.id, new Map(e.porCor.map((c) => [c.cor, c.est])));
+    return m;
+  }, [estoque.linhas]);
 
   const cesta = useMemo(() => compradosJuntos(filtradas, { itens: esc.itens }), [filtradas, esc.itens]);
   const pedidosMulti = useMemo(() => {
@@ -480,7 +502,8 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
             </thead>
             <tbody>
               {xyz.map((x) => (
-                <tr key={x.chave}>
+                <Fragment key={x.chave}>
+                <tr>
                   <td>
                     <b>{x.nome}</b>
                     {x.sazonal && <span className="ana-chip">❄ temporada</span>}
@@ -512,6 +535,42 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
                     )}
                   </td>
                 </tr>
+                {x.porCor?.cores?.map((c) => {
+                  const tem = temPorCor.get(x.produtoId)?.get(c.cor);
+                  const disp = tem ? Number(tem.disponivel ?? tem.saldo) || 0 : null;
+                  return (
+                    <tr key={`${x.chave}|${c.cor}`} className="linha-sub">
+                      <td style={{ paddingLeft: 22 }}>↳ {c.cor}</td>
+                      <td className="faint">{c.unidades} peças nas 8 semanas + esta</td>
+                      <td></td>
+                      <td></td>
+                      <td className="num">{Math.round(c.parte * 100)}%</td>
+                      <td></td>
+                      <td></td>
+                      <td>
+                        {c.sobPedido ? (
+                          <span className="faint">{c.unidades ? "sob pedido" : "sem venda — sob pedido"}</span>
+                        ) : (
+                          <>
+                            manter <b>{c.manter}</b> · reimprimir com <b>{c.reimprimir}</b>
+                            {disp != null && (
+                              <div className={disp < c.manter ? "" : "faint"}>
+                                tem {disp}
+                                {disp < c.manter ? <> → <b>faltam {c.manter - disp}</b></> : " ✓"}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {x.porCor?.semCor > 0 && (
+                  <tr className="linha-sub">
+                    <td style={{ paddingLeft: 22 }} className="faint" colSpan={8}>↳ {x.porCor.semCor} peças sem cor identificada pelo SKU (contam no total do produto)</td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
               {!xyz.length && (
                 <tr>
