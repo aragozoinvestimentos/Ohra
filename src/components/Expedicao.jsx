@@ -236,7 +236,8 @@ export default function Expedicao({ onToast }) {
                   `✓ ${shopee.nome}: ${shopee.pedidos} pedidos — confere cada etiqueta (só lido agora, não fica guardado)`
                 ) : (
                   <>
-                    Shopee → Minhas vendas → aba <b>A enviar</b> → <b>Exportar</b>. Se pedir período, pegue os <b>últimos 15 dias</b> — “A enviar” já é só o que falta sair, e o período largo não deixa pedido antigo de fora. Confere pedido, rastreio, itens e a data limite; sem ele, uso os pedidos já importados ({doApp.size}).
+                    Shopee → <b>Meus Pedidos</b> → aba <b>A Enviar</b> → em Status do Pedido deixe <b>Todos</b> → <b>Exportar</b> (botão no alto, à direita). Se pedir período, pegue os <b>últimos 15 dias</b> — “A Enviar” já é só o que falta sair. Confere pedido, rastreio, itens e a data limite; sem ele, uso os pedidos já importados ({doApp.size}).
+                    <Ajuda texto="Na Shopee, dentro de A Enviar: “Em aberto” = a nota fiscal ainda não foi gerada (gere na Olist — a integração atualiza a Shopee); “Concluído” = nota pronta, é a hora de imprimir a etiqueta. Depois que a agência bipa o pacote, o pedido vai pra “Enviado”. Exportando com Todos, o app pega os dois e avisa quem ainda está sem nota." />
                   </>
                 )}
               </small>
@@ -333,7 +334,7 @@ export default function Expedicao({ onToast }) {
                 )}
                 {confOlist.notaPendente.length > 0 && (
                   <li>
-                    <span className="st st-info">nota pendente</span> {confOlist.notaPendente.length} em “Preparando envio” (nota fiscal pendente — ainda sem etiqueta): {listaCurta(confOlist.notaPendente)} — emita a nota na Olist pra eles entrarem no próximo lote.
+                    <span className="st st-info">nota pendente</span> {confOlist.notaPendente.length} em “Preparando envio” (nota fiscal pendente — ainda sem etiqueta): {listaCurta(confOlist.notaPendente)} — emita a nota na Olist pra eles entrarem no próximo lote (na Shopee aparecem como “Em aberto”).
                   </li>
                 )}
                 {ultimaOlist && confOlist.foraDaOlist.length > 0 && (

@@ -4,7 +4,7 @@
 // Entrada: o PDF de etiquetas que a Olist gera (A4 com até 4 etiquetas 10×15, uma
 // em cada quarto da folha; ou uma por página) — o texto do PDF traz "Pedido: <nº do
 // marketplace>". Os ITENS de cada pedido vêm do exportado de pedidos da Shopee
-// (Minhas vendas → Exportar, "Order.toship…xlsx") ou, sem ele, dos pedidos da Olist
+// (Meus Pedidos → A Enviar → Exportar, "Order.toship…xlsx") ou, sem ele, dos pedidos da Olist
 // já importados no app (ordem_compra). Nada é gravado: o exportado da Shopee tem
 // nome, endereço, telefone e CPF do cliente — só são lidas as colunas do pedido e
 // do produto, e nada fica guardado.
@@ -62,7 +62,7 @@ export function etiquetasDoPdf(paginas) {
           }
         }
       }
-      const r = dentro.find((it) => /^[A-Z]{2}\d{9,}[A-Z]{1,2}$/.test(it.t.trim()));
+      const r = dentro.find((it) => /^[A-Z]{2}\d{9,}[A-Z]{0,2}$/.test(it.t.trim()));
       if (r) cx.rastreio = r.t.trim();
       // Trava do recorte: cada pedaço tem que ter UM "Pedido:" e UM "DESTINATÁRIO" — senão o
       // layout da folha mudou e o recorte pode pegar pedaço de outra etiqueta.
