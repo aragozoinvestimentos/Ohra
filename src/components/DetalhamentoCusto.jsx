@@ -117,6 +117,9 @@ export default function DetalhamentoCusto({
       <div className="field" style={{ marginBottom: 6 }}>
         <label>Consumíveis usados</label>
       </div>
+      <div className="hint" style={{ margin: "0 0 6px" }}>
+        <b>Quantidade de 1 unidade vendida</b> (1 peça ou 1 conjunto), <b>não da mesa inteira</b> — o app não divide consumível pela mesa. Ex.: chaveiro → argola = <b>1</b> (não 24). Cola = só a parte de um chaveiro: se um frasco dá ~20 mesas de 24, use 1 ÷ 480 ≈ <b>0,002</b>.
+          </div>
       <SeletorItens
         catalogo={consumiveisCatalogo}
         itens={detalhe.consumiveisItens || []}

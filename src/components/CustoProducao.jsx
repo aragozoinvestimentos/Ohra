@@ -434,8 +434,11 @@ export default function CustoProducao({ onUsarCusto, onSalvarProduto, onIrParaMa
         <div className="panel">
           <h3 className="section-title">
             Consumíveis
-            <Ajuda texto="Cola, spray de fixação, lixa, tinta — o que essa peça gasta além do filamento. Escolha o item (cadastrado em Materiais → Consumíveis) e quantas unidades ela usa; o app soma tudo automaticamente." />
+            <Ajuda texto="Cola, spray de fixação, lixa, tinta, argola — o que UMA unidade vendida gasta além do filamento. Escolha o item (cadastrado em Materiais → Consumíveis) e a quantidade que vai em UMA unidade (não na mesa inteira); o app soma no custo de cada venda." />
           </h3>
+          <div className="hint" style={{ margin: "0 0 6px" }}>
+            <b>Quantidade de 1 unidade vendida</b> (1 peça ou 1 conjunto), <b>não da mesa inteira</b> — o app não divide consumível pela mesa. Ex.: chaveiro → argola = <b>1</b> (não 24). Cola = só a parte de um chaveiro: se um frasco dá ~20 mesas de 24, use 1 ÷ 480 ≈ <b>0,002</b>.
+          </div>
           <SeletorItens
             catalogo={consumiveisCatalogo.map((m) => ({ id: m.id, nome: m.nome, preco: m.preco, unidade: m.unidade }))}
             itens={f.consumiveisItens}
