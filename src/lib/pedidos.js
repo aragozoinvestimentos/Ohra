@@ -369,7 +369,7 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
     // plataformas − imposto − custo (brinde R$ 0 desconta o custo; sem SKU cadastrado,
     // sem custo). Assim Resultado, Por produto, Curva ABC, relatórios e Afiliados batem.
     const lucro = pago - Math.max(0, pago - recebe) - imposto - custo;
-    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: cg?.partes?.pv === 2 ? cg.partes : null };
+    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: num(cg?.partes?.pv) >= 3 ? cg.partes : null };
   });
 }
 

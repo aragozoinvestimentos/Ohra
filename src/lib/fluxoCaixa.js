@@ -21,6 +21,7 @@ export const CATEGORIAS = {
     { key: "taxas", label: "Taxas / impostos" },
     { key: "equipamento", label: "Impressora / equipamento" },
     { key: "manutencao", label: "Manutenção / peças" },
+    { key: "acabamento", label: "Acabamento (lixa, tinta, verniz…)" },
     { key: "energia", label: "Energia / internet" },
     { key: "retirada", label: "Retirada (pró-labore)" },
     { key: "outros", label: "Outras saídas" },

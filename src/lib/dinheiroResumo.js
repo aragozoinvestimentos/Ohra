@@ -264,6 +264,9 @@ export function sugestaoSaque({ carteiras = [], lancamentos = [], hoje, dias = 7
 export function partesDoItem(item, { produtos = [], itens = [], materiais = [] }) {
   if (!item) return null;
   const out = { material: 0, revenda: 0, energia: 0, maquina: 0, reserva: 0, frete: 0 };
+  // pedaços de dentro (já somados acima — não entram na soma): falhas fica dentro do
+  // material; manutenção e acabamento dentro da reserva (acertos.js, 08/12/2026)
+  const dentro = { falhas: 0, manut: 0, acab: 0 };
   const prodDe = (id) => produtos.find((p) => p.id === id);
   const parte = (prodId, custoPeca, qtd) => {
     const c = num(custoPeca) * num(qtd);
@@ -279,6 +282,9 @@ export function partesDoItem(item, { produtos = [], itens = [], materiais = [] }
     out.energia += num(r.energia) * f;
     out.maquina += num(r.roiPeca) * f;
     out.reserva += (num(r.manutencao) + num(r.acabamento)) * f;
+    dentro.falhas += num(r.falhas) * f;
+    dentro.manut += num(r.manutencao) * f;
+    dentro.acab += num(r.acabamento) * f;
   };
   const id = String(item.id || "");
   if (id.startsWith("k:")) {
@@ -291,20 +297,21 @@ export function partesDoItem(item, { produtos = [], itens = [], materiais = [] }
   // o que sobrar (frete, ajuste da variação) fecha com o custo total do item
   const soma = Object.values(out).reduce((t, v) => t + v, 0);
   out.frete += Math.max(0, num(item.custoTotal) - soma);
+  for (const k of Object.keys(dentro)) out[k] = dentro[k];
   for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 10000) / 10000;
-  out.pv = 2; // versão: falhas no material (07/12/2026)
+  out.pv = 3; // versão: falhas no material (07/12/2026) + falhas/manut/acab separados (08/12/2026)
   return out;
 }
 
 /** Soma as partes (por unidade × quantidade) de pedidos enriquecidos. */
 export function somarPartes(linhas) {
-  const out = { material: 0, revenda: 0, energia: 0, maquina: 0, reserva: 0, frete: 0, semParte: 0 };
+  const out = { material: 0, revenda: 0, energia: 0, maquina: 0, reserva: 0, frete: 0, falhas: 0, manut: 0, acab: 0, semParte: 0 };
   for (const l of linhas || []) {
     if (!l.partes) {
       if (num(l.custo) > 0) out.semParte += num(l.custo);
       continue;
     }
-    for (const k of ["material", "revenda", "energia", "maquina", "reserva", "frete"]) out[k] += num(l.partes[k]) * (l.q || 1);
+    for (const k of ["material", "revenda", "energia", "maquina", "reserva", "frete", "falhas", "manut", "acab"]) out[k] += num(l.partes[k]) * (l.q || 1);
   }
   for (const k of Object.keys(out)) out[k] = r2(out[k]);
   return out;

@@ -1,6 +1,7 @@
 // Início → "Como a loja está" e "Seus produtos" (24/10/2026). Só lê os pedidos
 // importados (enriquecer: pago, lucro com custo e taxas de HOJE) e o gasto de
 // Ads pela MESMA conta do teto / Resumo do mês (gastoAdsNaJanela).
+import { acertoDeFalhas } from "./acertos.js";
 import { gastoAdsNaJanela } from "./ads.js";
 import { somarPartes } from "./dinheiroResumo.js";
 
@@ -124,7 +125,9 @@ export function produtosDaSemana(pedidos, hoje, n = 6) {
 
 // ---- Análise → Diagnóstico (24/10/2026) ----
 
-const CATS_FORA_FIXAS = ["anuncios", "filamento", "mercadoria", "embalagem", "retirada", "aporte", "saldo_inicial"];
+// manutenção e acabamento também (08/12/2026): já estão no custo de cada venda como
+// reserva — o que foi gasto de verdade aparece no acerto (lib/acertos.js).
+const CATS_FORA_FIXAS = ["anuncios", "filamento", "mercadoria", "embalagem", "retirada", "aporte", "saldo_inicial", "manutencao", "acabamento"];
 // Parcela de impressora/equipamento também fica fora: a máquina já entra no custo de
 // cada peça (custo/hora pela vida útil) — contar a parcela descontaria duas vezes.
 const CATS_FORA_PARCELAS = [...CATS_FORA_FIXAS, "equipamento", "transferencia"];
@@ -300,12 +303,16 @@ export const LINHAS_CASCATA = [
   { k: "taxas", rot: "− Plataformas (comissão + taxa fixa)", menos: true },
   { k: "imposto", rot: "− Impostos", menos: true },
   { k: "custo", rot: "− Custo dos produtos", menos: true },
+  // acerto das falhas (08/12/2026): reserva de falhas nas vendas − o que falhou de verdade
+  { k: "acertoFalhas", rot: "± Falhas de impressão (reserva − perdido)", acerto: true },
   { k: "lucroBruto", rot: "= Lucro bruto", total: true },
   { k: "ads", rot: "− Ads", menos: true },
   { k: "fixas", rot: "− Contas fixas", menos: true },
   { k: "liquido", rot: "= Sobrou pra você (lucro líquido)", total: true, forte: true },
 ];
-export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de, ate }) {
+// `falhas` = registros do Registro de impressões (vem junto do linhasAds do useCrescimento,
+// pra toda tela que já chama esta conta receber o acerto sem mudar nada).
+export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de, ate, falhas = linhasAds?.registrosImpressao || null }) {
   const vazio = () => ({ bruto: 0, descontos: 0, pago: 0, taxas: 0, imposto: 0, custo: 0, lucroBruto: 0, ads: 0, depoisAds: 0, fixas: null, liquido: null, pedidos: new Set(), un: 0, semCusto: 0, devolvido: 0, devolvidos: new Set() });
   const total = vazio();
   // Detalhe de cada linha da tabela (07/12/2026: "clico na linha e não abre nada")
@@ -375,8 +382,11 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     soCaixa.itens.forEach((_, i) => c.pedidos.add(`caixa-${i}`));
     porCanal.set("so-caixa", c);
   }
+  // Acerto das falhas (só no total): reservado nas vendas − perdido nas impressões que falharam
+  const acF = falhas ? acertoDeFalhas({ vendas: det.vendas, registros: falhas, de, ate }) : null;
+  total.acertoFalhas = acF ? acF.acerto : null;
   const fechar = (x, comFixas) => {
-    x.lucroBruto = x.pago - x.taxas - x.imposto - x.custo;
+    x.lucroBruto = x.pago - x.taxas - x.imposto - x.custo + (comFixas && x.acertoFalhas != null ? x.acertoFalhas : 0);
     x.depoisAds = x.lucroBruto - x.ads;
     if (comFixas) {
       const fx = mesesEntre(de, ate).map((m) => despesasFixasDoMes(lancamentos, m));
@@ -385,7 +395,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
       x.semFixas = !fx.some((f) => f.itens.length);
       x.liquido = x.depoisAds - x.fixas;
     }
-    for (const k of ["bruto", "descontos", "pago", "taxas", "imposto", "custo", "lucroBruto", "ads", "depoisAds", "fixas", "liquido", "devolvido"]) if (x[k] != null) x[k] = Math.round(x[k] * 100) / 100;
+    for (const k of ["bruto", "descontos", "pago", "taxas", "imposto", "custo", "acertoFalhas", "lucroBruto", "ads", "depoisAds", "fixas", "liquido", "devolvido"]) if (x[k] != null) x[k] = Math.round(x[k] * 100) / 100;
     x.nPedidos = x.pedidos.size;
     x.nDevolvidos = x.devolvidos.size;
     return x;
@@ -403,6 +413,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     // máquina já está no custo de cada peça) — mostradas à parte pra não parecer que sumiram.
     equipamento: parcelasEquipamento(lancamentos, de, ate),
     soCaixa,
+    falhas: acF,
     nVendas: det.vendas.length,
     nAoVivo: det.vendas.filter((p) => p.item && !p.congeladoOk).length,
   };

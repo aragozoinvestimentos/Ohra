@@ -102,10 +102,12 @@ export function montarPendencias({
   contagensEstoque = {}, // preferencias_loja estoque:contagens — contagem da semana do estoque pronto
   limiteMei = null, // lib/revenda.js limiteMei() — só com regime MEI
   medalhas = null, // useMedalhas().andamento (lib/medalhas.js) — reta final do mês
+  falhasAltas = [], // lib/acertos.js avisosFalhaAlta — produto falhando acima da reserva
   hoje = "",
 }) {
   const out = [];
   const add = (p) => out.push(p);
+  for (const a of falhasAltas || []) add(a);
 
   // ---- Metas com medalhas (07/12/2026): reta final, a próxima medalha está perto ----
   if (medalhas?.reta)

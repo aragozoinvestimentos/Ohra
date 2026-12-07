@@ -27,6 +27,7 @@ import { coresDoProduto, SEM_COR } from "../lib/estoqueCor.js";
 import { partesProntas, usarConjuntos, acertarPartes, textoPartes } from "../lib/partesMesas.js";
 import { abrirEstoque } from "../lib/estoqueNav.js";
 import EditarDialog from "./EditarDialog.jsx";
+import FalhasPorProduto from "./FalhasPorProduto.jsx";
 
 const TETO_STORAGE_KEY = "ohra:registro-impressao:teto-prejuizo";
 const TETO_PADRAO = 50;
@@ -583,6 +584,8 @@ export default function RegistroImpressoes({ onToast }) {
             </EditarDialog>
           )}
         </div>
+
+        <FalhasPorProduto registros={registros} pedidos={pedidosValidos} produtos={produtos} onToast={onToast} />
 
         <div className="panel">
           <h3>Histórico</h3>

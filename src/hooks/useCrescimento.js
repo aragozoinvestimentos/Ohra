@@ -1,3 +1,4 @@
+import { useRegistrosImpressao } from "./useRegistrosImpressao.js";
 import { createContext, createElement, useContext, useMemo } from "react";
 import { useEscada } from "./useEscada.js";
 import { useRampas } from "./useRampas.js";
@@ -1015,10 +1016,15 @@ function useCalculoCrescimento() {
   }, [cicloCfg, lembretesH, lojaId, itens, canais, precos, produtos, kits, linhas, linhasGrupo, grupos, soNoGrupo, cfgDoProduto, registros, af.registros, adsHv.periodos, regrasA, hoje, calendario, organicasH.registros, publicacoesCanal, impressoras, farmConfig, reais.linhas, reais.cobertura, reais.importacoes, inicioCobertura, pedidosPorCanal, skuGrupo, desempenhos, ignorarTeto, crescerCfg, mudancasPorRampa, avalH.registros, campanha, cfgLoja, limitadosCfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pedidosValidos = reais.linhas;
+  // Registros do Registro de impressões viajam junto do linhasAds: o cascataDoPeriodo de
+  // toda tela (Estou ganhando?, Início, Metas, relatórios, consultor) faz o acerto das
+  // falhas sem precisar de outro parâmetro (lib/acertos.js, 08/12/2026).
+  const registrosImpressao = useRegistrosImpressao();
+  const linhasAdsF = useMemo(() => (linhasAds ? { ...linhasAds, registrosImpressao } : linhasAds), [linhasAds, registrosImpressao]);
   return useMemo(
-    () => ({ dados, rampasH: rampasHV, af, regras, hoje, funilLoja, calendario, linhas, linhasGrupo, soNoGrupo, linhasAf, mapaAf, semanaAf, adsH: adsHv, regrasA, linhasAds, organicasH, organicasVivas, avalH, anuncioDoPedido, pedidosValidos, desempenhos, desempenhoDoAnuncio }),
+    () => ({ dados, rampasH: rampasHV, af, regras, hoje, funilLoja, calendario, linhas, linhasGrupo, soNoGrupo, linhasAf, mapaAf, semanaAf, adsH: adsHv, regrasA, linhasAds: linhasAdsF, registrosImpressao, organicasH, organicasVivas, avalH, anuncioDoPedido, pedidosValidos, desempenhos, desempenhoDoAnuncio }),
     // anuncioDoPedido muda junto com skuGrupo (mesma render)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dados, rampasHV, af, regras, hoje, funilLoja, calendario, linhas, linhasGrupo, soNoGrupo, linhasAf, mapaAf, semanaAf, adsHv, regrasA, linhasAds, organicasH, organicasVivas, avalH, skuGrupo, pedidosValidos, desempenhos]
+    [dados, rampasHV, af, regras, hoje, funilLoja, calendario, linhas, linhasGrupo, soNoGrupo, linhasAf, mapaAf, semanaAf, adsHv, regrasA, linhasAdsF, registrosImpressao, organicasH, organicasVivas, avalH, skuGrupo, pedidosValidos, desempenhos]
   );
 }

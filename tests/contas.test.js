@@ -2424,3 +2424,41 @@ describe("relatório de Ads — cruzamento (07/12/2026)", () => {
     expect(gmv[5]).toMatch(/20,00/);
   });
 });
+
+import { acertoDeFalhas, reservaManutencao, taxaPorProduto } from "../src/lib/acertos.js";
+import { cascataDoPeriodo as cascataAcerto } from "../src/lib/resumoLoja.js";
+describe("acertos do custo (08/12/2026)", () => {
+  const venda = (data, q, falhas, extra = {}) => ({ valido: true, data, q, pago: 20 * q, recebe: 15 * q, imposto: 0, custo: 5 * q, item: { id: "p:a" }, pedido: data + q, partes: { falhas, manut: 0.2, acab: 0.1, pv: 3 }, ...extra });
+  const reg = [
+    { status: "falha", criado_em: "2026-12-06T15:00:00Z", custo_lote_estimado: 10, falha_pct: 50, produto_id: "a" },
+    { status: "falha", criado_em: "2026-12-01T15:00:00Z", custo_lote_estimado: 99, falha_pct: 100, produto_id: "a" }, // antes do início: fora
+  ];
+  it("reservado nas vendas − perdido nas falhas", () => {
+    const r = acertoDeFalhas({ vendas: [venda("2026-12-06", 10, 0.3), venda("2026-12-02", 5, 0.3)], registros: reg, de: "2026-12-01", ate: "2026-12-31" });
+    expect(r.reservado).toBe(3); // só as do dia 05/12 em diante
+    expect(r.perdido).toBe(5);
+    expect(r.acerto).toBe(-2);
+  });
+  it("mês todo antes do início = sem acerto", () => {
+    expect(acertoDeFalhas({ vendas: [], registros: reg, de: "2026-11-01", ate: "2026-11-30" })).toBe(null);
+  });
+  it("entra no lucro bruto do total", () => {
+    const c = cascataAcerto({ pedidos: [venda("2026-12-06", 10, 0.3)], linhasAds: { linhas: [], registrosImpressao: reg }, lancamentos: [], de: "2026-12-01", ate: "2026-12-31" });
+    expect(c.total.acertoFalhas).toBe(-2);
+    expect(c.total.lucroBruto).toBe(200 - 50 - 50 - 2);
+  });
+  it("manutenção: reservado × gasto no Caixa", () => {
+    const r = reservaManutencao({ vendas: [venda("2026-12-06", 10, 0.3)], lancamentos: [{ tipo: "saida", categoria: "manutencao", valor: 1.5, data_realizada: "2026-12-07" }] });
+    expect(r.manutencao.reservado).toBe(2);
+    expect(r.manutencao.sobra).toBe(0.5);
+    expect(r.acabamento.reservado).toBe(1);
+  });
+  it("falha por produto acima da reserva", () => {
+    const produtos = [{ id: "a", nome: "A", pecas_por_impressao: 1, producao_detalhe: { falhasPct: 15 } }];
+    const pedidos = Array.from({ length: 20 }, (_, i) => ({ valido: true, data: "2026-12-06", q: 1, item: { id: "p:a" } }));
+    const regs = Array.from({ length: 5 }, () => ({ status: "falha", criado_em: "2026-12-07T15:00:00Z", produto_id: "a", custo_lote_estimado: 2 }));
+    const [x] = taxaPorProduto({ registros: regs, pedidos, produtos });
+    expect(x.taxaPct).toBe(20);
+    expect(x.estado).toBe("acima");
+  });
+});

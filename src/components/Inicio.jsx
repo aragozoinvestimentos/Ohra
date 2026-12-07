@@ -1,3 +1,4 @@
+import { avisosFalhaAlta, taxaPorProduto } from "../lib/acertos.js";
 import { afiliadosQueVendem, autoTesteAfiliados, avisoConvidarAfiliados, juntarConversoes } from "../lib/afiliadosShopee.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { comCupomAtivo, cuponsAtivos } from "../lib/cupomLoja.js";
@@ -435,9 +436,14 @@ export default function Inicio({ onIrPara, onToast }) {
   const regime = regimeDaLoja(dados.cfgLoja);
   const revisarME = precisaRevisarME(dados.cfgLoja);
   const limMei = useMemo(() => (regime.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: regime.limiteAnual, hoje }) : null), [regime.regime, regime.limiteAnual, pedidosValidos, hoje]);
+  // Falha por produto acima da reserva do cadastro (lib/acertos.js, 08/12/2026)
+  const falhasAltas = useMemo(
+    () => avisosFalhaAlta(taxaPorProduto({ registros: cresTodo.registrosImpressao || [], pedidos: pedidosValidos || [], produtos: produtos || [] }), hoje.slice(0, 7)),
+    [cresTodo.registrosImpressao, pedidosValidos, produtos, hoje]
+  );
   const todasPendencias = useMemo(
-    () => montarPendencias({ vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, medalhas: med.andamento, hoje }),
-    [med.andamento, vendasSemana, cupomRuins, campanhasAvisos, precosAlerta, caixa, linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefasH.tarefas, linhasAds, farm, temporadas, campanhaProx, revisoes, impCentral, dados.cfgLoja, saldoDeAds, diagnosticos, estoqueRev.linhas, contagensEstoque, limMei, revisarME, hoje]
+    () => montarPendencias({ falhasAltas, vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, medalhas: med.andamento, hoje }),
+    [falhasAltas, med.andamento, vendasSemana, cupomRuins, campanhasAvisos, precosAlerta, caixa, linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefasH.tarefas, linhasAds, farm, temporadas, campanhaProx, revisoes, impCentral, dados.cfgLoja, saldoDeAds, diagnosticos, estoqueRev.linhas, contagensEstoque, limMei, revisarME, hoje]
   );
   // "Lembrar em 30 dias" (tabela lembretes, v40): aviso automático que não é
   // urgente some por 30 dias e volta sozinho se ainda valer. Urgente nunca some.

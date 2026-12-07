@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useLancamentosCaixa } from "../hooks/useLancamentosCaixa.js";
+import { ACERTO_FALHAS_DESDE, reservaManutencao } from "../lib/acertos.js";
 import { LINHAS_CASCATA, cascataDoPeriodo, fraseDoResultado, variacaoSegura } from "../lib/resumoLoja.js";
 import { baixarCsvRelatorio, imprimirRelatorio, relatorioDoPeriodo } from "../lib/relatorios.js";
 import { BRL, PCT } from "../lib/format.js";
@@ -69,7 +70,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
   const a = useMemo(() => cascataDoPeriodo({ pedidos, linhasAds, lancamentos: lancamentos || [], de: p.deA, ate: p.ateA }), [pedidos, linhasAds, lancamentos, p.deA, p.ateA]);
   const t = c.total;
   const ta = a.total;
-  const valor = (x, l) => (x[l.k] == null ? "—" : BRL(l.menos && x[l.k] ? -x[l.k] : x[l.k]));
+  const valor = (x, l) => (x[l.k] == null ? "—" : l.acerto ? `${x[l.k] > 0 ? "+" : ""}${BRL(x[l.k])}` : BRL(l.menos && x[l.k] ? -x[l.k] : x[l.k]));
   const perc = (x, l) => (x[l.k] == null || !(x.pago > 0) ? "" : PCT(x[l.k] / x.pago));
   const variacao = (l) => (p.aberto ? null : variacaoSegura(t[l.k], ta[l.k], ta.pago)); // mês pela metade × mês inteiro: sem %
   // Os 4 números de cima e a frase saem da MESMA conta da tabela (31/10/2026).
@@ -158,6 +159,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
           </thead>
           <tbody>
             {LINHAS_CASCATA.map((l) => {
+              if (l.acerto && t[l.k] == null && ta[l.k] == null) return null;
               const v = variacao(l);
               const abre = aberta === l.k;
               return (
@@ -244,6 +246,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
           <p className="hint">As contas fixas não se dividem por canal; entram só no total.</p>
         </div>
       )}
+      <ReservaManutencaoBloco pedidos={pedidos} lancamentos={lancamentos} />
       {t.semFixas && t.pago > 0 && <p className="hint">Nenhuma conta fixa cadastrada neste período (Dinheiro → Contas a pagar) — "Sobrou pra você" fica igual ao "depois do Ads".</p>}
       {t.semCusto > 0 && <p className="hint">{t.semCusto} item(ns) sem produto ligado (SKU não cadastrado) entram no faturado, mas sem custo.</p>}
     </div>
@@ -303,6 +306,37 @@ function DetalheLinha({ k, t, d }) {
           ))}
         </tbody>
       </table>
+    );
+  }
+  if (k === "acertoFalhas") {
+    const f = d.falhas;
+    if (!f) return <div className="muted-cel">O acerto das falhas começa em {ACERTO_FALHAS_DESDE.slice(8, 10)}/{ACERTO_FALHAS_DESDE.slice(5, 7)}/{ACERTO_FALHAS_DESDE.slice(0, 4)} (desde então só a falha é lançada no Registro de impressões).</div>;
+    return (
+      <div>
+        <div>
+          Desde {f.desde.slice(8, 10)}/{f.desde.slice(5, 7)}: as vendas reservaram <b>{BRL(f.reservado)}</b> pra falhas (a % de falhas do cadastro de cada produto) e as impressões que falharam custaram <b>{BRL(f.perdido)}</b>.{" "}
+          {f.acerto >= 0 ? <>Sobrou {BRL(f.acerto)} de reserva — volta pro lucro.</> : <>Faltaram {BRL(-f.acerto)} — a falha passou da reserva e sai do lucro.</>}
+        </div>
+        {f.itens.length > 0 ? (
+          <table className="tabela-mini" style={{ marginTop: 6 }}>
+            <tbody>
+              {f.itens.slice(0, 15).map((x, i) => (
+                <tr key={i}>
+                  <td>{x.data.slice(8, 10)}/{x.data.slice(5, 7)} · {x.nome}</td>
+                  <td className="muted-cel">falhou em {x.pct}%</td>
+                  <td className="num">{x.semCusto ? "sem custo" : BRL(x.custo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="muted-cel" style={{ marginTop: 4 }}>Nenhuma falha registrada no período (Produção → Registro de impressões). Lance todas — falha esquecida aparece aqui como lucro que não existe.</div>
+        )}
+        <div className="muted-cel" style={{ marginTop: 4 }}>
+          O custo de uma falha é o custo do lote gravado no registro × a % em que falhou. Só no total (não se divide por canal nem por produto). O preço continua com a % de falhas do cadastro — nada muda sozinho.
+          {f.semReserva > 0 ? ` ${f.semReserva} venda(s) sem a reserva separada (custo à mão) ficam fora.` : ""}
+        </div>
+      </div>
     );
   }
   if (k === "liquido") {
@@ -374,7 +408,7 @@ function DetalheLinha({ k, t, d }) {
           {todos ? "mostrar só 10" : `ver todos (${lista.length})`}
         </button>
       )}
-      {k === "lucroBruto" && <div className="muted-cel">Do menor pro maior lucro — os de cima são os que mais puxaram pra baixo.</div>}
+      {k === "lucroBruto" && <div className="muted-cel">Do menor pro maior lucro — os de cima são os que mais puxaram pra baixo.{t.acertoFalhas ? ` O lucro bruto do total já inclui o acerto das falhas (${t.acertoFalhas > 0 ? "+" : ""}${BRL(t.acertoFalhas)}), que não se divide por produto.` : ""}</div>}
     </div>
   );
 }
@@ -423,6 +457,37 @@ function PartesCusto({ d, t }) {
       </table>
       {g.total >= 1 && <div className="muted-cel">Não saíram do caixa: {BRL(g.total)} ({g.partes.join(" · ")}). Por isso o caixa pode crescer mesmo com o resultado no zero.</div>}
       <div className="muted-cel">Cada venda guarda o custo do dia em que entrou no app — mudar o cadastro vale só pras vendas novas.</div>
+    </div>
+  );
+}
+
+// Manutenção e acabamento (08/12/2026): reservado nas vendas desde o início × o que foi
+// lançado no Caixa nessas categorias. Só informação — gasto de manutenção não é todo mês.
+function ReservaManutencaoBloco({ pedidos, lancamentos }) {
+  const [aberto, setAberto] = useState(false);
+  const r = useMemo(() => reservaManutencao({ vendas: pedidos || [], lancamentos: lancamentos || [] }), [pedidos, lancamentos]);
+  if (!(r.total.reservado > 0) && !(r.total.gasto > 0)) return null;
+  const txt = (x) => (x.sobra >= 0 ? `sobra ${BRL(x.sobra)}` : `passou ${BRL(-x.sobra)}`);
+  return (
+    <div className="hint" style={{ marginTop: 8 }}>
+      <b>Manutenção e acabamento, desde o início:</b> as vendas reservaram {BRL(r.total.reservado)} e você gastou {BRL(r.total.gasto)} → {txt(r.total)}.{" "}
+      <button type="button" className="link-btn" style={{ margin: 0 }} onClick={() => setAberto(!aberto)}>
+        {aberto ? "esconder" : "ver"}
+      </button>
+      {aberto && (
+        <div style={{ marginTop: 4 }}>
+          <div>Manutenção: reservado {BRL(r.manutencao.reservado)} · gasto {BRL(r.manutencao.gasto)} · {txt(r.manutencao)}</div>
+          <div>Acabamento: reservado {BRL(r.acabamento.reservado)} · gasto {BRL(r.acabamento.gasto)} · {txt(r.acabamento)}</div>
+          {r.itens.slice(0, 10).map((x, i) => (
+            <div key={i}>
+              {x.data.slice(8, 10)}/{x.data.slice(5, 7)}/{x.data.slice(2, 4)} · {x.categoria === "manutencao" ? "manutenção" : "acabamento"} · {x.descricao} · {BRL(x.valor)}
+            </div>
+          ))}
+          <div style={{ marginTop: 4 }}>
+            O gasto vem das saídas pagas no Caixa nas categorias "Manutenção / peças" e "Acabamento". A reserva já está no custo de cada venda — por isso esses gastos não entram nas contas fixas (não conta 2×). Só informação: olhando vários meses juntos, porque manutenção não é gasto de todo mês.
+          </div>
+        </div>
+      )}
     </div>
   );
 }
