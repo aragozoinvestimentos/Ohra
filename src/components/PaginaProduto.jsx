@@ -244,7 +244,7 @@ export default function PaginaProduto({ onToast, onEditar }) {
                   [meus.filter((l) => l.vendasItem.unidades).map((l) => `${l.canal.nome} ${l.vendasItem.unidades}`).join(" · "), [...viaGrupos.values()].map((g) => `${g.unidades} via anúncio ${g.nome}`).join(" · ")].filter(Boolean).join(" — ") ||
                   "pedidos importados",
               },
-              { label: "Lucro 30 dias", valor: BRL(vendas.lucro), tom: vendas.lucro > 0 ? "good" : undefined, sub: "antes do Ads · custo e taxas de hoje" },
+              { label: "Lucro 30 dias", valor: BRL(vendas.lucro), tom: vendas.lucro > 0 ? "good" : undefined, sub: "antes do Ads · custo do dia de cada venda" },
               {
                 label: "Ads 30 dias",
                 valor: BRL(ads30),

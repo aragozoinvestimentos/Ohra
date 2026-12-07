@@ -256,7 +256,8 @@ export function sugestaoSaque({ carteiras = [], lancamentos = [], hoje, dias = 7
  * De que é feito o custo de UMA unidade vendida (07/12/2026, "do custo, quanto
  * ficou guardado no caixa"): material (filamento, consumíveis, parte artesanal e
  * embalagem — o que você recompra), revenda (custo de compra), energia, máquina
- * (fundo da próxima impressora), reserva (falhas + manutenção + acabamento) e
+ * (fundo da próxima impressora), reserva (manutenção + acabamento; as falhas
+ * ficam no material, como no "repor material") e
  * frete. As partes da produção são escaladas pra fechar com o custo de produção
  * do item (custo digitado à mão = tudo em material). Gravado no congelado da venda.
  */
@@ -273,10 +274,11 @@ export function partesDoItem(item, { produtos = [], itens = [], materiais = [] }
     const tot = r ? num(r.total) : 0;
     if (!(tot > 0)) return void (out.material += c);
     const f = c / tot;
-    out.material += (num(r.material) + num(r.consumiveis) + num(r.artesanal) + num(r.modelagem)) * f;
+    // falhas = filamento perdido → recompra, junto do material (igual ao "repor material")
+    out.material += (num(r.material) + num(r.falhas) + num(r.consumiveis) + num(r.artesanal) + num(r.modelagem)) * f;
     out.energia += num(r.energia) * f;
     out.maquina += num(r.roiPeca) * f;
-    out.reserva += (num(r.falhas) + num(r.manutencao) + num(r.acabamento)) * f;
+    out.reserva += (num(r.manutencao) + num(r.acabamento)) * f;
   };
   const id = String(item.id || "");
   if (id.startsWith("k:")) {
@@ -290,6 +292,7 @@ export function partesDoItem(item, { produtos = [], itens = [], materiais = [] }
   const soma = Object.values(out).reduce((t, v) => t + v, 0);
   out.frete += Math.max(0, num(item.custoTotal) - soma);
   for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 10000) / 10000;
+  out.pv = 2; // versão: falhas no material (07/12/2026)
   return out;
 }
 

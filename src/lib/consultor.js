@@ -2,7 +2,7 @@
 // que o app já calcula (sem IA), consultorias com o PORQUÊ (inclusive
 // "expansão do ambiente" quando um setor fica cheio) e o pacote "Levar pro
 // Claude". Só LÊ — gravações em consultorAcoes.js.
-import { adsNoPeriodo, somaPedidos } from "./resumoLoja.js";
+import { adsNoPeriodo, cascataDoPeriodo, somaPedidos } from "./resumoLoja.js";
 import { adsNaJanela } from "./ads.js";
 import { infoSazonal, quandoVendeDe } from "./calendario.js";
 import { BRL } from "./format.js";
@@ -249,11 +249,14 @@ export function responderPergunta(pergunta, ctx) {
   }
   // 7) lucro
   if (/lucro|lucrei|ganhei|sobrou/.test(t)) {
-    const s = somaPedidos(pedidos, per.de, per.ate);
-    const ads = adsNoPeriodo(linhasAds, per.de, per.ate);
+    // A MESMA conta do "Estou ganhando?" (cascataDoPeriodo, 07/12/2026).
+    const c = cascataDoPeriodo({ pedidos, linhasAds, lancamentos: ctx.lancamentos || [], de: per.de, ate: per.ate }).total;
+    const s = { pedidos: c.nPedidos, unidades: c.un, vendas: c.pago, lucro: c.lucroBruto };
+    const ads = c.ads;
+    const fixasTxt = ctx.lancamentos && c.liquido != null && !c.semFixas ? ` · ${c.liquido >= 0 ? "sobrou" : "faltou"} ${BRL(Math.abs(c.liquido))} depois das contas fixas (${BRL(c.fixas)})` : "";
     return {
       entendeu: true,
-      texto: `Lucro ${per.nome}: ${BRL(s.lucro)} antes do Ads · ${BRL(s.lucro - ads)} depois do Ads (${BRL(ads)} de Ads). Com o custo e as taxas de hoje; as contas fixas não entram (veja Análise → Diagnóstico).`,
+      texto: `${per.nome[0].toUpperCase()}${per.nome.slice(1)}: lucro bruto ${BRL(c.lucroBruto)} (antes do Ads) · ${BRL(c.depoisAds)} depois do Ads (${BRL(ads)} de Ads)${fixasTxt}. Mesma conta de Dinheiro → Estou ganhando?.`,
       numeros: { ...s, ads, periodo: per },
     };
   }

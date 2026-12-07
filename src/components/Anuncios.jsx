@@ -66,7 +66,7 @@ export default function Anuncios() {
           { label: "Pra fazer agora", valor: fazer, tom: fazer ? "warn" : undefined, sub: "preço, rampa ou Ads pedindo ação" },
           { label: "Oportunidades", valor: oport, tom: oport ? "good" : undefined, sub: "subir degrau, aumentar Ads…" },
           { label: "Vendas 30 dias", valor: `${un30} un.`, sub: "pedidos importados" },
-          { label: "Lucro 30 dias", valor: BRL(lu30), sub: "antes do Ads · custo e taxas de hoje" },
+          { label: "Lucro 30 dias", valor: BRL(lu30), sub: "antes do Ads · custo do dia de cada venda" },
         ]}
       />
       <div className="toolbar">
@@ -94,7 +94,7 @@ export default function Anuncios() {
         <h3 className="section-title">
           <span>
             Anúncios ({vis.length})
-            <Ajuda texto="Cada linha é um produto (com as variações dele), kit ou anúncio com vários itens num canal onde tem preço salvo. Clique pra abrir o Painel do anúncio: resumo, vendas, preço, rampa, Ads, o que digitar e custo — tudo daquele produto naquele canal. Vendas e lucro = pedidos importados dos últimos 30 dias, com custo e taxas de hoje (antes do Ads)." />
+            <Ajuda texto="Cada linha é um produto (com as variações dele), kit ou anúncio com vários itens num canal onde tem preço salvo. Clique pra abrir o Painel do anúncio: resumo, vendas, preço, rampa, Ads, o que digitar e custo — tudo daquele produto naquele canal. Vendas e lucro = pedidos importados dos últimos 30 dias, com custo do dia de cada venda (antes do Ads)." />
           </span>
         </h3>
         {!vis.length ? (

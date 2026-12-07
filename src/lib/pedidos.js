@@ -6,7 +6,7 @@
 // vai pro Fluxo de Caixa (só ENTREGUES — enviado é "a receber", fora do saldo).
 // Nunca guarda nome, CPF, endereço nem telefone do cliente.
 import { canalComEmbalagem } from "./embalagemCanal.js";
-import { lucroNoPreco, taxasNoPreco } from "./escada.js";
+import { taxasNoPreco } from "./escada.js";
 import { dataSP } from "./datas.js";
 
 const num = (v) => {
@@ -339,15 +339,6 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
     const custoUn = cg ? num(cg.custoUn) : item ? num(item.custoTotal) : 0;
     const custo = item || cg ? custoUn * q : 0;
     const mesmoPago = cg && Math.abs(num(cg.pago) - pago) < 0.01;
-    let lucro = null;
-    if (mesmoPago) lucro = cg.lucro == null ? null : num(cg.lucro);
-    else if (item) {
-      if (canal) {
-        const cfg = cfgDoProduto ? cfgDoProduto(item.produtoId || (id.startsWith("p:") ? id.slice(2) : null)) : null;
-        const lu = lucroNoPreco(canal, pago / q, custoUn, num(item.peso), cfg);
-        lucro = lu != null ? lu * q : null;
-      } else lucro = pago - custo;
-    }
     // skuExato = o SKU do pedido é o do item (ou o de uma opção de anúncio com vários itens);
     // false = ligado só pela regra do "começo do SKU" (aviso em Atualizar dados).
     const skuExato = !item0 ? null : !!(op && porId.has(op.itemId)) || normSku(p.sku) === normSku(item0.sku);
@@ -373,9 +364,12 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
       const tot = pagoPorOrdem.get(ordem);
       afiliado = tot > 0 ? (afiliados.get(ordem) * pago) / tot : 0;
       recebe -= afiliado;
-      if (lucro != null) lucro -= afiliado;
     }
-    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: cg?.partes || null };
+    // Lucro = a conta ÚNICA do app (lucroDaLinha em resumoLoja.js, 07/12/2026): pago −
+    // plataformas − imposto − custo (brinde R$ 0 desconta o custo; sem SKU cadastrado,
+    // sem custo). Assim Resultado, Por produto, Curva ABC, relatórios e Afiliados batem.
+    const lucro = pago - Math.max(0, pago - recebe) - imposto - custo;
+    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: cg?.partes?.pv === 2 ? cg.partes : null };
   });
 }
 
@@ -469,8 +463,8 @@ export function agruparPorItem(linhas, { itens, porPai = false }) {
     const g = m.get(k) || { chave: k, item, nome: item?.nome || l.descricao || l.sku, sku: porPai ? item?.sku || l.sku : l.item?.sku || l.sku, qtd: 0, valor: 0, lucro: 0, semLucro: false, plataformas: new Set(), pedidos: new Set(), linhas: [] };
     g.qtd += l.q * (porPai && l.id_item?.startsWith("v:") ? num(l.item.quantidade || l.item.pecas) || 1 : 1);
     g.valor += l.pago;
-    if (l.lucro == null) g.semLucro = true;
-    else g.lucro += l.lucro;
+    if (!l.item) g.semLucro = true; // sem SKU cadastrado: lucro sem o custo
+    g.lucro += l.lucro || 0;
     g.plataformas.add(l.origem === "fisico" ? "fisico" : l.plataforma || "olist");
     g.pedidos.add(l.pedido);
     g.linhas.push(l);

@@ -157,7 +157,7 @@ export default function CompararPeriodos() {
       <div className="panel">
         <h3>
           Comparar períodos
-          <Ajuda texto="Escolha dois períodos (ou um atalho) e veja lado a lado: pedidos, unidades, faturamento, lucro (antes do Ads, custo e taxas de hoje) e ticket médio. O gráfico alinha os dois pelo 1º dia/semana de cada um. Dá pra filtrar por canal ou produto." />
+          <Ajuda texto="Escolha dois períodos (ou um atalho) e veja lado a lado: pedidos, unidades, faturamento, lucro (antes do Ads, custo e taxas do dia de cada venda) e ticket médio. O gráfico alinha os dois pelo 1º dia/semana de cada um. Dá pra filtrar por canal ou produto." />
         </h3>
         <div className="pa-corpo">
           <div className="toolbar">

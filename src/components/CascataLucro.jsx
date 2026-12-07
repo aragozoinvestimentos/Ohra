@@ -374,7 +374,7 @@ function guardadoNoCaixa(d) {
   const temLuz = (d.fixas || []).some((f) => f.categoria === "energia" || /luz|energia/i.test(f.descricao || ""));
   const itens = [
     ["máquina (fundo da próxima impressora)", pt.maquina],
-    ["reserva de falhas, manutenção e acabamento", pt.reserva],
+    ["reserva de manutenção e acabamento", pt.reserva],
     ...(temLuz ? [] : [["energia (sem conta de luz lançada)", pt.energia]]),
   ].filter(([, v]) => v >= 0.5);
   return { total: itens.reduce((s, [, v]) => s + v, 0), partes: itens.map(([r, v]) => `${BRL(v)} de ${r}`) };
@@ -384,11 +384,11 @@ function PartesCusto({ d, t }) {
   const pt = d.partes;
   if (!pt) return null;
   const linhas = [
-    ["Material e embalagem", pt.material, "o que você recompra (filamento, consumíveis, embalagem)"],
+    ["Material e embalagem", pt.material, "o que você recompra (filamento, falhas, consumíveis, embalagem)"],
     ["Produtos de revenda", pt.revenda, "custo de compra"],
     ["Energia", pt.energia, "luz da impressora"],
     ["Máquina", pt.maquina, "fundo da próxima impressora — não sai do caixa"],
-    ["Reserva", pt.reserva, "falhas, manutenção e acabamento — só sai quando acontece"],
+    ["Reserva", pt.reserva, "manutenção e acabamento — só sai quando acontece"],
     ["Frete e outros", pt.frete, ""],
     ["Sem detalhamento", pt.semParte, "itens sem as partes guardadas"],
   ].filter(([, v]) => v >= 0.01);

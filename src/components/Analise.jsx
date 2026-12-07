@@ -1,12 +1,10 @@
-import { useEffect, useMemo } from "react";
-import { useOpcaoDoSku, useDespesasAfiliado } from "../hooks/useVendasReais.js";
+import { useEffect } from "react";
 import { trocarSubAba, useSubAba } from "../lib/subAbas.js";
 import { pegarPedido } from "../lib/navegar.js";
 import { useEscada } from "../hooks/useEscada.js";
 import { useCrescimento } from "../hooks/useCrescimento.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { useCatalogo } from "../hooks/useCatalogo.js";
-import { enriquecer } from "../lib/pedidos.js";
 import { hojeSP } from "../lib/datas.js";
 import AnaliseABC from "./AnaliseABC.jsx";
 import AnaliseEvolucao from "./AnaliseEvolucao.jsx";
@@ -32,9 +30,9 @@ export default function Analise({ onToast }) {
     window.addEventListener("ohra:ir-para", ouvir);
     return () => window.removeEventListener("ohra:ir-para", ouvir);
   }, []);
-  const opcaoDoSku = useOpcaoDoSku(esc.itens, esc.precos);
-  const despAf = useDespesasAfiliado(ped.importacoes);
-  const linhas = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku, afiliados: despAf }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku, despAf]);
+  // A MESMA leitura das vendas do app inteiro (useVendasReais via useCrescimento — custo
+  // congelado, embalagem do canal, opções de anúncio, afiliados), 07/12/2026.
+  const linhas = cres.pedidosValidos || [];
 
   if (!ped.disponivel)
     return (

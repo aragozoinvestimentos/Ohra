@@ -2322,3 +2322,21 @@ describe("venda congelada no dia em que entrou", () => {
     expect(s).toMatchObject({ material: 6, maquina: 1, reserva: 0.6, energia: 0.4, semParte: 4 });
   });
 });
+
+describe("lucro da venda: uma conta só no app (07/12/2026)", () => {
+  it("brinde de R$ 0 desconta o custo e bate com lucroDaLinha", async () => {
+    const { enriquecer } = await import("../src/lib/pedidos.js");
+    const { lucroDaLinha } = await import("../src/lib/resumoLoja.js");
+    const canal = { id: "c1", tipo: "custom", nome: "Loja", imposto_pct: 0.06, custos_fixos_pct: 0 };
+    const itens = [{ id: "p:a", custoTotal: 4, peso: 0 }];
+    const ls = enriquecer(
+      [
+        { pedido: "O1", canal_id: "c1", item_tipo: "produto", item_id: "a", quantidade: 1, valor_unitario: 20, situacao: "Entregue" },
+        { pedido: "O1", canal_id: "c1", item_tipo: "produto", item_id: "a", quantidade: 1, valor_unitario: 0, situacao: "Entregue" },
+      ],
+      { itens, canais: [canal] }
+    );
+    for (const l of ls) expect(l.lucro).toBeCloseTo(lucroDaLinha(l), 6);
+    expect(ls[1].lucro).toBeCloseTo(-4, 6);
+  });
+});

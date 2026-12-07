@@ -1139,7 +1139,7 @@ export default function CentralImportacao({ esc, ped, linhas, linhasAds, cres, h
           <div><b>1× por semana (≈ 5 min)</b>O arquivo de pedidos da Olist (um só, com todas as plataformas) + os relatórios de anúncio dela (Shopee: Desempenho e Ads). E as avaliações de quem vendeu (bloco Avaliações). As semanas da Rampa e do Ads se montam sozinhas.</div>
           <div><b>A cada 3 dias</b>Só o relatório de Ads de cada plataforma com Ads ligado (Shopee hoje).</div>
           <div><b>Venda física</b>Quando vender: “+ Registrar venda física”.</div>
-          <div><b>O app faz sozinho</b>Ignora pedido repetido, separa cancelados, liga pelo SKU, lança no caixa e calcula o lucro com as taxas e o custo de hoje. Nome, CPF, endereço e telefone do cliente são ignorados.</div>
+          <div><b>O app faz sozinho</b>Ignora pedido repetido, separa cancelados, liga pelo SKU, lança no caixa e calcula o lucro com as taxas e o custo do dia (fica guardado na venda). Nome, CPF, endereço e telefone do cliente são ignorados.</div>
         </div>
       </div>
 

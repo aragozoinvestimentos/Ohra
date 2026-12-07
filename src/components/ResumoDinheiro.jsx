@@ -234,7 +234,7 @@ export default function ResumoDinheiro({ lancamentos, resumoCart, hoje, saldoDeA
                 <tr>
                   <td>
                     + Diferença de tempo
-                    <Ajuda texto="O lucro conta a venda e o custo no dia da venda, com o custo de hoje; o caixa conta quando o dinheiro entra e sai. Entram aqui: Ads pago por recarga (o lucro desconta o gasto dos CSVs), material comprado antes ou depois de vender, vendas ainda a liberar, contas fixas do mês que ainda não foram pagas e vendas lançadas à mão no caixa." />
+                    <Ajuda texto="O lucro conta a venda e o custo no dia da venda (cada venda guarda o custo daquele dia); o caixa conta quando o dinheiro entra e sai. Entram aqui: Ads pago por recarga (o lucro desconta o gasto dos CSVs), material comprado antes ou depois de vender, vendas ainda a liberar, contas fixas do mês que ainda não foram pagas e vendas lançadas à mão no caixa." />
                   </td>
                   <td className="num">{BRL(ponte.tempo)}</td>
                 </tr>

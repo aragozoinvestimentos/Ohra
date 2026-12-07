@@ -280,7 +280,7 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
           )}
           <div className="field">
             <label>
-              Acumular por <Ajuda texto="Lucro (recomendado): o que sobra de verdade, já sem taxas e custo de hoje. Lucro por hora de impressora: bom pra decidir o que imprimir quando a farm está cheia." />
+              Acumular por <Ajuda texto="Lucro (recomendado): o que sobra de verdade, já sem taxas e custo (o do dia de cada venda). Lucro por hora de impressora: bom pra decidir o que imprimir quando a farm está cheia." />
             </label>
             <select value={f.crit} onChange={set("crit")}>
               <option value="lucro">Lucro (recomendado)</option>
@@ -328,7 +328,7 @@ export default function AnaliseABC({ esc, cres, linhas, hoje, farmConfig, onToas
 
       <div className="panel">
         <h3>
-          Produtos <span className="dir">valor vendido = o que os clientes pagaram (rampa, promo e cupom já dentro) · lucro com custo e taxas de hoje</span>
+          Produtos <span className="dir">valor vendido = o que os clientes pagaram (rampa, promo e cupom já dentro) · lucro com o custo e as taxas do dia de cada venda</span>
         </h3>
         <div className="table-wrap">
           <table>

@@ -107,7 +107,7 @@ export default function AnaliseDiagnostico() {
           <span className="h3-contagem">
             {nomeMes(mes)} até {dm(liq.ate)} · {nomeMes(liqAnt.mes)} inteiro ao lado
           </span>{" "}
-          <Ajuda texto="A MESMA conta de Dinheiro → Resultado (Do faturamento ao lucro). Faturado = o que os clientes pagaram (pedidos importados). Lucro bruto = depois das taxas, impostos e de repor o produto (custo de hoje). Depois do Ads = menos o gasto de Ads (inclui a GMV Max da Loja). Sobrou pra você = menos as contas fixas do mês. Sem conta fixa cadastrada, fica como dado insuficiente." />
+          <Ajuda texto="A MESMA conta de Dinheiro → Resultado (Do faturamento ao lucro). Faturado = o que os clientes pagaram (pedidos importados). Lucro bruto = depois das taxas, impostos e de repor o produto (o custo do dia de cada venda). Depois do Ads = menos o gasto de Ads (inclui a GMV Max da Loja). Sobrou pra você = menos as contas fixas do mês. Sem conta fixa cadastrada, fica como dado insuficiente." />
           <button type="button" className="link-btn" style={{ margin: "0 0 0 8px" }} onClick={() => irParaAba("resumoMes")}>
             ver a conta inteira →
           </button>

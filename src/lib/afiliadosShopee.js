@@ -189,8 +189,8 @@ export function resultadoAfiliadosReal({ conversoes = [], pedidos = [], de = nul
       x.unidades += Number(p.q) || 0;
       x.compra += a.compra * fr;
       x.despesas += a.despesas * fr;
-      if (p.lucro == null) x.semLucro = true;
-      else {
+      if (!p.item) x.semLucro = true;
+      {
         x.lucroDepois += Number(p.lucro) || 0;
         x.lucroAntes += (Number(p.lucro) || 0) + (Number(p.afiliado) || 0);
       }

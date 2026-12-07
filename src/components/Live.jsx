@@ -1,11 +1,9 @@
 import { useCallback, useMemo } from "react";
-import { useOpcaoDoSku, useDespesasAfiliado } from "../hooks/useVendasReais.js";
 import { useSubAba, trocarSubAba } from "../lib/subAbas.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useEscada } from "../hooks/useEscada.js";
-import { usePedidos } from "../hooks/usePedidos.js";
 import { useLives } from "../hooks/useLives.js";
-import { enriquecer } from "../lib/pedidos.js";
+import { useCrescimento } from "../hooks/useCrescimento.js";
 import { calcularAnuncio, descontoDoItem } from "../lib/escada.js";
 import { riscadoFixoDe } from "../lib/rampaAnuncio.js";
 import { SUBABAS_LIVE, PLATAFORMAS_LIVE } from "../lib/liveTexto.js";
@@ -23,12 +21,12 @@ export default function Live({ onToast }) {
   const [sub] = useSubAba("ohra:live-sub", "planejar", SUBABAS_LIVE);
   const [atualId, setAtualId] = useSubAba(`ohra:live-atual:${lojaId || "sem"}`, "");
   const esc = useEscada();
-  const ped = usePedidos();
+  const cres = useCrescimento();
   const lv = useLives();
   const canaisLive = useMemo(() => (esc.canais || []).filter((c) => PLATAFORMAS_LIVE.includes(c.tipo)), [esc.canais]);
-  const opcaoDoSku = useOpcaoDoSku(esc.itens, esc.precos);
-  const despAf = useDespesasAfiliado(ped.importacoes);
-  const linhasPedidos = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku, afiliados: despAf }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku, despAf]);
+  // A MESMA leitura das vendas do app inteiro (useVendasReais via useCrescimento — custo
+  // congelado, embalagem do canal, opções de anúncio, afiliados), 07/12/2026.
+  const linhasPedidos = cres.pedidosValidos || [];
 
   const cfgDe = useCallback(
     (p) => {

@@ -14,6 +14,9 @@ import { useEscada } from "../hooks/useEscada.js";
 import { useMargemDesejada } from "../hooks/useMargemDesejada.js";
 import { useRampas } from "../hooks/useRampas.js";
 import AvisoRampa from "./AvisoRampa.jsx";
+import { useCrescimento } from "../hooks/useCrescimento.js";
+import { useLancamentosCaixa } from "../hooks/useLancamentosCaixa.js";
+import { cascataDoPeriodo } from "../lib/resumoLoja.js";
 
 const MESES_PT = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -41,6 +44,8 @@ export default function Metas({ onToast }) {
   const margemLoja = useMargemDesejada();
   const { rampas } = useRampas();
   const { lojaId } = useLoja();
+  const cres = useCrescimento();
+  const lancCaixa = useLancamentosCaixa();
   // Sem Supabase configurado não há nada pra carregar — inicializa já como
   // "não carregando" nesse caso (em vez de sincronizar isso depois, num
   // useEffect, o que dispara um segundo render à toa logo de cara).
@@ -238,7 +243,18 @@ export default function Metas({ onToast }) {
 
   // Faturamento real = vendas/encomendas recebidas no mês; resultado real =
   // tudo que entrou − tudo que saiu (sem saldo inicial/aporte, que não são venda).
-  const { faturamento: faturamentoReal, resultado: resultadoReal } = realDoMes(caixaMes || [], mesAtual);
+  // A MESMA conta do "Estou ganhando?" (07/12/2026): faturado dos pedidos e "Sobrou
+  // pra você" (depois do Ads e das contas fixas). O caixa fica só como informação.
+  const { faturamento: caixaFat, resultado: caixaRes } = realDoMes(caixaMes || [], mesAtual);
+  const fimMes = (() => {
+    const [a, m] = mesAtual.split("-").map(Number);
+    const d = new Date(a, m, 0).getDate();
+    return `${mesAtual}-${String(d).padStart(2, "0")}`;
+  })();
+  const hojeM = hojeSP();
+  const realMes = cascataDoPeriodo({ pedidos: cres.pedidosValidos || [], linhasAds: cres.linhasAds, lancamentos: lancCaixa.lancamentos || [], de: `${mesAtual}-01`, ate: fimMes < hojeM ? fimMes : hojeM }).total;
+  const faturamentoReal = realMes.pago;
+  const resultadoReal = realMes.liquido != null ? realMes.liquido : realMes.depoisAds;
   const pctDe = (v, meta) => (meta > 0 ? ` · ${Math.round((v / meta) * 100)}% da meta` : "");
 
   return (
@@ -249,7 +265,7 @@ export default function Metas({ onToast }) {
         {
           label: `Meta de faturamento`,
           valor: faturamentoObjetivoNum > 0 ? BRL(faturamentoObjetivoNum) : "—",
-          sub: caixaMes ? `real no caixa: ${BRL(faturamentoReal)}${pctDe(faturamentoReal, faturamentoObjetivoNum)}` : mesLabel,
+          sub: `faturado no mês: ${BRL(faturamentoReal)}${pctDe(faturamentoReal, faturamentoObjetivoNum)}${caixaMes ? ` · no caixa: ${BRL(caixaFat)}` : ""}`,
         },
         {
           label: "Faturamento simulado",
@@ -260,7 +276,7 @@ export default function Metas({ onToast }) {
         {
           label: "Meta de lucro líquido",
           valor: lucroObjetivoNum > 0 ? BRL(lucroObjetivoNum) : "—",
-          sub: caixaMes ? `resultado real no caixa: ${BRL(resultadoReal)}${pctDe(resultadoReal, lucroObjetivoNum)}` : mesLabel,
+          sub: `sobrou pra você: ${BRL(resultadoReal)}${pctDe(resultadoReal, lucroObjetivoNum)}${caixaMes ? ` · caixa (entradas − saídas): ${BRL(caixaRes)}` : ""}`,
         },
         {
           label: "Lucro simulado",

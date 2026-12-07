@@ -1,9 +1,6 @@
-import { useMemo } from "react";
-import { useOpcaoDoSku, useDespesasAfiliado } from "../hooks/useVendasReais.js";
 import { useEscada } from "../hooks/useEscada.js";
 import { useCrescimento } from "../hooks/useCrescimento.js";
 import { usePedidos } from "../hooks/usePedidos.js";
-import { enriquecer } from "../lib/pedidos.js";
 import { hojeSP } from "../lib/datas.js";
 import CentralImportacao from "./CentralImportacao.jsx";
 import AvisosDaTela from "./AvisosDaTela.jsx";
@@ -20,9 +17,9 @@ export default function AtualizarDados({ onToast }) {
   const hoje = hojeSP();
   // Sub-abas no cabeçalho (31/10/2026): Importar · Últimas importações.
   const [vista] = useSubAba("ohra:importar-sub", "importar", ["importar", "historico"]);
-  const opcaoDoSku = useOpcaoDoSku(esc.itens, esc.precos);
-  const despAf = useDespesasAfiliado(ped.importacoes);
-  const linhas = useMemo(() => enriquecer(ped.pedidos, { itens: esc.itens, canais: esc.canais, cfgDoProduto: esc.cfgDoProduto, opcaoDoSku, afiliados: despAf }), [ped.pedidos, esc.itens, esc.canais, esc.cfgDoProduto, opcaoDoSku, despAf]);
+  // A MESMA leitura das vendas do app inteiro (useVendasReais via useCrescimento — custo
+  // congelado, embalagem do canal, opções de anúncio, afiliados), 07/12/2026.
+  const linhas = cres.pedidosValidos || [];
   return (
     <>
       {vista === "importar" && <AvisosDaTela chaves={["importar", "analise:importar"]} onToast={onToast} />}
