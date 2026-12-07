@@ -18,7 +18,7 @@ import { equilibrioDoGrupo, estadoRampaGrupo, itensSoNoGrupo, mixDoGrupo, opcoes
 import { gruposPorItem, idGrupo, idDoItemOpcao, opcoesDoGrupo } from "../lib/anunciosGrupo.js";
 import { useCatalogo } from "./useCatalogo.js";
 import { lucroNoPreco, lucroMinimoAceitavel } from "../lib/escada.js";
-import { DIAS_SOBRA, sobraPorVenda } from "../lib/sobraVenda.js";
+import { DIAS_SOBRA, sobraPorVenda, sobraNaEspera } from "../lib/sobraVenda.js";
 import { itemTipoDoId } from "../lib/variacoes.js";
 import { canalDireto } from "../lib/canais.js";
 import { useVendasReais } from "./useVendasReais.js";
@@ -960,7 +960,7 @@ function useCalculoCrescimento() {
       ...b,
       av: avDaVolta(avDoLimitado(aplicarCrescer(avaliarAds({ tetoAuto: (ret) => anuncioSePaga({ retorno: ret, ...medidorDe(b) }), efeito: b.efeito, preco: b.precoAds, lucro: b.lucroAds, lucroEm: b.lucroEm, semanas: b.semanas, periodos: b.periodos, anuncio: (b.rampa || b.rampaGrupo)?.est.anuncio || (b.umaEstrela ? { titulo: "Uma única avaliação, e ela é de 1★", porOnde: "recriar o anúncio do zero (o Luan: \"essa avaliação mata o anúncio\")" } : null), hoje, regras: regrasA, tetoLoja: ignorarTeto?.[b.chave] ? null : teto, sazonal: b.sazonal, capacidadeDia: b.capacidadeDia, classe: classes[b.chave] || null, margemMin: num(cfgDoProduto(b.tipo === "produto" ? b.id : null)?.margemMin) || null }), b.crescer), b.limitado), b.limitado?.volta),
       tetoIgnorado: !!ignorarTeto?.[b.chave],
-    })).map((b) => {
+    })).map((b) => ({ ...b, sobra: sobraNaEspera(b.sobra, b.av, !!b.limitado?.ativo || voltaEmEspera(b.limitado?.volta)) })).map((b) => {
       // Anda quem tem espaço: os dois juntos, o Ads esperando o preço, ou voltar o suspeito.
       if (!b.otimizar?.estado || b.limitado?.ativo || voltaEmEspera(b.limitado?.volta)) return b;
       const c = combinarPrecoEAds({ av: b.av, estado: b.otimizar.estado, periodo: b.av?.ativo || periodoLigadoDe(b) });

@@ -37,10 +37,25 @@ export function sobraPorVenda({ porItem = [], principalId = null, ads = {}, mini
   let estado = "ok";
   // Só avisa quando o Ads é que leva a sobra (sem Ads, o aviso de preço já cuida) e com dado suficiente.
   if (!adsDesconhecido && vendas >= MIN_VENDAS_SOBRA && adsVenda > 0.005) {
+    // 08/12/2026 (Gustavo): sobra positiva não é aviso — o Ads se paga. Só o prejuízo
+    // depois do Ads avisa; o lucro mínimo fica no PREÇO (sem Ads), não aqui.
     if (sobra <= 0) estado = "resolver";
-    else if (sobra < (Number(minimo) || 0) - 0.004) estado = "atencao";
   }
   return { vendas, adsVenda: r2(adsVenda), adsProprio: r2(adsProprio), adsGmv: r2(adsGmv), itens, total, decide, principal: prin || null, sobra: r2(sobra), minimo: r2(Number(minimo) || 0), estado, adsDesconhecido };
 }
 
 export const brlSobra = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+// Situações do Ads em que o app ainda está esperando pra julgar (aprendizado, conferência,
+// pausa, anúncio limitado/voltando): o vermelho da sobra espera junto. As regras de 3 dias
+// do Ads (dia 3 sem venda, Ads no prejuízo) continuam no próprio Ads.
+export const ADS_EM_ESPERA = new Set(["aprendendo", "auto-aprendendo", "confirmando", "teste", "conferir-dia3", "dia3-noite", "pausado", "pausado-ciclo", "despausar", "aguardar-pedidos", "voltando", "limitado"]);
+
+/** A sobra com o vermelho segurado enquanto o Ads espera (ou quando o próprio Ads já avisa). */
+export function sobraNaEspera(sobra, av, emEsperaAnuncio = false) {
+  if (!sobra || sobra.estado !== "resolver") return sobra;
+  const ch = av?.chave || null;
+  if (emEsperaAnuncio || ADS_EM_ESPERA.has(ch)) return { ...sobra, estado: "ok", espera: ch || "anuncio" };
+  if (av?.estado === "resolver") return { ...sobra, estado: "ok", espera: "ads-avisa" };
+  return sobra;
+}

@@ -9,7 +9,6 @@
 // Cada diagnóstico: { chave, tipo: "problema"|"hipotese"|"oportunidade"|"insuficiente",
 //   estado: resolver|atencao|oportunidade|info, titulo, evidencia: [..], impacto,
 //   acao, como: [..], ir: { aba, pedido }, rotulo, reavaliar, sucesso }
-import { lucroMinimoAceitavel } from "./escada.js";
 
 const num = (v) => Number(v) || 0;
 const pct = (v) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0).replace(".", ",")}%`;
@@ -233,29 +232,8 @@ export function diagnosticoDoAnuncio({ l, d, ref, cfg, sazonal = null, v7 = 0, v
     });
   }
 
-  // ---- Ads: ROAS acima do equilíbrio, mas lucro depois do Ads abaixo do mínimo ----
-  const n = l.adsNum;
-  if (n && n.roas != null && n.vendas > 0 && lucro != null && preco) {
-    const eq = l.ads?.av?.empate ?? null;
-    const porVenda = n.gasto / n.vendas;
-    const sobra = lucro - porVenda;
-    const min = lucroMinimoAceitavel(preco, cfg);
-    if (eq != null && n.roas >= eq && sobra < min)
-      out.push({
-        chave: "roas-lucro",
-        tipo: "problema",
-        estado: "atencao",
-        titulo: "Ads se paga, mas o lucro que sobra é pouco",
-        evidencia: [`ROAS ${n.roas.toFixed(1).replace(".", ",")} (equilíbrio ${eq.toFixed(1).replace(".", ",")})`, `lucro ${brl(lucro)} − Ads ${brl(porVenda)} por venda = ${brl(sobra)}`, `mínimo aceitável: ${brl(min)}`],
-        impacto: "Faturamento sobe, mas cada venda via Ads deixa menos que o seu mínimo.",
-        acao: "Priorize o lucro: suba a meta de ROAS ou revise preço, custo e descontos acumulados.",
-        como: ["Ads: suba a meta de ROAS (a Shopee entrega com custo por venda menor)", "Confira se promo + cupom não estão somando demais", "Revise o custo (filamento, embalagem)"],
-        ir: irAds,
-        rotulo: "Ver Ads do anúncio",
-        reavaliar: "7 dias depois do ajuste",
-        sucesso: `lucro depois do Ads ≥ ${brl(min)} por venda`,
-      });
-  }
+  // (08/12/2026) Saiu o "Ads se paga, mas sobra pouco": com o Ads se pagando, sobrar
+  // menos que o mínimo não é problema — o Ads decide pela régua dele e o mínimo fica no preço.
 
   // ---- Vende muito e lucra pouco ----
   if (vendas30 >= R.volumeMin && lucro != null && preco && cfg) {

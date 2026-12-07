@@ -295,7 +295,7 @@ export default function PaginaProduto({ onToast, onEditar }) {
                     {l.ads?.sobra && (() => {
                       const sv = l.ads.sobra;
                       const s1 = sv.decide === "item" && sv.principal ? sv.principal.sobra : sv.total.sobra;
-                      const cor = s1 <= 0 ? "neg" : s1 < sv.minimo - 0.004 ? "baixo-min" : "pos";
+                      const cor = s1 <= 0 ? "neg" : "pos";
                       return (
                         <span className="muted-cel">
                           por venda: lucro {BRL(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)} − Ads {BRL(sv.adsVenda)} = <b className={cor}>sobra {s1 < 0 ? "−" : ""}{BRL(Math.abs(s1))}</b>

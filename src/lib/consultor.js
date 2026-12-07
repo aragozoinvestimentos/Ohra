@@ -467,8 +467,11 @@ export function sugerirConsultorias(ctx) {
   // 3) Ads comendo o lucro
   const s30 = somaPedidos(pedidos, d30, hoje);
   const ads30 = adsNoPeriodo(linhasAds, d30, hoje);
-  if (ads30 >= REGRAS.adsMin && s30.lucro > 0 && ads30 / s30.lucro >= REGRAS.adsPesado) {
-    const lista = adsPorAnuncio({ linhasAds, de: d30, ate: hoje, produtos, kitProdutos, lucroMedio: s30.unidades > 0 ? s30.lucro / s30.unidades : null });
+  // (08/12/2026, Gustavo) Ads levando boa parte do lucro não é problema se cada anúncio
+  // se paga — a proposta só aparece quando algum anúncio está com o Ads no PREJUÍZO.
+  const lista30 = ads30 >= REGRAS.adsMin && s30.lucro > 0 && ads30 / s30.lucro >= REGRAS.adsPesado ? adsPorAnuncio({ linhasAds, de: d30, ate: hoje, produtos, kitProdutos, lucroMedio: s30.unidades > 0 ? s30.lucro / s30.unidades : null }) : [];
+  if (lista30.some((x) => !x.loja && x.sobrou < 0)) {
+    const lista = lista30;
     const prej = lista.filter((x) => !x.loja && x.sobrou < 0);
     const pagam = lista.filter((x) => !x.loja && x.sobrou >= 0);
     const loja = lista.find((x) => x.loja);
@@ -483,9 +486,9 @@ export function sugerirConsultorias(ctx) {
       chave: `ads-pesado|${hoje.slice(0, 7)}`,
       sala: "comercial",
       tipo: "analise",
-      titulo: `O Ads está levando ${pct(ads30 / s30.lucro)} do lucro`,
+      titulo: `${prej.length} anúncio${prej.length === 1 ? "" : "s"} com o Ads no prejuízo (o Ads leva ${pct(ads30 / s30.lucro)} do lucro)`,
       viu: `Nos últimos 30 dias o Ads custou ${BRL(ads30)} pra ${BRL(s30.lucro)} de lucro antes do Ads. ${partes.join(" ")}`.trim(),
-      porque: "Acima de 40%, o Ads fica com a maior parte do que sobra das vendas.",
+      porque: "Os anúncios que se pagam estão bem; os que gastam mais do que o lucro que trazem puxam o resultado da loja pra baixo.",
       responderia: prej.length ? "Os anúncios no prejuízo estão listados acima (vendas via Ads só as pagas, lucro real dos pedidos). Os de época você pode segurar até perto da data; os outros, pause ou revise." : "Nenhum anúncio está no prejuízo sozinho — o peso vem da soma. Confira se dá pra reduzir os que mal se pagam.",
       ganho: prej.length ? `Pausar os que não são de época devolve ~${BRL(prej.filter((x) => !x.epoca).reduce((t, x) => t - x.sobrou, 0))} por mês.` : `Cortar o que não se paga pode devolver parte desses ${BRL(ads30)} por mês.`,
     });

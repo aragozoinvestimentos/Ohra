@@ -143,7 +143,7 @@ export default function Anuncios() {
                         {(() => {
                           const sv = l.ads?.sobra;
                           if (!sv) return <span className="muted-cel">—</span>;
-                          const cor = (v) => (v <= 0 ? "neg" : v < sv.minimo - 0.004 ? "baixo-min" : "");
+                          const cor = (v) => (v <= 0 ? "neg" : "");
                           const s1 = sv.decide === "item" && sv.principal ? sv.principal.sobra : sv.total.sobra;
                           return (
                             <>

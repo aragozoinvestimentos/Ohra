@@ -453,7 +453,7 @@ export function montarPendencias({
   // Sobra por venda depois de todo o Ads (30/11/2026, lib/sobraVenda.js decide; aqui só lê).
   for (const l of ads?.linhas || []) {
     const sv = l.sobra;
-    if (!sv || sv.estado === "ok" || l.limitado?.ativo) continue;
+    if (!sv || sv.estado !== "resolver" || l.limitado?.ativo) continue;
     const brlS = (v) => `${v < 0 ? "−" : ""}R$ ${Math.abs(v).toFixed(2).replace(".", ",")}`;
     const quem = sv.decide === "item" && sv.principal ? (l.tipo === "produto" ? "1 unidade" : "por venda") : "anúncio inteiro";
     const daGmv = sv.adsGmv > sv.adsProprio ? ` Quase todo o Ads vem da GMV Max da Loja (${brlS(sv.adsGmv)} em 30 dias).` : "";
@@ -464,8 +464,8 @@ export function montarPendencias({
       ordem: 2,
       tom: res ? "bad" : "warn",
       valor: res ? Math.abs(sv.sobra) * sv.vendas : null,
-      titulo: `${l.item.nome}: ${res ? "vendendo no prejuízo depois do Ads" : "quase no zero a zero depois do Ads"}`,
-      texto: `${l.canal.nome} · ${quem}: lucro ${brlS(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)} − Ads ${brlS(sv.adsVenda)} por venda = sobra ${brlS(sv.sobra)}${res ? "" : ` (seu mínimo é ${brlS(sv.minimo)})`}.${daGmv} Suba o preço pelo Otimizar${sv.adsGmv > 0 ? " ou tire o produto da GMV Max da Loja se ele não precisa dela pra vender" : ""}.`,
+      titulo: `${l.item.nome}: vendendo no prejuízo depois do Ads`,
+      texto: `${l.canal.nome} · ${quem}: lucro ${brlS(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)} − Ads ${brlS(sv.adsVenda)} por venda = sobra ${brlS(sv.sobra)}.${daGmv} Suba o preço pelo Otimizar${sv.adsGmv > 0 ? " ou tire o produto da GMV Max da Loja se ele não precisa dela pra vender" : ""}.`,
       ir: { aba: "anuncio", pedido: { itemId: l.item.id, canalId: l.canal.id, aba: "preco" } },
       rotulo: "Ver e subir o preço",
     });

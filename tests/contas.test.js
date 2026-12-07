@@ -1861,17 +1861,26 @@ describe("Otimizar pra quem vende pouco mas sempre", () => {
   });
 });
 
-import { sobraPorVenda } from "../src/lib/sobraVenda.js";
+import { sobraPorVenda, sobraNaEspera } from "../src/lib/sobraVenda.js";
 describe("sobra por venda depois de todo o Ads", () => {
-  it("Chaveiro: 1 un. lucro 2,10 − Ads 1,60 = 0,50 (abaixo do mínimo 1,50)", () => {
+  it("Chaveiro: 1 un. lucro 2,10 − Ads 1,60 = 0,50 (positivo = sem aviso, mesmo abaixo do mínimo)", () => {
     const porItem = [{ id: "p:1", nome: "1 un.", vendas: 18, lucro: 37.8 }, { id: "v:2", nome: "Kit 2", vendas: 4, lucro: 21.2 }, { id: "v:3", nome: "Kit 3", vendas: 2, lucro: 15.8 }];
     const s = sobraPorVenda({ porItem, principalId: "p:1", ads: { proprio: 0, gmv: 38.4 }, minimo: 1.5 });
     expect(s.adsVenda).toBe(1.6);
     expect(s.sobra).toBe(0.5);
-    expect(s.estado).toBe("atencao");
+    expect(s.estado).toBe("ok");
     expect(s.total.sobra).toBeCloseTo(1.52, 2);
     expect(sobraPorVenda({ porItem, principalId: "p:1", ads: { proprio: 0, gmv: 60 }, minimo: 1.5 }).estado).toBe("resolver");
     expect(sobraPorVenda({ porItem, principalId: "p:1", ads: {}, minimo: 1.5 }).estado).toBe("ok"); // sem Ads: o aviso de preço cuida
+  });
+  it("vermelho espera o Ads (aprendizado, limitado) e não repete aviso do próprio Ads", () => {
+    const porItem = [{ id: "p:1", nome: "1 un.", vendas: 18, lucro: 37.8 }];
+    const s = sobraPorVenda({ porItem, principalId: "p:1", ads: { proprio: 60, gmv: 0 }, minimo: 1.5 });
+    expect(s.estado).toBe("resolver");
+    expect(sobraNaEspera(s, { chave: "aprendendo", estado: "decisao" }).estado).toBe("ok");
+    expect(sobraNaEspera(s, { chave: "manter", estado: "ok" }, true).estado).toBe("ok"); // limitado/voltando
+    expect(sobraNaEspera(s, { chave: "pausar", estado: "resolver" }).estado).toBe("ok"); // o Ads já avisa
+    expect(sobraNaEspera(s, { chave: "manter", estado: "ok" }).estado).toBe("resolver");
   });
 });
 
@@ -2454,7 +2463,7 @@ describe("acertos do custo (08/12/2026)", () => {
   });
   it("falha por produto acima da reserva", () => {
     const produtos = [{ id: "a", nome: "A", pecas_por_impressao: 1, producao_detalhe: { falhasPct: 15 } }];
-    const pedidos = Array.from({ length: 20 }, (_, i) => ({ valido: true, data: "2026-12-06", q: 1, item: { id: "p:a" } }));
+    const pedidos = Array.from({ length: 20 }, () => ({ valido: true, data: "2026-12-06", q: 1, item: { id: "p:a" } }));
     const regs = Array.from({ length: 5 }, () => ({ status: "falha", criado_em: "2026-12-07T15:00:00Z", produto_id: "a", custo_lote_estimado: 2 }));
     const [x] = taxaPorProduto({ registros: regs, pedidos, produtos, hoje: "2026-12-10" });
     expect(x.taxaPct).toBe(20);

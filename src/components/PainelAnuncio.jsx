@@ -326,7 +326,7 @@ function irPara(ir, irAba) {
 
 // Sobra por venda depois de todo o Ads (30/11/2026, lib/sobraVenda.js).
 const brlS = (v) => `${v < 0 ? "−" : ""}${BRL(Math.abs(v))}`;
-const corSobra = (sv, v) => (v <= 0 ? "neg" : v < sv.minimo - 0.004 ? "baixo-min" : "pos");
+const corSobra = (sv, v) => (v <= 0 ? "neg" : "pos");
 function LinhaSobra({ sv, irAba }) {
   if (!sv) return null;
   const quem = sv.decide === "item" && sv.principal ? sv.principal : null;
@@ -340,7 +340,7 @@ function LinhaSobra({ sv, irAba }) {
         </span>{" "}
         <span className="muted-cel">
           {quem ? `${quem.nome}: ` : "anúncio inteiro: "}lucro {brlS(lucroV)} − Ads {brlS(sv.adsVenda)} (próprio {BRL(sv.adsProprio)} + GMV Max da Loja {BRL(sv.adsGmv)} em 30 dias) · {sv.vendas} venda{sv.vendas === 1 ? "" : "s"}
-          {sv.sobra < sv.minimo - 0.004 ? ` · abaixo do seu mínimo ${BRL(sv.minimo)}` : ""}
+          {sv.espera && sv.sobra <= 0 ? " · o app espera o Ads terminar de medir antes de avisar" : ""}
         </span>
       </td>
     </tr>
