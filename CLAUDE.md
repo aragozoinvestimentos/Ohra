@@ -830,6 +830,11 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - Contas fixas: mês com a ocorrência CONFIRMADA no Caixa usa o valor confirmado (editar o modelo não muda o passado).
 - Continuam AO VIVO de propósito (são decisão, não resultado): preço sugerido, mínimo, Rampa, Ads, alertas de preço salvo. Vendas orgânicas antigas (à mão, Vendas do mês) e semanas estimadas antigas seguem com o custo de hoje (legado).
 
+## Relatório Ads do mês — cruzamento (07/12/2026, aprovado pelo Gustavo, sem SQL)
+
+- Motivo: o relatório de novembro dizia "sobrou R$ 251" enquanto o "Estou ganhando?" dava prejuízo — a GMV Max da Loja usava as vendas da Shopee sem corte (39,8 vendas com R$ 47) e podia contar de novo vendas já dadas ao Ads próprio do Conjunto/Presépio. A conta "gastou 500, voltou 505 = +5" já é a do app (o lucro das vendas do Ads está no lucro bruto e o Ads sai uma vez).
+- `relatorioAds` (relatorios.js): anúncios primeiro, GMV Max depois; GMV = vendas PAGAS do canal até a data do CSV MENOS as já creditadas a outro Ads (`creditado` por canal), com o lucro médio delas. Bloco "Conferência com o Estou ganhando?" = `cascataDoPeriodo` do mês (lucro bruto, Ads, sobrou) × lucro creditado ao Ads (⚠ se passar do lucro bruto). Colunas "O Ads trouxe a mais" e "Sobrou de verdade" (`vendasAMais` + `diasComAds`, PURAS: ritmo do anúncio nos dias SEM Ads — até 90 dias, desde a 1ª venda, mín. 7 dias — × dias com Ads no mês = o que viria de qualquer jeito; o resto é do Ads, nunca mais que as vendas via Ads; produto de época sai otimista) + KPI "Sobrou de verdade". GMV = "não dá pra separar".
+
 ## Metas com medalhas (07/12/2026, aprovado pela prévia "Metas da loja", sem SQL)
 
 - Menu próprio **Metas** (grupo Operação, depois de Dinheiro; aba `metas`, item `m-metas`) — saiu do "Estou ganhando?" (VistasResultado e `tambem`). A tela é `Medalhas.jsx` em cima e a antiga `Metas.jsx` (meta digitada + simulador) embaixo, com o título "Sua meta digitada e simulador".

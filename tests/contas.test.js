@@ -376,12 +376,12 @@ describe("Relatório de Ads com lucro real (26/10/2026)", () => {
     expect(chaveiro[1]).toBe("encerrado");
     expect(chaveiro[3]).toBe("2 (CSV 4)"); // só 2 pedidos pagos até o fim do CSV
     expect(chaveiro[5]).toBe(BRL(3.6)); // 2 × R$ 1,80 dos pedidos, não 4 × R$ 5 do preço de hoje
-    expect(chaveiro[8]).toBe("parado ✓");
+    expect(chaveiro[10]).toBe("parado ✓");
     const natal = t.find((l) => l[0].startsWith("Natal"));
     expect(natal[1]).toBe("ligado");
     expect(natal[5]).toBe(BRL(70)); // 5 × R$ 14 reais
     expect(natal[6]).toBe(BRL(20));
-    expect(natal[8]).toBe("manter");
+    expect(natal[10]).toBe("manter");
   });
 });
 
@@ -2389,5 +2389,38 @@ describe("medalhas do mês", () => {
     expect(a.semana.niv.k).toBe("ouro"); // 800 ≥ 770 (Prata da semana) → os dias que faltam valem o Ouro
     expect(a.lucro.valida).toBe(false);
     expect(a.sequencia.atual).toBe(8);
+  });
+});
+
+import { diasComAds, vendasAMais, relatorioAds } from "../src/lib/relatorios.js";
+describe("relatório de Ads — cruzamento (07/12/2026)", () => {
+  it("dias com Ads tiram as pausas", () => {
+    const d = diasComAds([{ inicio: "2026-11-01", fim: "2026-11-10", ajustes: [{ tipo: "pausa", data: "2026-11-03" }, { tipo: "volta", data: "2026-11-05" }] }], "2026-11-01", "2026-11-30");
+    expect(d.size).toBe(8); // 1,2,5..10
+    expect(d.has("2026-11-03")).toBe(false);
+  });
+  it("o Ads trouxe a mais = vendas com Ads − ritmo sem Ads", () => {
+    const ped = [];
+    for (let i = 1; i <= 31; i++) ped.push({ d: `2026-10-${String(i).padStart(2, "0")}`, q: 1 }); // 1/dia sem Ads
+    for (let i = 1; i <= 10; i++) ped.push({ d: `2026-11-${String(i).padStart(2, "0")}`, q: 3 }); // 3/dia com Ads
+    const dias = diasComAds([{ inicio: "2026-11-01", fim: "2026-11-10" }], "2026-08-01", "2026-11-10");
+    const r = vendasAMais({ pedidosDoAnuncio: ped, diasAds: dias, de: "2026-11-01", ate: "2026-11-10", ultimoDia: "2026-11-10", vendasViaAds: 30 });
+    expect(r.esperado).toBeCloseTo(10);
+    expect(r.aMais).toBeCloseTo(20);
+  });
+  it("GMV Max não conta de novo a venda já dada ao Ads do anúncio", () => {
+    const canal = { id: "c1", nome: "Shopee" };
+    const it = { id: "p:a", nome: "A" };
+    const pedidos = [
+      { valido: true, canal_id: "c1", data: "2026-11-05", q: 10, lucro: 100, pago: 300, item: it },
+      { valido: true, canal_id: "c1", data: "2026-11-06", q: 2, lucro: 20, pago: 60, item: { id: "p:b", nome: "B" } },
+    ];
+    const per = (vendas, gasto) => [{ inicio: "2026-11-01", parcial: { ate: "2026-11-06", gasto, vendas, cliques: 0 } }];
+    const linhasAds = { linhas: [{ tipo: "produto", id: "a", item: it, canal, periodos: per(10, 50), semanas: [] }], lojaLinha: { tipo: "loja", nome: "GMV", canal, periodos: per(12, 10), semanas: [] } };
+    const rel = relatorioAds({ linhasAds, hoje: "2026-12-07", pedidos, anuncioDoPedido: (p) => (p.item.id === "p:a" ? { tipo: "produto", id: "a" } : null) }, "2026-11");
+    const tab = rel.blocos.find((b) => b.tipo === "tabela");
+    const gmv = tab.linhas.find((l) => l[0].startsWith("GMV"));
+    expect(gmv[3]).toContain("2"); // só as 2 vendas não creditadas (CSV 12)
+    expect(gmv[5]).toMatch(/20,00/);
   });
 });

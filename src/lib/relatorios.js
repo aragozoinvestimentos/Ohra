@@ -202,14 +202,79 @@ function situacaoHoje(periodos, hoje) {
   return lig.some((p) => !pausasDoPeriodo(p, hoje).pausado) ? "ligado" : "pausado";
 }
 
+// Dias em que o Ads do anúncio estava rodando (período ligado, fora das pausas),
+// entre de e ate. Período sem fim = até `ate`.
+export function diasComAds(periodos, de, ate) {
+  const dias = new Set();
+  for (const p of periodos || []) {
+    const ini = String(p?.inicio || "").slice(0, 10);
+    if (!ini) continue;
+    const fim = p.fim ? String(p.fim).slice(0, 10) : ate;
+    const pausas = [];
+    let desde = null;
+    for (const a of Array.isArray(p.ajustes) ? p.ajustes : []) {
+      if (a?.tipo === "pausa" && !desde) desde = String(a.data).slice(0, 10);
+      else if (a?.tipo === "volta" && desde) {
+        pausas.push([desde, String(a.data).slice(0, 10)]);
+        desde = null;
+      }
+    }
+    if (desde) pausas.push([desde, "9999-12-31"]);
+    for (let d = ini < de ? de : ini; d <= (fim > ate ? ate : fim); d = somarDias(d, 1)) {
+      if (pausas.some(([a, b]) => d >= a && d < b)) continue;
+      dias.add(d);
+    }
+  }
+  return dias;
+}
+
+export const DIAS_BASE_ORGANICO = 90;
+export const MIN_DIAS_SEM_ADS = 7;
+
+// "O Ads trouxe a mais" (07/12/2026, aprovado pelo Gustavo): o ritmo do anúncio nos
+// dias SEM Ads (até 90 dias antes, desde a 1ª venda dele, só dias cobertos pelos
+// pedidos) × os dias com Ads no mês = o que viria de qualquer jeito. O que passou
+// disso é o que o Ads trouxe a mais (nunca mais que as vendas via Ads).
+// Pedidos do anúncio: [{ d, q }]. → { semAdsDia, diasSemAds, esperado, aMais } | null.
+export function vendasAMais({ pedidosDoAnuncio, diasAds, de, ate, ultimoDia, vendasViaAds }) {
+  const fim = ultimoDia && ultimoDia < ate ? ultimoDia : ate;
+  const primeira = (pedidosDoAnuncio || []).reduce((m, p) => (!m || p.d < m ? p.d : m), null);
+  if (!primeira) return null;
+  let ini = somarDias(fim, -DIAS_BASE_ORGANICO);
+  if (primeira > ini) ini = primeira;
+  const porDia = new Map();
+  for (const p of pedidosDoAnuncio) porDia.set(p.d, (porDia.get(p.d) || 0) + num(p.q));
+  let diasSem = 0, unSem = 0, diasCom = 0, unCom = 0;
+  for (let d = ini; d <= fim; d = somarDias(d, 1)) {
+    if (diasAds.has(d)) {
+      if (d >= de) {
+        diasCom++;
+        unCom += porDia.get(d) || 0;
+      }
+    } else {
+      diasSem++;
+      unSem += porDia.get(d) || 0;
+    }
+  }
+  if (diasSem < MIN_DIAS_SEM_ADS || !diasCom) return { semBase: true, diasSemAds: diasSem };
+  const semAdsDia = unSem / diasSem;
+  const esperado = semAdsDia * diasCom;
+  const aMais = Math.min(num(vendasViaAds), Math.max(0, unCom - esperado));
+  return { semAdsDia, diasSemAds: diasSem, diasComAds: diasCom, vendidas: unCom, esperado, aMais };
+}
+
 // Lucro das vendas via Ads com número REAL (26/10/2026, Gustavo: "as
 // informações devem ser reais"): vendas via Ads = CSV da Shopee, mas nunca
 // mais que as unidades PAGAS do anúncio nos pedidos importados (a Shopee conta
 // pedido não pago/cancelado); lucro por venda = o dos pedidos do anúncio no
 // período (com promo, cupom e desconto que o cliente teve) — sem pedido, o do
-// preço de hoje (marcado com *). GMV Max da Loja = lucro médio por venda da loja.
+// preço de hoje (marcado com *).
+// Cruzamento (07/12/2026): GMV Max da Loja só fica com as vendas PAGAS do canal que
+// ainda não foram creditadas ao Ads próprio de algum anúncio (nunca a mesma venda 2×)
+// e com o lucro médio dessas vendas; o total creditado ao Ads é conferido com o
+// lucro bruto do "Estou ganhando?" (cascataDoPeriodo).
 export function relatorioAds(ctx, mes) {
-  const { linhasAds, hoje, pedidos = [], anuncioDoPedido } = ctx;
+  const { linhasAds, hoje, pedidos = [], anuncioDoPedido, lancamentos = [] } = ctx;
   const de = `${mes}-01`, ate = fimDoMes(mes) < hoje ? fimDoMes(mes) : hoje;
   const validos = (pedidos || []).filter((p) => p.valido && String(p.data).slice(0, 10) >= de && String(p.data).slice(0, 10) <= ate);
   const ultimoPedido = new Map(); // canal → último dia com pedido importado
@@ -217,29 +282,41 @@ export function relatorioAds(ctx, mes) {
     const d = String(p.data).slice(0, 10);
     if (!ultimoPedido.has(p.canal_id) || ultimoPedido.get(p.canal_id) < d) ultimoPedido.set(p.canal_id, d);
   }
-  const lojaMedia = (() => {
-    const un = validos.reduce((t, p) => t + num(p.q), 0);
-    return un > 0 ? validos.reduce((t, p) => t + num(p.lucro), 0) / un : null;
-  })();
   const linhas = [];
-  let gasto = 0, lucroAds = 0, estimado = false, cortou = false;
+  let gasto = 0, lucroAds = 0, estimado = false, cortou = false, cortouLoja = false;
   let ateCsv = null, atePed = null;
-  for (const l of linhasDeAds(linhasAds)) {
+  const creditado = new Map(); // canal → { un, lucro } já dado ao Ads próprio dos anúncios
+  const doAnuncio = (l) => (p) => {
+    const an = anuncioDoPedido ? anuncioDoPedido(p) : null;
+    return an && an.tipo === l.tipo && an.id === l.id;
+  };
+  const todas = linhasDeAds(linhasAds);
+  const ordem = [...todas.filter((l) => l.tipo !== "loja"), ...todas.filter((l) => l.tipo === "loja")];
+  for (const l of ordem) {
     const a = adsNaJanela(l.periodos || [], l.semanas || [], de, ate);
     if (!(num(a?.gasto) > 0)) continue;
     const fimCsv = a.ate || ate;
     if (a.ate && (!ateCsv || a.ate > ateCsv)) ateCsv = a.ate;
     const ehLoja = l.tipo === "loja";
+    const canalId = l.canal?.id;
+    const cobre = (ultimoPedido.get(canalId) || "") >= fimCsv;
+    if (ultimoPedido.get(canalId) && (!atePed || ultimoPedido.get(canalId) > atePed)) atePed = ultimoPedido.get(canalId);
     let vendas = num(a.vendas);
-    let porVenda = null, fonte = "";
+    let porVenda = null, fonte = "", inc = null;
     if (ehLoja) {
-      porVenda = lojaMedia;
-      fonte = "média da loja";
+      const doCanal = validos.filter((p) => (!canalId || p.canal_id === canalId) && String(p.data).slice(0, 10) <= fimCsv);
+      const cr = creditado.get(canalId) || { un: 0, lucro: 0 };
+      const un = Math.max(0, doCanal.reduce((t, p) => t + num(p.q), 0) - cr.un);
+      const lu = doCanal.reduce((t, p) => t + num(p.lucro), 0) - cr.lucro;
+      if (cobre && vendas > un) {
+        vendas = un;
+        cortouLoja = true;
+      }
+      porVenda = un > 0 ? lu / un : null;
+      fonte = "vendas não creditadas a outro Ads";
     } else {
-      const meus = anuncioDoPedido ? validos.filter((p) => p.canal_id === l.canal?.id && String(p.data).slice(0, 10) <= fimCsv && (() => { const an = anuncioDoPedido(p); return an && an.tipo === l.tipo && an.id === l.id; })()) : [];
+      const meus = validos.filter((p) => p.canal_id === canalId && String(p.data).slice(0, 10) <= fimCsv && doAnuncio(l)(p));
       const un = meus.reduce((t, p) => t + num(p.q), 0);
-      const cobre = (ultimoPedido.get(l.canal?.id) || "") >= fimCsv;
-      if (ultimoPedido.get(l.canal?.id) && (!atePed || ultimoPedido.get(l.canal?.id) > atePed)) atePed = ultimoPedido.get(l.canal?.id);
       if (cobre && vendas > un) {
         vendas = un;
         cortou = true;
@@ -252,25 +329,37 @@ export function relatorioAds(ctx, mes) {
         fonte = "preço de hoje*";
         estimado = true;
       }
+      const cr = creditado.get(canalId) || { un: 0, lucro: 0 };
+      creditado.set(canalId, { un: cr.un + vendas, lucro: cr.lucro + (porVenda != null ? vendas * porVenda : 0) });
+      // o que o Ads trouxe A MAIS (ritmo sem Ads × dias com Ads)
+      const hist = (pedidos || []).filter((p) => p.valido && p.canal_id === canalId && doAnuncio(l)(p)).map((p) => ({ d: String(p.data).slice(0, 10), q: num(p.q) }));
+      const base0 = somarDias(fimCsv, -DIAS_BASE_ORGANICO);
+      inc = vendasAMais({ pedidosDoAnuncio: hist, diasAds: diasComAds(l.periodos, base0 < de ? base0 : de, fimCsv), de, ate: fimCsv, ultimoDia: ultimoPedido.get(canalId), vendasViaAds: vendas });
     }
     const lucro = porVenda != null ? vendas * porVenda : null;
     const retorno = lucro != null && a.gasto > 0 ? lucro / a.gasto : null;
+    const lucroMais = inc && !inc.semBase && porVenda != null ? inc.aMais * porVenda : null;
     gasto += num(a.gasto);
     lucroAds += num(lucro);
     const hojeSt = situacaoHoje(l.periodos, hoje);
     const fazer = retorno == null ? "—" : retorno >= 1 ? (hojeSt === "ligado" ? "manter" : "—") : hojeSt === "ligado" ? "pausar ou revisar o anúncio" : "parado ✓";
-    linhas.push({ nome: l.item?.nome || l.nome || "—", canal: l.canal?.nome || "—", hoje: hojeSt, gasto: num(a.gasto), vendas, csvVendas: num(a.vendas), porVenda, fonte, lucro, sobrou: lucro != null ? lucro - num(a.gasto) : null, retorno, fazer });
+    linhas.push({ nome: l.item?.nome || l.nome || "—", canal: l.canal?.nome || "—", hoje: hojeSt, gasto: num(a.gasto), vendas, csvVendas: num(a.vendas), porVenda, fonte, lucro, sobrou: lucro != null ? lucro - num(a.gasto) : null, retorno, fazer, inc, lucroMais, sobrouMais: lucroMais != null ? lucroMais - num(a.gasto) : null, ehLoja });
   }
   linhas.sort((a, b) => b.gasto - a.gasto);
   const medidas = linhas.filter((x) => x.retorno != null);
   const pagaram = medidas.filter((x) => x.retorno >= 1);
   const sobrou = lucroAds - gasto;
   const fmtV = (x) => x.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  // conferência com o "Estou ganhando?" (mesma conta do app inteiro)
+  const cas = cascataDoPeriodo({ pedidos, linhasAds, lancamentos, de, ate }).total;
+  const passou = lucroAds > num(cas.lucroBruto) + 0.5;
+  const comBase = linhas.filter((x) => x.lucroMais != null);
   const notas = [
     `Vendas via Ads: CSV do Shopee Ads${ateCsv ? ` até ${dm(ateCsv)}` : ""}. Lucro por venda: o REAL dos pedidos pagos de cada anúncio${atePed ? ` (importados até ${dm(atePed)})` : ""} — já com promo, cupom e desconto.`,
     ...(cortou ? ["Quando o CSV conta mais vendas que os pedidos pagos (a Shopee conta pedido não pago ou cancelado), vale o número dos pedidos — o do CSV fica entre parênteses."] : []),
     ...(estimado ? ["* anúncio sem pedido pago no período: lucro por venda estimado pelo preço de hoje."] : []),
-    "GMV Max da Loja: lucro pela média por venda da loja no período (a campanha divulga vários produtos).",
+    `GMV Max da Loja: só as vendas pagas do canal que NÃO foram creditadas ao Ads próprio de outro anúncio (a mesma venda nunca conta 2×), com o lucro médio delas${cortouLoja ? " — o número da Shopee fica entre parênteses" : ""}.`,
+    "“O Ads trouxe a mais”: o ritmo de vendas do anúncio nos dias SEM Ads (até 90 dias antes) × os dias com Ads no mês = o que viria de qualquer jeito; o que passou disso é o que o Ads trouxe. Produto de época (Natal) vende pouco fora da temporada — nesse caso o “a mais” sai otimista.",
   ];
   return {
     titulo: `Ads de ${nomeDoMes(mes)}`,
@@ -284,12 +373,13 @@ export function relatorioAds(ctx, mes) {
           { rotulo: "Sobrou depois do Ads", valor: BRL(sobrou), sub: sobrou >= 0 ? "o Ads se pagou no total" : "o Ads custou mais do que trouxe" },
           { rotulo: "Retorno geral", valor: gasto > 0 ? `${(lucroAds / gasto).toFixed(2).replace(".", ",")}×` : "—", sub: "cada R$ 1 voltou isso de lucro" },
           { rotulo: "Se pagaram", valor: `${pagaram.length} de ${medidas.length}`, sub: "retorno ≥ 1×" },
+          ...(comBase.length ? [{ rotulo: "Sobrou de verdade", valor: BRL(comBase.reduce((t, x) => t + x.sobrouMais, 0)), sub: "só o que o Ads trouxe a mais (sem GMV Max)" }] : []),
         ],
       },
       {
         tipo: "tabela",
         titulo: "Por anúncio",
-        colunas: ["Anúncio", "Hoje", "Gasto", "Vendas via Ads", "Lucro/venda", "Lucro dessas vendas", "Sobrou", "Retorno", "O que fazer"],
+        colunas: ["Anúncio", "Hoje", "Gasto", "Vendas via Ads", "Lucro/venda", "Lucro dessas vendas", "Sobrou", "Retorno", "O Ads trouxe a mais", "Sobrou de verdade", "O que fazer"],
         linhas: linhas.map((x) => [
           `${x.nome} (${x.canal})`,
           x.hoje,
@@ -299,8 +389,24 @@ export function relatorioAds(ctx, mes) {
           x.lucro != null ? BRL(x.lucro) : "—",
           x.sobrou != null ? BRL(x.sobrou) : "—",
           x.retorno != null ? `${x.retorno.toFixed(2).replace(".", ",")}×` : "—",
+          x.ehLoja ? "não dá pra separar" : !x.inc ? "—" : x.inc.semBase ? "sem base (poucos dias sem Ads)" : `${fmtV(x.inc.aMais)} de ${fmtV(x.vendas)} (sem Ads ~${fmtV(x.inc.esperado)})`,
+          x.sobrouMais != null ? BRL(x.sobrouMais) : "—",
           x.fazer,
         ]),
+      },
+      {
+        tipo: "texto",
+        titulo: "Conferência com o “Estou ganhando?”",
+        linhas: [
+          `Lucro bruto de TODAS as vendas do mês: ${BRL(cas.lucroBruto)} · Ads do mês: ${BRL(cas.ads)} · sobrou depois do Ads (loja inteira): ${BRL(cas.depoisAds)}.`,
+          `Este relatório credita ao Ads ${BRL(lucroAds)} de lucro (${cas.lucroBruto > 0 ? pct(lucroAds / cas.lucroBruto) : "—"} do lucro bruto)${Math.abs(num(cas.ads) - gasto) >= 1 ? ` e soma ${BRL(gasto)} de gasto (a diferença vem das datas dos CSVs)` : ""}.`,
+          passou
+            ? "⚠ Não bate: o relatório credita ao Ads mais lucro do que a loja teve no mês inteiro — algum número de vendas via Ads está maior que o real. Vale o “Estou ganhando?”."
+            : "✓ Bate: o lucro creditado ao Ads cabe dentro do lucro bruto do mês.",
+          ...(comBase.length
+            ? [`Pelo que o Ads trouxe A MAIS (sem as vendas que viriam de qualquer jeito), os anúncios com base sobraram ${BRL(comBase.reduce((t, x) => t + x.sobrouMais, 0))} depois do gasto deles.`]
+            : []),
+        ],
       },
       { tipo: "texto", titulo: "De onde vêm os números", linhas: notas },
     ],
