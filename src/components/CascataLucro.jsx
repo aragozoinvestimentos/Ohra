@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useLancamentosCaixa } from "../hooks/useLancamentosCaixa.js";
@@ -44,6 +44,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
   const cat = useCatalogo();
   const [per, setPer] = useState("mes");
   const [verCanais, setVerCanais] = useState(false);
+  const [aberta, setAberta] = useState(null); // linha da tabela com o detalhe aberto
   const p = useMemo(() => {
     const ateM = fimDoMes(mes) < hoje ? fimDoMes(mes) : hoje;
     if (per === "mes") {
@@ -137,14 +138,17 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
           <tbody>
             {LINHAS_CASCATA.map((l) => {
               const v = variacao(l);
+              const abre = aberta === l.k;
               return (
-                <tr key={l.k} className={`${l.total ? "cascata-total" : ""}${l.forte ? " cascata-forte" : ""}`}>
+                <Fragment key={l.k}>
+                <tr className={`${l.total ? "cascata-total" : ""}${l.forte ? " cascata-forte" : ""} cascata-clica`} onClick={() => setAberta(abre ? null : l.k)} title="Clique pra ver de onde vem">
                   <td>
-                    {l.rot}
+                    <span className="cascata-seta">{abre ? "▾" : "▸"}</span> {l.rot}
                     {l.k === "pago" && t.bruto > 0 && (
                       <div className="muted-cel" style={{ fontWeight: 500 }}>
                         cheio {BRL(t.bruto)} − descontos {BRL(t.descontos)} (promo, cupom, rampa)
-                        {t.devolvido > 0 ? ` · devolvido ${BRL(t.devolvido)} (${t.nDevolvidos} pedido${t.nDevolvidos === 1 ? "" : "s"}, já fora)` : ""}
+                        {" · "}
+                        {t.devolvido > 0 ? `devolvido ${BRL(t.devolvido)} (${t.nDevolvidos} pedido${t.nDevolvidos === 1 ? "" : "s"}, já fora)` : "nenhuma devolução no período"}
                       </div>
                     )}
                   </td>
@@ -155,6 +159,14 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
                     {l.forte && v != null && <span style={{ marginLeft: 6, color: v >= 0 ? "var(--good)" : "var(--bad)" }}>{`${v >= 0 ? "↑" : "↓"} ${Math.abs(Math.round(v * 100))}%`}</span>}
                   </td>
                 </tr>
+                {abre && (
+                  <tr className="linha-detalhe">
+                    <td colSpan={4}>
+                      <DetalheLinha k={l.k} t={t} d={c.detalhe} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -215,5 +227,102 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
       {t.semCusto > 0 && <p className="hint">{t.semCusto} item(ns) sem produto ligado (SKU não cadastrado) entram no faturado, mas sem custo.</p>}
     </div>
     </>
+  );
+}
+
+// Detalhe de cada linha da tabela "Do faturamento ao lucro" (07/12/2026) — só mostra
+// de onde vem o número; a conta é a mesma (cascataDoPeriodo).
+const COL_ITEM = { pago: "pago", taxas: "taxas", imposto: "imposto", custo: "custo", lucroBruto: "lucro" };
+function DetalheLinha({ k, t, d }) {
+  const [todos, setTodos] = useState(false);
+  if (!d) return null;
+  if (k === "fixas") {
+    if (!d.fixas.length) return <div className="muted-cel">Nenhuma conta fixa nem parcela neste período (Dinheiro → Lançamentos e contas → Contas a pagar).</div>;
+    return (
+      <table className="tabela-mini">
+        <tbody>
+          {d.fixas.map((f, i) => (
+            <tr key={i}>
+              <td>{f.descricao}{f.parcela ? <span className="muted-cel"> · parcela</span> : <span className="muted-cel"> · recorrente</span>}</td>
+              <td className="muted-cel">{f.mes ? `${f.mes.slice(5, 7)}/${f.mes.slice(0, 4)}` : ""}</td>
+              <td className="num">{BRL(f.valor)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+  if (k === "ads") {
+    if (!d.ads.length) return <div className="muted-cel">Nenhum gasto de Ads no período (pelos CSVs importados).</div>;
+    return (
+      <table className="tabela-mini">
+        <tbody>
+          {d.ads.map((a, i) => (
+            <tr key={i}>
+              <td>{a.nome} <span className="muted-cel">{a.canal}</span></td>
+              <td className="num">{BRL(a.gasto)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+  if (k === "liquido") {
+    return <div className="muted-cel">Lucro bruto {BRL(t.lucroBruto)} − Ads {BRL(t.ads)} − contas fixas {BRL(t.fixas || 0)} = {BRL(t.liquido ?? t.depoisAds)}. Clique nas linhas de cima pra ver cada parte.</div>;
+  }
+  const col = COL_ITEM[k];
+  const lista = [...d.porItem].sort((a, b) => (k === "lucroBruto" ? a.lucro - b.lucro : b[col] - a[col]));
+  const mostra = todos ? lista : lista.slice(0, 10);
+  return (
+    <div>
+      {k === "pago" && (
+        <div style={{ marginBottom: 6 }}>
+          <b>Devoluções no período:</b>{" "}
+          {d.devolvidos.length ? (
+            <ul style={{ margin: "4px 0 0 18px" }}>
+              {d.devolvidos.map((x, i) => (
+                <li key={i}>
+                  {x.data.slice(8, 10)}/{x.data.slice(5, 7)} · {x.canal} · pedido {x.pedido} · {x.nome} × {x.q} · {BRL(x.pago)} (fora do faturado e do lucro)
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="muted-cel">nenhuma — só aparece quando a Olist manda o pedido como "Devolvido" no arquivo importado.</span>
+          )}
+        </div>
+      )}
+      <table className="tabela-mini">
+        <thead>
+          <tr>
+            <th>Produto</th>
+            <th className="num">Un.</th>
+            <th className="num">Faturado</th>
+            <th className="num">Plataformas</th>
+            <th className="num">Impostos</th>
+            <th className="num">Custo</th>
+            <th className="num">Lucro bruto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {mostra.map((x, i) => (
+            <tr key={i}>
+              <td>{x.nome}</td>
+              <td className="num">{x.q}</td>
+              <td className="num">{BRL(x.pago)}</td>
+              <td className="num">{BRL(x.taxas)}</td>
+              <td className="num">{BRL(x.imposto)}</td>
+              <td className="num">{BRL(x.custo)}</td>
+              <td className={`num${x.lucro < 0 ? " neg" : ""}`}>{BRL(x.lucro)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {lista.length > 10 && (
+        <button type="button" className="link-btn" onClick={() => setTodos(!todos)}>
+          {todos ? "mostrar só 10" : `ver todos (${lista.length})`}
+        </button>
+      )}
+      {k === "lucroBruto" && <div className="muted-cel">Do menor pro maior lucro — os de cima são os que mais puxaram pra baixo.</div>}
+    </div>
   );
 }

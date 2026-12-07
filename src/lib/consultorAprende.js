@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-07", texto: "\"Do faturamento ao lucro\": cada linha da tabela abre o detalhe ao clicar — devoluções do período (pedido, produto, valor), produtos com faturado/plataformas/impostos/custo/lucro, Ads por anúncio e a lista das contas fixas e parcelas." },
   { data: "2026-12-06", texto: "Consumíveis (Simular custo e Cadastro de produtos) agora avisam: a quantidade é de 1 unidade vendida, não da mesa inteira — argola = 1 por chaveiro; cola = só a parte de um chaveiro." },
   { data: "2026-12-05", texto: "Venda física com vários produtos: em Atualizar dados → Venda física dá pra \"+ Adicionar outro produto\" na mesma venda; vira um pedido só (conta certo no ticket médio e em comprados juntos) e o × apaga a venda inteira." },
   { data: "2026-12-05", texto: "Estoque pronto pela contagem da semana: toda segunda o Início pede pra contar o que tem pronto (Estoque e compras → Inventário, aba Estoque pronto); o estoque vira o contado e o app mostra quanto foi impresso desde a contagem anterior. Registro de impressões: só precisa lançar as FALHAS — as mesas boas o app estima pelas vendas (taxa = falhas ÷ mesas + falhas)." },

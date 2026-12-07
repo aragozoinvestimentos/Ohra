@@ -3151,3 +3151,12 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .ana-fis-item .field { margin: 0; }
 .ana-fis-item > .btn-icone { margin-top: 22px; }
 @media (max-width: 760px) { .ana-fis-item { grid-template-columns: 1fr 1fr; } .ana-fis-item > .field:first-child { grid-column: 1 / -1; } }
+/* Do faturamento ao lucro: linha clicável abre o detalhe (07/12/2026) */
+.cascata .cascata-clica { cursor: pointer; }
+.cascata .cascata-clica:hover td { background: var(--surface-2); }
+.cascata .cascata-seta { display: inline-block; width: 12px; color: var(--ink-faint); font-size: 11px; }
+.cascata .linha-detalhe td { background: var(--surface-2); font-size: 12.5px; padding: 8px 14px; }
+.tabela-mini { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tabela-mini th, .tabela-mini td { padding: 3px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.tabela-mini .num { text-align: right; font-variant-numeric: tabular-nums; }
+.tabela-mini .neg { color: var(--bad); }

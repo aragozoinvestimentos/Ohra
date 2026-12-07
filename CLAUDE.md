@@ -814,6 +814,10 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - **Consumíveis** são por UNIDADE vendida (não divididos pela mesa): argola = 1; cola = a fração de um chaveiro.
 - **Venda física com vários produtos** (05/12/2026, pedido do Gustavo): Atualizar dados → Venda física tem "+ Adicionar outro produto" (produto, quantidade, preço por linha; × tira; "Total da venda"); data, "recebi por" e observação valem pra venda toda. `registrarVendaFisica({ itens: [{ item, quantidade, preco }] })` grava todas as linhas com o MESMO pedido `F-…` (chave `pedido|sku|n`) → 1 pedido no ticket médio e em "comprados juntos". A lista mostra uma linha por venda ("A × 2 + B × 1") e o × apaga a venda inteira (`excluirVendaFisica(ids)`). Vendas antigas de 1 item continuam iguais.
 
+## Do faturamento ao lucro — linha clicável (07/12/2026, pedido do Gustavo, sem SQL)
+
+- Cada linha da tabela (`CascataLucro.jsx`) abre o detalhe embaixo (`DetalheLinha`): Faturado = devoluções do período (pedido, produto, valor — "nenhuma" quando não há; a linha pequena embaixo do Faturado agora sempre diz) + produtos; Plataformas/Impostos/Custo = produtos ordenados por essa coluna; Lucro bruto = do menor pro maior; Ads = gasto por anúncio; Contas fixas = recorrentes e parcelas do período; Sobrou = a conta. `cascataDoPeriodo` devolve `detalhe` { devolvidos, porItem, ads, fixas } — a mesma conta.
+
 ## Pendências combinadas com o Gustavo (não esquecer)
 
 - **Ciclo do Ads: FEITO em 29/11/2026** (ver seção "Ciclo do Ads").

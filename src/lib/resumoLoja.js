@@ -264,6 +264,8 @@ export const LINHAS_CASCATA = [
 export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de, ate }) {
   const vazio = () => ({ bruto: 0, descontos: 0, pago: 0, taxas: 0, imposto: 0, custo: 0, lucroBruto: 0, ads: 0, depoisAds: 0, fixas: null, liquido: null, pedidos: new Set(), un: 0, semCusto: 0, devolvido: 0, devolvidos: new Set() });
   const total = vazio();
+  // Detalhe de cada linha da tabela (07/12/2026: "clico na linha e não abre nada")
+  const det = { devolvidos: [], porItem: new Map(), ads: [], fixas: [] };
   const porCanal = new Map();
   for (const p of pedidos) {
     const d = String(p.data).slice(0, 10);
@@ -278,6 +280,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
           x.devolvido += num(p.pago);
           x.devolvidos.add(p.pedido);
         }
+        det.devolvidos.push({ pedido: p.ordem_compra || p.pedido, data: d, nome: p.item?.nome || p.descricao || p.sku || "item", q: num(p.q), pago: num(p.pago), canal: p.canal?.nome || "Venda física" });
         porCanal.set(kc, c);
       }
       continue;
@@ -295,6 +298,16 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
       x.un += num(p.q);
       if (!p.item) x.semCusto++;
     }
+    {
+      const k = p.item?.id || `sku:${p.sku || p.descricao}`;
+      const it = det.porItem.get(k) || { nome: p.item?.nome || p.descricao || p.sku || "item sem cadastro", q: 0, pago: 0, taxas: 0, imposto: 0, custo: 0 };
+      it.q += num(p.q);
+      it.pago += num(p.pago);
+      it.taxas += Math.max(0, num(p.pago) - num(p.recebe ?? p.pago));
+      it.imposto += num(p.imposto);
+      it.custo += num(p.custo);
+      det.porItem.set(k, it);
+    }
     porCanal.set(kc, c);
   }
   // Ads: por período, a mesma conta do teto (gastoAdsNaJanela); por canal quando a linha tem canal
@@ -303,6 +316,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     const g = gastoAdsNaJanela(l.periodos || [], l.semanas || [], de, ate);
     if (!g) continue;
     total.ads += g;
+    det.ads.push({ nome: l.item?.nome || l.nome || (l.tipo === "loja" ? "GMV Max da Loja" : "anúncio"), canal: l.canal?.nome || "", gasto: g });
     const c = l.canal?.id ? porCanal.get(l.canal.id) : null;
     if (c) c.ads += g;
   }
@@ -311,6 +325,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     x.depoisAds = x.lucroBruto - x.ads;
     if (comFixas) {
       const fx = mesesEntre(de, ate).map((m) => despesasFixasDoMes(lancamentos, m));
+      det.fixas = fx.flatMap((f, i) => f.itens.map((it) => ({ ...it, mes: mesesEntre(de, ate)[i] })));
       x.fixas = fx.reduce((s, f) => s + f.total, 0);
       x.semFixas = !fx.some((f) => f.itens.length);
       x.liquido = x.depoisAds - x.fixas;
@@ -320,7 +335,14 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     x.nDevolvidos = x.devolvidos.size;
     return x;
   };
-  return { total: fechar(total, true), canais: [...porCanal.values()].filter((c) => c.pedidos.size > 0).map((c) => fechar(c, false)).sort((a, b) => b.pago - a.pago) };
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const detalhe = {
+    devolvidos: det.devolvidos.sort((a, b) => b.data.localeCompare(a.data)),
+    porItem: [...det.porItem.values()].map((x) => ({ ...x, pago: r2(x.pago), taxas: r2(x.taxas), imposto: r2(x.imposto), custo: r2(x.custo), lucro: r2(x.pago - x.taxas - x.imposto - x.custo) })),
+    ads: det.ads.map((x) => ({ ...x, gasto: r2(x.gasto) })).sort((a, b) => b.gasto - a.gasto),
+    fixas: det.fixas,
+  };
+  return { detalhe, total: fechar(total, true), canais: [...porCanal.values()].filter((c) => c.pedidos.size > 0).map((c) => fechar(c, false)).sort((a, b) => b.pago - a.pago) };
 }
 
 /**
