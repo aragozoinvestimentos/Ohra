@@ -115,6 +115,11 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
             Desse custo, {BRL(guardado.total)} não saíram do caixa: {guardado.partes.join(" · ")} — ficam guardados pra quando precisar (detalhe em "− Custo dos produtos").
           </div>
         )}
+        {c.detalhe.equipamento?.total > 0 && (
+          <div className="muted-cel" style={{ marginTop: 4 }}>
+            Parcelas da impressora/equipamento no período: {BRL(c.detalhe.equipamento.total)} — não entram em "Contas fixas" porque a impressora já está no custo de cada peça como máquina ({BRL(c.detalhe.partes?.maquina || 0)} nas vendas do período). No caixa, a parcela sai inteira.
+          </div>
+        )}
       </div>
     )}
     <div className="panel">
@@ -266,8 +271,10 @@ function DetalheLinha({ k, t, d }) {
   const [todos, setTodos] = useState(false);
   if (!d) return null;
   if (k === "fixas") {
-    if (!d.fixas.length) return <div className="muted-cel">Nenhuma conta fixa nem parcela neste período (Dinheiro → Lançamentos e contas → Contas a pagar).</div>;
+    const eq = d.equipamento?.total > 0 ? <div className="muted-cel" style={{ marginTop: 4 }}>Fora daqui: parcelas da impressora/equipamento {BRL(d.equipamento.total)} ({d.equipamento.itens.map((x) => x.descricao).join(" · ")}) — já descontadas no custo como máquina ({BRL(d.partes?.maquina || 0)}).</div> : null;
+    if (!d.fixas.length) return <>{eq}<div className="muted-cel">Nenhuma conta fixa nem parcela neste período (Dinheiro → Lançamentos e contas → Contas a pagar).</div></>;
     return (
+      <>
       <table className="tabela-mini">
         <tbody>
           {d.fixas.map((f, i) => (
@@ -279,6 +286,8 @@ function DetalheLinha({ k, t, d }) {
           ))}
         </tbody>
       </table>
+      {eq}
+      </>
     );
   }
   if (k === "ads") {

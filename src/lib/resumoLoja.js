@@ -157,6 +157,18 @@ export function despesasFixasDoMes(lancamentos, mes) {
   return { total: itens.reduce((t, x) => t + x.valor, 0), itens };
 }
 
+/** Parcelas de impressora/equipamento que vencem no período (fora das contas fixas). */
+export function parcelasEquipamento(lancamentos, de, ate) {
+  const itens = [];
+  for (const l of lancamentos || []) {
+    if (!l.parcela_grupo || l.tipo !== "saida" || l.categoria !== "equipamento") continue;
+    const d = String(l.data_prevista).slice(0, 10);
+    if (d < de || d > ate) continue;
+    itens.push({ descricao: l.descricao || "parcela", valor: num(l.valor), data: d, pago: !!l.data_realizada });
+  }
+  return { total: Math.round(itens.reduce((t, x) => t + x.valor, 0) * 100) / 100, itens };
+}
+
 /** Lucro líquido do mês: margem de contribuição (lucro dos pedidos) − Ads − despesas fixas. */
 export function lucroLiquidoDoMes({ pedidos, linhasAds, lancamentos, mes, hoje }) {
   const de = `${mes}-01`;
@@ -349,6 +361,9 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     // De que é feito o custo (material, energia, máquina, reserva…) — pelo congelado
     // de cada venda (v77) ou, sem ele, pelo cadastro de hoje.
     partes: somarPartes(det.vendas),
+    // Parcelas de impressora/equipamento do período: ficam FORA das contas fixas (a
+    // máquina já está no custo de cada peça) — mostradas à parte pra não parecer que sumiram.
+    equipamento: parcelasEquipamento(lancamentos, de, ate),
     nVendas: det.vendas.length,
     nAoVivo: det.vendas.filter((p) => p.item && !p.congeladoOk).length,
   };
