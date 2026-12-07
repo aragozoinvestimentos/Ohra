@@ -829,6 +829,8 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 
 ## Pendências combinadas com o Gustavo (não esquecer)
 
+- **LEMBRAR O GUSTAVO — estoque pronto (pedido dele em 07/12/2026)**: ainda não fez os passos combinados em 05/12 e o estoque está com muita coisa negativa: (1) "parar de controlar" os produtos que só imprime sob encomenda; (2) Inventário → aba Estoque pronto (impressos) → contar o que tem hoje (por cor) e "Gravar inventário" (zera o negativo); (3) contagem toda segunda (o Início avisa). Cobrar na próxima conversa.
+
 - **Ciclo do Ads: FEITO em 29/11/2026** (ver seção "Ciclo do Ads").
 
 - **PACOTE EM DEFINIÇÃO (01/11/2026, nada implementado — Gustavo responde a proposta consolidada antes)**:
