@@ -2340,3 +2340,19 @@ describe("lucro da venda: uma conta só no app (07/12/2026)", () => {
     expect(ls[1].lucro).toBeCloseTo(-4, 6);
   });
 });
+
+describe("vendas lançadas só no Caixa entram no Estou ganhando? (07/12/2026)", () => {
+  it("à mão entra; duplicada da semana importada fica fora", async () => {
+    const { vendasSoNoCaixa } = await import("../src/lib/resumoLoja.js");
+    const l = [
+      { tipo: "entrada", categoria: "venda", valor: 50, data_realizada: "2026-11-10" },
+      { tipo: "entrada", categoria: "encomenda", valor: 120, data_realizada: "2026-11-20", canal_id: "c9" },
+      { tipo: "entrada", categoria: "venda", valor: 30, data_realizada: "2026-11-18", canal_id: "c1" },
+      { tipo: "entrada", categoria: "venda", valor: 99, origem_import: "pedidos|shopee|2026-11-16", canal_id: "c1", data_realizada: "2026-11-21" },
+      { tipo: "entrada", categoria: "aporte", valor: 500, data_realizada: "2026-11-05" },
+    ];
+    const r = vendasSoNoCaixa(l, "2026-11-01", "2026-11-30");
+    expect(r.total).toBe(170);
+    expect(r.itens.length).toBe(2);
+  });
+});

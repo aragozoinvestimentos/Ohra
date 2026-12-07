@@ -157,6 +157,34 @@ export function despesasFixasDoMes(lancamentos, mes) {
   return { total: itens.reduce((t, x) => t + x.valor, 0), itens };
 }
 
+/**
+ * Vendas lançadas SÓ no Caixa (07/12/2026, pedido do Gustavo: venda particular sem
+ * nota também é dinheiro entrando): entradas "venda"/"encomenda" recebidas no período,
+ * à mão (sem origem_import), menos as prováveis duplicadas — mesma semana (e canal) que
+ * já tem a entrada dos pedidos importados (a mesma regra do Payoff). Sem custo cadastrado:
+ * entram no faturado e no lucro bruto com o valor cheio (o detalhe avisa).
+ */
+export function vendasSoNoCaixa(lancamentos, de, ate) {
+  const semanaDe = (iso) => {
+    const d = new Date(`${iso}T12:00:00`);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const imp = (lancamentos || []).filter((l) => l.tipo === "entrada" && String(l.origem_import || "").startsWith("pedidos|"));
+  const semCanal = new Set(imp.map((l) => `${String(l.origem_import).split("|")[2]}|${l.canal_id || ""}`));
+  const semanas = new Set(imp.map((l) => String(l.origem_import).split("|")[2]));
+  const itens = [];
+  for (const l of lancamentos || []) {
+    if (l.tipo !== "entrada" || l.origem_import || l.recorrencia === "mensal" || !["venda", "encomenda"].includes(l.categoria)) continue;
+    const d = String(l.data_realizada || "").slice(0, 10);
+    if (!d || d < de || d > ate) continue;
+    const sem = semanaDe(d);
+    if (l.canal_id ? semCanal.has(`${sem}|${l.canal_id}`) : semanas.has(sem)) continue;
+    itens.push({ data: d, descricao: l.descricao || (l.categoria === "encomenda" ? "encomenda" : "venda"), valor: num(l.valor), categoria: l.categoria, canal_id: l.canal_id || null });
+  }
+  return { total: Math.round(itens.reduce((t, x) => t + x.valor, 0) * 100) / 100, itens: itens.sort((a, b) => b.data.localeCompare(a.data)) };
+}
+
 /** Parcelas de impressora/equipamento que vencem no período (fora das contas fixas). */
 export function parcelasEquipamento(lancamentos, de, ate) {
   const itens = [];
@@ -337,6 +365,16 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     const c = l.canal?.id ? porCanal.get(l.canal.id) : null;
     if (c) c.ads += g;
   }
+  // Vendas lançadas só no Caixa (venda particular, encomenda): entram no total, sem custo.
+  const soCaixa = vendasSoNoCaixa(lancamentos, de, ate);
+  if (soCaixa.total > 0) {
+    total.bruto += soCaixa.total;
+    total.pago += soCaixa.total;
+    total.soCaixa = soCaixa.total;
+    const c = { ...vazio(), canal: null, nome: "Lançadas no Caixa (sem custo)", bruto: soCaixa.total, pago: soCaixa.total, un: soCaixa.itens.length };
+    soCaixa.itens.forEach((_, i) => c.pedidos.add(`caixa-${i}`));
+    porCanal.set("so-caixa", c);
+  }
   const fechar = (x, comFixas) => {
     x.lucroBruto = x.pago - x.taxas - x.imposto - x.custo;
     x.depoisAds = x.lucroBruto - x.ads;
@@ -364,6 +402,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     // Parcelas de impressora/equipamento do período: ficam FORA das contas fixas (a
     // máquina já está no custo de cada peça) — mostradas à parte pra não parecer que sumiram.
     equipamento: parcelasEquipamento(lancamentos, de, ate),
+    soCaixa,
     nVendas: det.vendas.length,
     nAoVivo: det.vendas.filter((p) => p.item && !p.congeladoOk).length,
   };

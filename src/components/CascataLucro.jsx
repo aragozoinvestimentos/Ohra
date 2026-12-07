@@ -314,6 +314,19 @@ function DetalheLinha({ k, t, d }) {
   return (
     <div>
       {k === "custo" && <PartesCusto d={d} t={t} />}
+      {k === "pago" && d.soCaixa?.itens?.length > 0 && (
+        <div style={{ marginBottom: 6 }}>
+          <b>Vendas lançadas só no Caixa ({BRL(d.soCaixa.total)}):</b>{" "}
+          <span className="muted-cel">venda particular/encomenda sem pedido importado — entram no faturado e no lucro sem custo (pra descontar o custo, lance pela Venda física em Atualizar dados).</span>
+          <ul style={{ margin: "4px 0 0 18px" }}>
+            {d.soCaixa.itens.map((x, i) => (
+              <li key={i}>
+                {x.data.slice(8, 10)}/{x.data.slice(5, 7)} · {x.descricao} · {BRL(x.valor)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {k === "pago" && (
         <div style={{ marginBottom: 6 }}>
           <b>Devoluções no período:</b>{" "}
