@@ -290,7 +290,33 @@ export const idItemDoPedido = (p) => (p.item_tipo && p.item_id ? `${PREF[p.item_
 // afiliados (opcional, 29/11/2026): Map nº do pedido na plataforma (ordem_compra) →
 // despesa de afiliado (comissão + taxa de serviço) do relatório da Shopee — sai do
 // repasse e do lucro, rateada pelo valor pago de cada item do pedido.
-export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal = null, opcaoDoSku = null, afiliados = null }) {
+// Congelado (schema v77): o resultado da venda fica com o custo/taxa do dia em que ela
+// entrou no app (regra do Gustavo: mudança de custo conta daqui pra frente). Vale
+// quando o congelado é do MESMO item e da mesma quantidade; pago diferente (o
+// arquivo mudou o valor) = custo congelado e taxas recalculadas.
+export function congeladoValido(p, id, q) {
+  const c = p?.congelado;
+  return c && c.itemId && c.itemId === id && Number(c.q) === q && Number.isFinite(Number(c.custoUn)) ? c : null;
+}
+
+/** O que gravar no congelado de uma linha enriquecida AO VIVO (antes do afiliado). */
+export function congeladoDaLinha(l, em) {
+  if (!l?.id_item || !l.item) return null;
+  const r2 = (v) => Math.round(num(v) * 100) / 100;
+  return {
+    itemId: l.id_item,
+    q: l.q,
+    pago: r2(l.pago),
+    custoUn: Math.round((num(l.custo) / (l.q || 1)) * 10000) / 10000,
+    lucro: l.lucro == null ? null : r2(l.lucro + num(l.afiliado)),
+    recebe: r2(num(l.recebe) + num(l.afiliado)),
+    imposto: r2(l.imposto),
+    partes: l.partes || null,
+    em,
+  };
+}
+
+export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal = null, opcaoDoSku = null, afiliados = null, semCongelar = false }) {
   const porId = new Map((itens || []).map((i) => [i.id, i]));
   const pagoPorOrdem = new Map();
   if (afiliados?.size)
@@ -309,12 +335,16 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
     const item = item0 && itemNoCanal ? itemNoCanal(item0, canal || (p.origem === "fisico" ? canalFisico : null)) : item0;
     const q = num(p.quantidade) || 1;
     const pago = valorPago(p);
-    const custo = item ? num(item.custoTotal) * q : 0;
+    const cg = semCongelar ? null : congeladoValido(p, id, q);
+    const custoUn = cg ? num(cg.custoUn) : item ? num(item.custoTotal) : 0;
+    const custo = item || cg ? custoUn * q : 0;
+    const mesmoPago = cg && Math.abs(num(cg.pago) - pago) < 0.01;
     let lucro = null;
-    if (item) {
+    if (mesmoPago) lucro = cg.lucro == null ? null : num(cg.lucro);
+    else if (item) {
       if (canal) {
         const cfg = cfgDoProduto ? cfgDoProduto(item.produtoId || (id.startsWith("p:") ? id.slice(2) : null)) : null;
-        const lu = lucroNoPreco(canal, pago / q, num(item.custoTotal), num(item.peso), cfg);
+        const lu = lucroNoPreco(canal, pago / q, custoUn, num(item.peso), cfg);
         lucro = lu != null ? lu * q : null;
       } else lucro = pago - custo;
     }
@@ -327,7 +357,10 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
     // descontam do lucro. taxas = tudo que sai do pago antes de repor (repasse + imposto).
     let recebe = pago;
     let imposto = 0;
-    if (canal && pago > 0) {
+    if (mesmoPago) {
+      recebe = num(cg.recebe);
+      imposto = num(cg.imposto);
+    } else if (canal && pago > 0) {
       const cfg = cfgDoProduto && item ? cfgDoProduto(item.produtoId || (id && id.startsWith("p:") ? id.slice(2) : null)) : null;
       const t = taxasNoPreco(canal, pago / q, item ? num(item.peso) : 0, cfg);
       recebe = (pago / q) * (1 - t.comissaoPct) * q - t.taxaFixa * q;
@@ -342,7 +375,7 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
       recebe -= afiliado;
       if (lucro != null) lucro -= afiliado;
     }
-    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato };
+    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: cg?.partes || null };
   });
 }
 

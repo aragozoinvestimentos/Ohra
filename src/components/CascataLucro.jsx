@@ -8,6 +8,8 @@ import { BRL, PCT } from "../lib/format.js";
 import Ajuda from "./Ajuda.jsx";
 import CanalTag from "./CanalTag.jsx";
 import Kpis from "./Kpis.jsx";
+import ConfirmDialog from "./ConfirmDialog.jsx";
+import { congeladoDisponivel, recalcularPeriodo } from "../lib/congelarAcoes.js";
 
 // Dinheiro → Resultado → "Do faturamento ao lucro" (28/10/2026, enxuta pela prévia):
 // 8 linhas com % do faturado e o período anterior; cheio/descontos/devoluções numa linha
@@ -74,6 +76,8 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
   const final = t.liquido != null ? t.liquido : t.depoisAds;
   const rotulo = per === "mes" ? `${NOMES_MES[Number(mes.slice(5, 7)) - 1].replace(/^./, (x) => x.toUpperCase())}${p.aberto ? ` (até ${p.ate.slice(8, 10)}/${p.ate.slice(5, 7)})` : ""}` : p.titulo;
   const frase = fraseDoResultado(t, rotulo);
+  const guardado = guardadoNoCaixa(c.detalhe);
+  const [recalc, setRecalc] = useState(null); // null | "confirmar" | "gravando" | texto
 
   const ctx = () => {
     const nomeDe = (k) => (String(k).startsWith("p:") ? (cat.produtos || []).find((x) => x.id === k.slice(2))?.nome : (cat.kits || []).find((x) => x.id === String(k).slice(2))?.nome);
@@ -106,12 +110,17 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
     {frase && (
       <div className={`frase-resultado${frase.tom ? ` frase-${frase.tom}` : ""}`}>
         <b>{frase.titulo}.</b> {frase.texto}
+        {guardado.total >= 1 && (
+          <div className="muted-cel" style={{ marginTop: 4 }}>
+            Desse custo, {BRL(guardado.total)} não saíram do caixa: {guardado.partes.join(" · ")} — ficam guardados pra quando precisar (detalhe em "− Custo dos produtos").
+          </div>
+        )}
       </div>
     )}
     <div className="panel">
       <h3>
         Do faturamento ao lucro
-        <Ajuda texto="Pelos pedidos importados, com custo e taxas de HOJE. Plataformas = comissão + taxa fixa. Impostos = o imposto (%) de cada canal (MEI = 0; o DAS do MEI entra em Contas fixas). Ads = a mesma conta do teto. Contas fixas = as recorrentes de saída do Caixa (sem Ads, filamento e mercadoria, que já estão nas outras linhas)." />
+        <Ajuda texto="Pelos pedidos importados. Cada venda guarda o custo e as taxas do dia em que entrou no app (mudar o cadastro vale só pras vendas novas). Plataformas = comissão + taxa fixa. Impostos = o imposto (%) de cada canal (MEI = 0; o DAS do MEI entra em Contas fixas). Ads = a mesma conta do teto. Contas fixas = as recorrentes de saída do Caixa (sem Ads, filamento e mercadoria, que já estão nas outras linhas)." />
       </h3>
       <div className="toolbar" style={{ gap: 6 }}>
         <div className="subabas" style={{ marginBottom: 0 }}>
@@ -122,8 +131,15 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
           ))}
         </div>
         <span className="muted-cel">
-          {dmy(p.de)} a {dmy(p.ate)} · {t.nPedidos} pedidos · pedidos importados, custo e taxas de hoje
+          {dmy(p.de)} a {dmy(p.ate)} · {t.nPedidos} pedidos · custo e taxas do dia em que cada venda entrou
+          {c.detalhe.nAoVivo > 0 && ` (${c.detalhe.nAoVivo} ainda com o custo de hoje)`}
         </span>
+        {congeladoDisponivel() && c.detalhe.nVendas > 0 && (
+          <button type="button" className="link-btn" onClick={() => setRecalc("confirmar")} disabled={recalc === "gravando"}>
+            {recalc === "gravando" ? "recalculando…" : "recalcular com o custo de hoje"}
+          </button>
+        )}
+        {typeof recalc === "string" && !["confirmar", "gravando"].includes(recalc) && <span className="muted-cel">{recalc}</span>}
       </div>
       <div className="table-wrap">
         <table className="cascata">
@@ -226,6 +242,19 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
       {t.semFixas && t.pago > 0 && <p className="hint">Nenhuma conta fixa cadastrada neste período (Dinheiro → Contas a pagar) — "Sobrou pra você" fica igual ao "depois do Ads".</p>}
       {t.semCusto > 0 && <p className="hint">{t.semCusto} item(ns) sem produto ligado (SKU não cadastrado) entram no faturado, mas sem custo.</p>}
     </div>
+    {recalc === "confirmar" && (
+      <ConfirmDialog
+        titulo="Recalcular com o custo de hoje?"
+        mensagem={`As ${c.detalhe.nVendas} vendas de ${dmy(p.de)} a ${dmy(p.ate)} passam a usar o custo e as taxas de HOJE — o resultado guardado de cada uma é trocado. Use só se o custo estava errado no cadastro (ex.: esqueceu um consumível). Mudança de verdade (filamento mais caro, taxa nova) deve valer só daqui pra frente — aí não recalcule.`}
+        confirmarLabel="Recalcular"
+        onConfirm={async () => {
+          setRecalc("gravando");
+          const r = await recalcularPeriodo(p.de, p.ate);
+          setRecalc(r.ok ? `✓ ${r.n} vendas recalculadas` : r.semSql ? "rode o SQL v77 no Supabase" : "não deu pra recalcular agora");
+        }}
+        onCancel={() => setRecalc(null)}
+      />
+    )}
     </>
   );
 }
@@ -275,6 +304,7 @@ function DetalheLinha({ k, t, d }) {
   const mostra = todos ? lista : lista.slice(0, 10);
   return (
     <div>
+      {k === "custo" && <PartesCusto d={d} t={t} />}
       {k === "pago" && (
         <div style={{ marginBottom: 6 }}>
           <b>Devoluções no período:</b>{" "}
@@ -323,6 +353,54 @@ function DetalheLinha({ k, t, d }) {
         </button>
       )}
       {k === "lucroBruto" && <div className="muted-cel">Do menor pro maior lucro — os de cima são os que mais puxaram pra baixo.</div>}
+    </div>
+  );
+}
+
+// Do que é feito o custo do período e quanto dele NÃO saiu do caixa (07/12/2026).
+// Energia: só conta como guardada se não houver conta de luz nas contas fixas.
+function guardadoNoCaixa(d) {
+  const pt = d?.partes;
+  if (!pt) return { total: 0, partes: [] };
+  const temLuz = (d.fixas || []).some((f) => f.categoria === "energia" || /luz|energia/i.test(f.descricao || ""));
+  const itens = [
+    ["máquina (fundo da próxima impressora)", pt.maquina],
+    ["reserva de falhas, manutenção e acabamento", pt.reserva],
+    ...(temLuz ? [] : [["energia (sem conta de luz lançada)", pt.energia]]),
+  ].filter(([, v]) => v >= 0.5);
+  return { total: itens.reduce((s, [, v]) => s + v, 0), partes: itens.map(([r, v]) => `${BRL(v)} de ${r}`) };
+}
+
+function PartesCusto({ d, t }) {
+  const pt = d.partes;
+  if (!pt) return null;
+  const linhas = [
+    ["Material e embalagem", pt.material, "o que você recompra (filamento, consumíveis, embalagem)"],
+    ["Produtos de revenda", pt.revenda, "custo de compra"],
+    ["Energia", pt.energia, "luz da impressora"],
+    ["Máquina", pt.maquina, "fundo da próxima impressora — não sai do caixa"],
+    ["Reserva", pt.reserva, "falhas, manutenção e acabamento — só sai quando acontece"],
+    ["Frete e outros", pt.frete, ""],
+    ["Sem detalhamento", pt.semParte, "itens sem as partes guardadas"],
+  ].filter(([, v]) => v >= 0.01);
+  if (!linhas.length) return null;
+  const g = guardadoNoCaixa(d);
+  return (
+    <div style={{ marginBottom: 8 }}>
+      <b>De que é feito o custo ({BRL(t.custo)}):</b>
+      <table className="tabela-mini" style={{ marginTop: 4 }}>
+        <tbody>
+          {linhas.map(([r, v, obs]) => (
+            <tr key={r}>
+              <td>{r} {obs && <span className="muted-cel">· {obs}</span>}</td>
+              <td className="num">{BRL(v)}</td>
+              <td className="num muted-cel">{t.custo > 0 ? PCT(v / t.custo) : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {g.total >= 1 && <div className="muted-cel">Não saíram do caixa: {BRL(g.total)} ({g.partes.join(" · ")}). Por isso o caixa pode crescer mesmo com o resultado no zero.</div>}
+      <div className="muted-cel">Cada venda guarda o custo do dia em que entrou no app — mudar o cadastro vale só pras vendas novas.</div>
     </div>
   );
 }

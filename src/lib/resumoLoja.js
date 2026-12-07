@@ -2,6 +2,7 @@
 // importados (enriquecer: pago, lucro com custo e taxas de HOJE) e o gasto de
 // Ads pela MESMA conta do teto / Resumo do mês (gastoAdsNaJanela).
 import { gastoAdsNaJanela } from "./ads.js";
+import { somarPartes } from "./dinheiroResumo.js";
 
 const num = (v) => Number(v) || 0;
 const somarDias = (iso, n) => {
@@ -142,13 +143,16 @@ export function despesasFixasDoMes(lancamentos, mes) {
     if (l.recorrencia !== "mensal" || l.tipo !== "saida" || CATS_FORA_FIXAS.includes(l.categoria)) continue;
     if (String(l.data_prevista).slice(0, 10) > fim) continue;
     if (l.recorrencia_ate && String(l.recorrencia_ate).slice(0, 10) < ini) continue;
-    itens.push({ descricao: l.descricao || l.categoria || "conta fixa", valor: num(l.valor) });
+    // Mês já confirmado no Caixa = vale o valor CONFIRMADO (editar o modelo depois não
+    // muda o passado — regra do Gustavo, 07/12/2026); sem confirmar = o do modelo.
+    const conf = l.id && (lancamentos || []).find((o) => o.recorrencia_origem_id === l.id && String(o.data_prevista).slice(0, 10) >= ini && String(o.data_prevista).slice(0, 10) <= fim);
+    itens.push({ descricao: l.descricao || l.categoria || "conta fixa", categoria: l.categoria || null, valor: num(conf ? conf.valor : l.valor), confirmada: !!conf });
   }
   for (const l of lancamentos || []) {
     if (!l.parcela_grupo || l.recorrencia === "mensal" || l.tipo !== "saida" || CATS_FORA_PARCELAS.includes(l.categoria)) continue;
     const d = String(l.data_prevista).slice(0, 10);
     if (d < ini || d > fim) continue;
-    itens.push({ descricao: l.descricao || "parcela", valor: num(l.valor), parcela: true });
+    itens.push({ descricao: l.descricao || "parcela", categoria: l.categoria || null, valor: num(l.valor), parcela: true });
   }
   return { total: itens.reduce((t, x) => t + x.valor, 0), itens };
 }
@@ -265,7 +269,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
   const vazio = () => ({ bruto: 0, descontos: 0, pago: 0, taxas: 0, imposto: 0, custo: 0, lucroBruto: 0, ads: 0, depoisAds: 0, fixas: null, liquido: null, pedidos: new Set(), un: 0, semCusto: 0, devolvido: 0, devolvidos: new Set() });
   const total = vazio();
   // Detalhe de cada linha da tabela (07/12/2026: "clico na linha e não abre nada")
-  const det = { devolvidos: [], porItem: new Map(), ads: [], fixas: [] };
+  const det = { devolvidos: [], porItem: new Map(), ads: [], fixas: [], vendas: [] };
   const porCanal = new Map();
   for (const p of pedidos) {
     const d = String(p.data).slice(0, 10);
@@ -298,6 +302,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
       x.un += num(p.q);
       if (!p.item) x.semCusto++;
     }
+    det.vendas.push(p);
     {
       const k = p.item?.id || `sku:${p.sku || p.descricao}`;
       const it = det.porItem.get(k) || { nome: p.item?.nome || p.descricao || p.sku || "item sem cadastro", q: 0, pago: 0, taxas: 0, imposto: 0, custo: 0 };
@@ -341,6 +346,11 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     porItem: [...det.porItem.values()].map((x) => ({ ...x, pago: r2(x.pago), taxas: r2(x.taxas), imposto: r2(x.imposto), custo: r2(x.custo), lucro: r2(x.pago - x.taxas - x.imposto - x.custo) })),
     ads: det.ads.map((x) => ({ ...x, gasto: r2(x.gasto) })).sort((a, b) => b.gasto - a.gasto),
     fixas: det.fixas,
+    // De que é feito o custo (material, energia, máquina, reserva…) — pelo congelado
+    // de cada venda (v77) ou, sem ele, pelo cadastro de hoje.
+    partes: somarPartes(det.vendas),
+    nVendas: det.vendas.length,
+    nAoVivo: det.vendas.filter((p) => p.item && !p.congeladoOk).length,
   };
   return { detalhe, total: fechar(total, true), canais: [...porCanal.values()].filter((c) => c.pedidos.size > 0).map((c) => fechar(c, false)).sort((a, b) => b.pago - a.pago) };
 }

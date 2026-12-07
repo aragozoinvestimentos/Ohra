@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-07", texto: "Vendas passadas não mudam mais quando o cadastro muda (SQL v77): cada venda guarda o custo e as taxas do dia em que entrou no app. Trocar filamento, embalagem ou custo vale só pras vendas novas. Se o custo estava ERRADO, dá pra \"recalcular com o custo de hoje\" o período, em Do faturamento ao lucro. Conta fixa de mês já confirmado no Caixa usa o valor confirmado. E a linha \"− Custo dos produtos\" mostra de que é feito o custo e quanto dele não saiu do caixa (máquina e reserva)." },
   { data: "2026-12-07", texto: "\"Do faturamento ao lucro\": cada linha da tabela abre o detalhe ao clicar — devoluções do período (pedido, produto, valor), produtos com faturado/plataformas/impostos/custo/lucro, Ads por anúncio e a lista das contas fixas e parcelas." },
   { data: "2026-12-06", texto: "Consumíveis (Simular custo e Cadastro de produtos) agora avisam: a quantidade é de 1 unidade vendida, não da mesa inteira — argola = 1 por chaveiro; cola = só a parte de um chaveiro." },
   { data: "2026-12-05", texto: "Venda física com vários produtos: em Atualizar dados → Venda física dá pra \"+ Adicionar outro produto\" na mesma venda; vira um pedido só (conta certo no ticket médio e em comprados juntos) e o × apaga a venda inteira." },

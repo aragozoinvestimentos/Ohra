@@ -2286,3 +2286,39 @@ describe("contagem da semana do estoque pronto", () => {
     expect(contagemPendente({ linhas: [{ ...l, fabricado: false }], contagens: {}, hoje: "2026-12-05" }).length).toBe(0);
   });
 });
+
+// Venda passada congelada (v77, 07/12/2026): mudar o custo vale só daqui pra frente.
+describe("venda congelada no dia em que entrou", () => {
+  it("custo do cadastro subiu: a venda velha continua com o custo dela, a nova usa o de hoje", async () => {
+    const { enriquecer, congeladoDaLinha } = await import("../src/lib/pedidos.js");
+    const hojeCusto5 = [{ id: "p:a", custoTotal: 5, peso: 0 }];
+    const venda = { id: "x1", pedido: "O1", item_tipo: "produto", item_id: "a", quantidade: 2, valor_unitario: 15, situacao: "Entregue" };
+    const [viva] = enriquecer([venda], { itens: hojeCusto5, canais: [] });
+    expect(viva.lucro).toBeCloseTo(20, 6);
+    const c = congeladoDaLinha(viva, "2026-11-10");
+    expect(c).toMatchObject({ itemId: "p:a", q: 2, custoUn: 5, lucro: 20 });
+    // Gustavo trocou o filamento: o custo foi pra 8
+    const custo8 = [{ id: "p:a", custoTotal: 8, peso: 0 }];
+    const [velha, nova] = enriquecer([{ ...venda, congelado: c }, { ...venda, id: "x2" }], { itens: custo8, canais: [] });
+    expect(velha.custo).toBe(10);
+    expect(velha.lucro).toBe(20);
+    expect(velha.congeladoOk).toBe(true);
+    expect(nova.custo).toBe(16);
+    expect(nova.lucro).toBeCloseTo(14, 6);
+    // recalcular de propósito
+    const [rec] = enriquecer([{ ...venda, congelado: c }], { itens: custo8, canais: [], semCongelar: true });
+    expect(rec.custo).toBe(16);
+  });
+  it("congelado de OUTRO item (SKU religado) não vale", async () => {
+    const { enriquecer } = await import("../src/lib/pedidos.js");
+    const v = { pedido: "O1", item_tipo: "produto", item_id: "b", quantidade: 1, valor_unitario: 10, situacao: "Entregue", congelado: { itemId: "p:a", q: 1, pago: 10, custoUn: 1, lucro: 9, recebe: 10, imposto: 0 } };
+    const [l] = enriquecer([v], { itens: [{ id: "p:b", custoTotal: 4, peso: 0 }], canais: [] });
+    expect(l.custo).toBe(4);
+    expect(l.congeladoOk).toBe(false);
+  });
+  it("partes do custo: máquina e reserva não saem do caixa", async () => {
+    const { somarPartes } = await import("../src/lib/dinheiroResumo.js");
+    const s = somarPartes([{ q: 2, partes: { material: 3, revenda: 0, energia: 0.2, maquina: 0.5, reserva: 0.3, frete: 0 } }, { q: 1, custo: 4, partes: null }]);
+    expect(s).toMatchObject({ material: 6, maquina: 1, reserva: 0.6, energia: 0.4, semParte: 4 });
+  });
+});

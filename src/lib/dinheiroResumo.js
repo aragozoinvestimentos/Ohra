@@ -251,3 +251,58 @@ export function sugestaoSaque({ carteiras = [], lancamentos = [], hoje, dias = 7
   if (!p) return { estado: "falta", contas, banco, falta, saque: null };
   return { estado: p.livre >= falta ? "sacar" : "falta", contas, banco, falta, saque: { id: p.id, nome: p.nome, valor: r2(Math.min(falta, p.livre)) } };
 }
+
+/**
+ * De que é feito o custo de UMA unidade vendida (07/12/2026, "do custo, quanto
+ * ficou guardado no caixa"): material (filamento, consumíveis, parte artesanal e
+ * embalagem — o que você recompra), revenda (custo de compra), energia, máquina
+ * (fundo da próxima impressora), reserva (falhas + manutenção + acabamento) e
+ * frete. As partes da produção são escaladas pra fechar com o custo de produção
+ * do item (custo digitado à mão = tudo em material). Gravado no congelado da venda.
+ */
+export function partesDoItem(item, { produtos = [], itens = [], materiais = [] }) {
+  if (!item) return null;
+  const out = { material: 0, revenda: 0, energia: 0, maquina: 0, reserva: 0, frete: 0 };
+  const prodDe = (id) => produtos.find((p) => p.id === id);
+  const parte = (prodId, custoPeca, qtd) => {
+    const c = num(custoPeca) * num(qtd);
+    if (!(c > 0)) return;
+    const p = prodDe(prodId);
+    if (p?.origem === "revenda") return void (out.revenda += c);
+    const r = p?.producao_detalhe ? custoProdutoPorPeca(p, materiais) : null;
+    const tot = r ? num(r.total) : 0;
+    if (!(tot > 0)) return void (out.material += c);
+    const f = c / tot;
+    out.material += (num(r.material) + num(r.consumiveis) + num(r.artesanal) + num(r.modelagem)) * f;
+    out.energia += num(r.energia) * f;
+    out.maquina += num(r.roiPeca) * f;
+    out.reserva += (num(r.falhas) + num(r.manutencao) + num(r.acabamento)) * f;
+  };
+  const id = String(item.id || "");
+  if (id.startsWith("k:")) {
+    for (const c of item.componentes || []) {
+      const pi = itens.find((x) => x.id === `p:${c.produtoId}`);
+      parte(c.produtoId, num(pi?.custoProducao), num(c.quantidade));
+    }
+  } else parte(item.produtoId || id.slice(2), num(item.custoProducao), 1);
+  out.material += num(item.embalagem);
+  // o que sobrar (frete, ajuste da variação) fecha com o custo total do item
+  const soma = Object.values(out).reduce((t, v) => t + v, 0);
+  out.frete += Math.max(0, num(item.custoTotal) - soma);
+  for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 10000) / 10000;
+  return out;
+}
+
+/** Soma as partes (por unidade × quantidade) de pedidos enriquecidos. */
+export function somarPartes(linhas) {
+  const out = { material: 0, revenda: 0, energia: 0, maquina: 0, reserva: 0, frete: 0, semParte: 0 };
+  for (const l of linhas || []) {
+    if (!l.partes) {
+      if (num(l.custo) > 0) out.semParte += num(l.custo);
+      continue;
+    }
+    for (const k of ["material", "revenda", "energia", "maquina", "reserva", "frete"]) out[k] += num(l.partes[k]) * (l.q || 1);
+  }
+  for (const k of Object.keys(out)) out[k] = r2(out[k]);
+  return out;
+}
