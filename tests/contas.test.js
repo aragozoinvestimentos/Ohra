@@ -2230,7 +2230,6 @@ describe("SKU aprendido — uma confirmação por pedido + texto curto", () => {
 import { mesasPorUnidade, mesasPelasVendas, taxaPelasVendas } from "../src/lib/registroImpressao.js";
 import { produzidoDesde, contagemPendente, segundaDe, ultimaContagem } from "../src/lib/revenda.js";
 import { textoMesas, corrigirMudancas } from "../src/lib/alteracoesCusto.js";
-import { derivarDetalhe as derivarDet } from "../src/lib/calc.js";
 
 describe("taxa de falha pelas vendas", () => {
   const oreConfie = { id: "oc", pecas_por_impressao: 60, producao_detalhe: { impressao: "varias", mesas: [{ nome: "Letras", rende: 60, leva: 1 }, { nome: "Chaveiro", rende: 24, leva: 1 }] } };
@@ -2457,8 +2456,45 @@ describe("acertos do custo (08/12/2026)", () => {
     const produtos = [{ id: "a", nome: "A", pecas_por_impressao: 1, producao_detalhe: { falhasPct: 15 } }];
     const pedidos = Array.from({ length: 20 }, (_, i) => ({ valido: true, data: "2026-12-06", q: 1, item: { id: "p:a" } }));
     const regs = Array.from({ length: 5 }, () => ({ status: "falha", criado_em: "2026-12-07T15:00:00Z", produto_id: "a", custo_lote_estimado: 2 }));
-    const [x] = taxaPorProduto({ registros: regs, pedidos, produtos });
+    const [x] = taxaPorProduto({ registros: regs, pedidos, produtos, hoje: "2026-12-10" });
     expect(x.taxaPct).toBe(20);
     expect(x.estado).toBe("acima");
+  });
+  it("falhas espaçadas só avisam se passar muito da reserva", () => {
+    const produtos = [{ id: "a", nome: "A", pecas_por_impressao: 1, producao_detalhe: { falhasPct: 15 } }];
+    const pedidos = Array.from({ length: 20 }, () => ({ valido: true, data: "2026-12-06", q: 1, item: { id: "p:a" } }));
+    const datas = ["2026-12-06", "2026-12-20", "2027-01-20", "2027-01-30"];
+    const regs = datas.map((d) => ({ status: "falha", criado_em: `${d}T15:00:00Z`, produto_id: "a", custo_lote_estimado: 2 }));
+    // 4 falhas em 24 mesas = 16,7% (pouco acima de 15%); só 2 nos últimos 30 dias → não avisa
+    const [x] = taxaPorProduto({ registros: regs, pedidos, produtos, hoje: "2027-02-01" });
+    expect(x.falhas30).toBe(2);
+    expect(x.estado).toBe("ok");
+  });
+});
+
+import { repassesDoExtrato, conferenciaRepasse } from "../src/lib/repasseReal.js";
+import { enriquecer as enriquecerRep } from "../src/lib/pedidos.js";
+describe("repasse real da Shopee pelo extrato (08/12/2026)", () => {
+  const canal = { id: "c1", tipo: "shopee", nome: "Shopee" };
+  const itens = [{ id: "p:a", custoTotal: 5, peso: 100 }];
+  const ped = (o) => ({ pedido: "1", ordem_compra: o, item_tipo: "produto", item_id: "a", quantidade: 1, valor_unitario: 20, canal_id: "c1", situacao: "Entregue", data: "2026-12-06" });
+  it("extrato soma por pedido, sem saque", () => {
+    const m = repassesDoExtrato([
+      { plataforma: "shopee", pedido: "X1", valor: 12.5, tipo: "Renda do pedido" },
+      { plataforma: "shopee", pedido: "X1", valor: -0.5, tipo: "Ajuste" },
+      { plataforma: "shopee", pedido: null, valor: -30, tipo: "Saque" },
+      { plataforma: "tiktok", pedido: "X1", valor: 99, tipo: "Renda" },
+    ]);
+    expect(m.get("X1")).toBe(12);
+    expect(m.size).toBe(1);
+  });
+  it("repasse real substitui o estimado e não desconta o afiliado 2×", () => {
+    const r = enriquecerRep([ped("X1")], { itens, canais: [canal], afiliados: new Map([["X1", 1]]), repasses: new Map([["X1", 12]]) })[0];
+    expect(r.repasseReal).toBe(true);
+    expect(r.recebe).toBe(12);
+    expect(r.lucro).toBeCloseTo(12 - 5 - r.imposto, 2);
+    const c = conferenciaRepasse([r]);
+    expect(c.pedidos).toBe(1);
+    expect(c.taxaReal).toBeCloseTo(20 - 12 - 1, 2);
   });
 });

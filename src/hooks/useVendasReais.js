@@ -10,6 +10,8 @@ import { CHAVE_VINCULOS, vinculoDe } from "../lib/skuAprendido.js";
 import { despesasPorPedido, juntarConversoes } from "../lib/afiliadosShopee.js";
 import { partesDoItem } from "../lib/dinheiroResumo.js";
 import { congelarLinhas, registrarRecalculo } from "../lib/congelarAcoes.js";
+import { useExtratoCarteira } from "./useExtratoCarteira.js";
+import { repassesDoExtrato } from "../lib/repasseReal.js";
 
 /** Despesa de afiliado por nº do pedido na Shopee (relatório de conversão importado). */
 export function useDespesasAfiliado(importacoes) {
@@ -28,12 +30,18 @@ export function useVendasReais({ itens, canais, cfgDoProduto }) {
   const { itemNoCanal, precos, produtos, materiais, itens: itensVivos } = useRankingData();
   const opcaoDoSku = useOpcaoDoSku(itens, precos);
   const afiliados = useDespesasAfiliado(ped.importacoes);
+  // Repasse REAL da Shopee pelo Extrato do Meu Saldo (08/12/2026)
+  const { registros: extrato } = useExtratoCarteira();
+  const repasses = useMemo(() => {
+    const m = repassesDoExtrato(extrato);
+    return m.size ? m : null;
+  }, [extrato]);
   // Partes do custo (material, energia, máquina, reserva…) de cada item AO VIVO —
   // a venda congelada (v77) já traz as dela.
   const partesDe = useMemo(() => criarPartesDe({ produtos, itens: itensVivos, materiais }), [produtos, itensVivos, materiais]);
   const linhas = useMemo(
-    () => enriquecer(ped.pedidos, { itens, canais, cfgDoProduto, itemNoCanal, opcaoDoSku, afiliados }).map((l) => (l.partes || !l.item ? l : { ...l, partes: partesDe(l.item) })),
-    [ped.pedidos, itens, canais, cfgDoProduto, itemNoCanal, opcaoDoSku, afiliados, partesDe]
+    () => enriquecer(ped.pedidos, { itens, canais, cfgDoProduto, itemNoCanal, opcaoDoSku, afiliados, repasses }).map((l) => (l.partes || !l.item ? l : { ...l, partes: partesDe(l.item) })),
+    [ped.pedidos, itens, canais, cfgDoProduto, itemNoCanal, opcaoDoSku, afiliados, repasses, partesDe]
   );
   // Congela (v77) as vendas que ainda não têm o resultado guardado: a partir daqui o
   // custo/taxa delas não muda mais quando o cadastro muda.

@@ -10,6 +10,7 @@ import Ajuda from "./Ajuda.jsx";
 import CanalTag from "./CanalTag.jsx";
 import Kpis from "./Kpis.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
+import { conferenciaRepasse } from "../lib/repasseReal.js";
 import { congeladoDisponivel, recalcularPeriodo } from "../lib/congelarAcoes.js";
 
 // Dinheiro → Resultado → "Do faturamento ao lucro" (28/10/2026, enxuta pela prévia):
@@ -186,6 +187,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
                   <tr className="linha-detalhe">
                     <td colSpan={4}>
                       <DetalheLinha k={l.k} t={t} d={c.detalhe} />
+                      {l.k === "taxas" && <ConferenciaRepasse pedidos={pedidos} de={p.de} ate={p.ate} />}
                     </td>
                   </tr>
                 )}
@@ -270,6 +272,40 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
 // Detalhe de cada linha da tabela "Do faturamento ao lucro" (07/12/2026) — só mostra
 // de onde vem o número; a conta é a mesma (cascataDoPeriodo).
 const COL_ITEM = { pago: "pago", taxas: "taxas", imposto: "imposto", custo: "custo", lucroBruto: "lucro" };
+// Taxa REAL da Shopee pelo Extrato do Meu Saldo (08/12/2026): pedidos liberados usam o
+// que caiu de verdade; os outros continuam pela taxa oficial.
+function ConferenciaRepasse({ pedidos, de, ate }) {
+  const [ver, setVer] = useState(false);
+  const r = useMemo(() => conferenciaRepasse(pedidos, { de, ate }), [pedidos, de, ate]);
+  if (!r.pedidos) return <div className="muted-cel" style={{ marginTop: 6 }}>Shopee: nenhum pedido deste período com o valor real do Extrato do Meu Saldo ainda — vale a taxa oficial. Importe o extrato em Atualizar dados.</div>;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div>
+        <b>Shopee pelo extrato:</b> {r.pedidos} pedidos com o valor que caiu de verdade — recebeu {BRL(r.real)} de {BRL(r.pago)} pagos
+        {r.afiliado > 0 ? <> (afiliado {BRL(r.afiliado)} já descontado pela Shopee)</> : null}. Taxa real da Shopee: {BRL(r.taxaReal)}{r.taxaPct != null ? ` (${String(r.taxaPct).replace(".", ",")}% do pago)` : ""}.{" "}
+        Pela taxa oficial o app estimava {BRL(r.estimado - r.afiliado)}: {r.dif >= 0 ? `caiu ${BRL(r.dif)} a mais` : `caiu ${BRL(-r.dif)} a menos`}.{" "}
+        <button className="link-btn" onClick={() => setVer(!ver)}>{ver ? "esconder pedidos" : "ver pedidos"}</button>
+      </div>
+      {ver && (
+        <table className="tabela-mini" style={{ marginTop: 6 }}>
+          <thead><tr><th>Pedido</th><th className="num">Pago</th><th className="num">Estimado</th><th className="num">Real</th><th className="num">Diferença</th></tr></thead>
+          <tbody>
+            {r.lista.slice(0, 20).map((x) => (
+              <tr key={x.pedido}>
+                <td>{x.pedido} <span className="muted-cel">{x.data.slice(8, 10)}/{x.data.slice(5, 7)}</span></td>
+                <td className="num">{BRL(x.pago)}</td>
+                <td className="num">{BRL(x.estimado - x.afiliado)}</td>
+                <td className="num">{BRL(x.real)}</td>
+                <td className="num">{BRL(x.dif)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 function DetalheLinha({ k, t, d }) {
   const [todos, setTodos] = useState(false);
   if (!d) return null;

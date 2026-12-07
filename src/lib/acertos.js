@@ -24,6 +24,9 @@ export const ACERTO_FALHAS_DESDE = FALHAS_PELAS_VENDAS_DESDE;
 export const MIN_MESAS_PRODUTO = 20; // abaixo disso a taxa do produto ainda é "coletando"
 export const MIN_FALHAS_AVISO = 3; // não avisa por 1 ou 2 falhas
 export const RESERVA_PADRAO_PCT = 15; // todo produto começa com 15%
+export const JANELA_FALHAS_DIAS = 60; // a taxa do produto olha só os últimos 60 dias
+export const FALHAS_JUNTAS_DIAS = 30; // as 3 falhas do aviso têm que ser nos últimos 30 dias…
+export const FALHA_MUITO_ACIMA = 10; // …ou a taxa passar da reserva em 10 pontos ou mais
 
 const dataDoRegistro = (r) => (r?.criado_em ? dataSP(r.criado_em) : String(r?.data || "").slice(0, 10));
 /** Custo perdido numa impressão que falhou (lote × % em que falhou). */
@@ -101,17 +104,28 @@ export function reservaDoProduto(p) {
 /**
  * Taxa de falha REAL de cada produto (desde o início do acerto): falhas registradas do
  * produto ÷ (mesas estimadas pelas vendas + falhas). Estado: coletando (pouca mesa) ·
- * acima (taxa > reserva do cadastro, com ≥ 3 falhas) · abaixo · ok.
+ * acima (taxa > reserva do cadastro E (≥ 3 falhas nos últimos 30 dias OU taxa ≥ reserva +
+ * 10 pontos) — falhas espaçadas não avisam) · abaixo · ok. Janela móvel de 60 dias.
  */
-export function taxaPorProduto({ registros = [], pedidos = [], produtos = [], desde = ACERTO_FALHAS_DESDE, ate = null }) {
+export function taxaPorProduto({ registros = [], pedidos = [], produtos = [], desde = ACERTO_FALHAS_DESDE, ate = null, hoje = null }) {
+  const fim = ate || hoje || dataSP(new Date());
+  const menos = (dias) => {
+    const d = new Date(`${fim}T12:00:00`);
+    d.setDate(d.getDate() - dias);
+    return d.toISOString().slice(0, 10);
+  };
+  const ini60 = menos(JANELA_FALHAS_DIAS - 1);
+  desde = ini60 > desde ? ini60 : desde;
+  const ini30 = menos(FALHAS_JUNTAS_DIAS - 1);
   const { porProduto } = mesasPelasVendas({ pedidos, produtos, desde, ate });
   const falhas = new Map();
   for (const r of registros || []) {
     if (r?.status !== "falha" || !r.produto_id) continue;
     const d = dataDoRegistro(r);
     if (d < desde || (ate && d > ate)) continue;
-    const f = falhas.get(r.produto_id) || { n: 0, custo: 0 };
+    const f = falhas.get(r.produto_id) || { n: 0, custo: 0, n30: 0 };
     f.n++;
+    if (d >= ini30) f.n30++;
     f.custo += custoDaFalha(r);
     falhas.set(r.produto_id, f);
   }
@@ -122,13 +136,13 @@ export function taxaPorProduto({ registros = [], pedidos = [], produtos = [], de
     if (!p) continue;
     const reserva = reservaDoProduto(p);
     if (reserva == null) continue;
-    const f = falhas.get(id) || { n: 0, custo: 0 };
+    const f = falhas.get(id) || { n: 0, custo: 0, n30: 0 };
     const mesas = Math.round(porProduto.get(id) || 0);
     const base = Math.max(mesas, 0) + f.n;
     const taxa = base > 0 ? f.n / base : 0;
     const taxaPct = Math.round(taxa * 1000) / 10;
-    const estado = base < MIN_MESAS_PRODUTO ? "coletando" : taxaPct > reserva && f.n >= MIN_FALHAS_AVISO ? "acima" : taxaPct < reserva ? "abaixo" : "ok";
-    out.push({ produtoId: id, nome: p.nome, reserva, falhas: f.n, mesas, base, taxaPct, custoFalhas: r2(f.custo), estado });
+    const estado = base < MIN_MESAS_PRODUTO ? "coletando" : taxaPct > reserva && (f.n30 >= MIN_FALHAS_AVISO || taxaPct >= reserva + FALHA_MUITO_ACIMA) ? "acima" : taxaPct < reserva ? "abaixo" : "ok";
+    out.push({ produtoId: id, nome: p.nome, reserva, falhas: f.n, falhas30: f.n30, mesas, base, taxaPct, custoFalhas: r2(f.custo), estado });
   }
   return out.sort((a, b) => (a.estado === "acima" ? -1 : 0) - (b.estado === "acima" ? -1 : 0) || b.taxaPct - a.taxaPct);
 }

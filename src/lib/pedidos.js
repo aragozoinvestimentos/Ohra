@@ -308,21 +308,28 @@ export function congeladoDaLinha(l, em) {
     q: l.q,
     pago: r2(l.pago),
     custoUn: Math.round((num(l.custo) / (l.q || 1)) * 10000) / 10000,
-    lucro: l.lucro == null ? null : r2(l.lucro + num(l.afiliado)),
-    recebe: r2(num(l.recebe) + num(l.afiliado)),
+    // repasse real do extrato (08/12/2026) não é congelado: vale a estimativa (ele é lido ao vivo)
+    lucro: l.lucro == null ? null : l.repasseReal ? r2(l.pago - Math.max(0, l.pago - num(l.recebeEst)) - num(l.imposto) - num(l.custo)) : r2(l.lucro + num(l.afiliado)),
+    recebe: r2(l.repasseReal ? num(l.recebeEst) : num(l.recebe) + num(l.afiliado)),
     imposto: r2(l.imposto),
     partes: l.partes || null,
     em,
   };
 }
 
-export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal = null, opcaoDoSku = null, afiliados = null, semCongelar = false }) {
+// repasses (opcional, 08/12/2026): Map nº do pedido na Shopee → o que caiu de verdade
+// no Meu Saldo (Extrato, lib/repasseReal.js). Substitui o repasse estimado (já vem sem
+// a comissão do afiliado — a despesa do relatório de afiliados não sai de novo),
+// rateado pelo valor pago de cada item do pedido.
+export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal = null, opcaoDoSku = null, afiliados = null, repasses = null, semCongelar = false }) {
   const porId = new Map((itens || []).map((i) => [i.id, i]));
   const pagoPorOrdem = new Map();
-  if (afiliados?.size)
+  const pagoValidoPorOrdem = new Map();
+  if (afiliados?.size || repasses?.size)
     for (const p of pedidos || []) {
       const k = p.ordem_compra ? String(p.ordem_compra).trim() : null;
-      if (k && afiliados.has(k)) pagoPorOrdem.set(k, (pagoPorOrdem.get(k) || 0) + valorPago(p));
+      if (k && afiliados?.has(k)) pagoPorOrdem.set(k, (pagoPorOrdem.get(k) || 0) + valorPago(p));
+      if (k && repasses?.has(k) && ehValido(p)) pagoValidoPorOrdem.set(k, (pagoValidoPorOrdem.get(k) || 0) + valorPago(p));
     }
   // Venda física = canal orgânico: usa a embalagem dele (v56, lib/embalagemCanal.js).
   const canalFisico = (canais || []).find((c) => canalComEmbalagem(c)) || null;
@@ -365,11 +372,22 @@ export function enriquecer(pedidos, { itens, canais, cfgDoProduto, itemNoCanal =
       afiliado = tot > 0 ? (afiliados.get(ordem) * pago) / tot : 0;
       recebe -= afiliado;
     }
+    // Repasse REAL do extrato da Shopee (pedido liberado no Meu Saldo).
+    const recebeEst = recebe + afiliado;
+    let repasseReal = false;
+    if (ordem && pagoValidoPorOrdem.has(ordem) && ehValido(p) && pago > 0 && canal?.tipo === "shopee") {
+      const tot = pagoValidoPorOrdem.get(ordem);
+      const rep = num(repasses.get(ordem));
+      if (tot > 0 && rep > 0) {
+        recebe = (rep * pago) / tot;
+        repasseReal = true;
+      }
+    }
     // Lucro = a conta ÚNICA do app (lucroDaLinha em resumoLoja.js, 07/12/2026): pago −
     // plataformas − imposto − custo (brinde R$ 0 desconta o custo; sem SKU cadastrado,
     // sem custo). Assim Resultado, Por produto, Curva ABC, relatórios e Afiliados batem.
     const lucro = pago - Math.max(0, pago - recebe) - imposto - custo;
-    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: num(cg?.partes?.pv) >= 3 ? cg.partes : null };
+    return { ...p, id_item: id, item, grupo, canal, q, pago, bruto: valorBruto(p), lucro, recebe, recebeEst, repasseReal, imposto, afiliado, taxas: pago - recebe + imposto, custo, valido: ehValido(p), naoPago: ehNaoPago(p.situacao), entregue: ehEntregue(p.situacao), saiu: p.origem === "fisico" || ehSaiu(p.situacao), skuExato, congeladoOk: !!cg, congeladoEm: cg ? cg.em || null : null, partes: num(cg?.partes?.pv) >= 3 ? cg.partes : null };
   });
 }
 
