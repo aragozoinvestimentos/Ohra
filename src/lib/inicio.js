@@ -101,10 +101,25 @@ export function montarPendencias({
   estoque = [], // useEstoque().linhas (revenda, v66) — repor / zerado / negativo
   contagensEstoque = {}, // preferencias_loja estoque:contagens — contagem da semana do estoque pronto
   limiteMei = null, // lib/revenda.js limiteMei() — só com regime MEI
+  medalhas = null, // useMedalhas().andamento (lib/medalhas.js) — reta final do mês
   hoje = "",
 }) {
   const out = [];
   const add = (p) => out.push(p);
+
+  // ---- Metas com medalhas (07/12/2026): reta final, a próxima medalha está perto ----
+  if (medalhas?.reta)
+    add({
+      id: `meta|reta|${medalhas.mes}|${medalhas.reta.niv.k}`,
+      grupo: "oportunidade",
+      ordem: 2,
+      tom: "good",
+      titulo: `Reta final: faltam ${brl(medalhas.reta.falta)} pro ${medalhas.reta.niv.n}`,
+      texto: `${brl(medalhas.reta.porDia)} por dia até o fim do mês`,
+      valor: 8,
+      ir: { aba: "metas" },
+      rotulo: "Ver metas",
+    });
 
   // ---- Revenda (v66): estoque a repor / negativo e o limite do MEI ----
   for (const l of estoque) {

@@ -2356,3 +2356,38 @@ describe("vendas lançadas só no Caixa entram no Estou ganhando? (07/12/2026)",
     expect(r.itens.length).toBe(2);
   });
 });
+
+// Metas com medalhas (07/12/2026, prévia "Metas da loja")
+describe("medalhas do mês", () => {
+  it("base = média dos 3 últimos meses fechados; níveis +0/10/20/35% de 50 em 50", async () => {
+    const { metaDasMedalhas, niveisDoRetrato } = await import("../src/lib/medalhas.js");
+    const meses = [
+      { mes: "2026-12", pago: 900 },
+      { mes: "2026-11", pago: 5210, liquido: -38, depoisAds: 1200 },
+      { mes: "2026-10", pago: 4480, liquido: 85, depoisAds: 1000 },
+      { mes: "2026-09", pago: 3120, liquido: -120, depoisAds: 700 },
+      { mes: "2026-08", pago: 9000, liquido: 500 },
+    ];
+    const r = metaDasMedalhas({ mes: "2026-12", meses });
+    expect(r.base).toBeCloseTo(4270, 0);
+    expect(niveisDoRetrato(r).map((n) => n.meta)).toEqual([4300, 4700, 5150, 5800]);
+    expect(r.recorde).toBe(9000);
+    expect(r.lucroMeta).toBe(0); // média negativa = sair do vermelho
+    expect(metaDasMedalhas({ mes: "2026-12", meses: [{ mes: "2026-11", pago: 100 }] })).toBeNull();
+  });
+  it("semana sobe de nível quando bate a meta antes de domingo; medalha só vale com lucro", async () => {
+    const { andamentoMedalhas } = await import("../src/lib/medalhas.js");
+    const retrato = { mes: "2026-12", base: 3100, niveis: [{ k: "bronze", meta: 3100 }, { k: "prata", meta: 3410 }, { k: "ouro", meta: 3720 }, { k: "diamante", meta: 4185 }], recorde: 5000, margem: 0.2, mediaLucro: -10 };
+    const vendasDia = new Map();
+    for (let d = 1; d <= 6; d++) vendasDia.set(`2026-12-0${d}`, 100);
+    vendasDia.set("2026-12-07", 400); // segunda: já passa a parte da semana do Bronze (700)?
+    vendasDia.set("2026-12-08", 400);
+    const a = andamentoMedalhas({ retrato, hoje: "2026-12-09", vendasDia, pesos: [1, 1, 1, 1, 1, 1, 1], liquido: -20, fixas: 0 });
+    expect(a.feito).toBe(1400);
+    expect(a.prox.k).toBe("bronze");
+    expect(a.semana.feito).toBe(800);
+    expect(a.semana.niv.k).toBe("ouro"); // 800 ≥ 770 (Prata da semana) → os dias que faltam valem o Ouro
+    expect(a.lucro.valida).toBe(false);
+    expect(a.sequencia.atual).toBe(8);
+  });
+});

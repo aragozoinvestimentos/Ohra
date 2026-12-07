@@ -3160,3 +3160,81 @@ tr.linha-destaque > td { background: var(--st-atencao-soft); transition: backgro
 .tabela-mini th, .tabela-mini td { padding: 3px 8px; border-bottom: 1px solid var(--border); text-align: left; }
 .tabela-mini .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tabela-mini .neg { color: var(--bad); }
+
+/* ---- Metas com medalhas (07/12/2026) ---- */
+.med-cab { margin-bottom: 10px; }
+.med-titulo { font-size: clamp(22px, 3vw, 30px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 4px; }
+.med-sec { margin-top: 22px; font-size: 20px; }
+.med-sub { color: var(--ink-soft); margin: 0; font-size: 14px; }
+.med-topo { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+.med-medalha { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.med-rumo { font-size: 14px; color: var(--ink-soft); }
+.med-rumo b { color: var(--ink); }
+.med-grande { font-size: clamp(28px, 3.4vw, 38px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.med-lucro { width: 100%; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); text-align: left; }
+.med-lucro-linha { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.med-mini { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+.med-barra { height: 8px; border-radius: 5px; background: var(--border); overflow: hidden; margin-top: 6px; }
+.med-barra span { display: block; height: 100%; }
+.med-direita { display: grid; gap: 10px; align-content: start; }
+.med-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: 10px; }
+.med-kpi { margin: 0; }
+.med-kpi .r { font-size: 13px; color: var(--ink-soft); }
+.med-kpi .v { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.med-kpi .s { font-size: 13px; color: var(--ink-soft); }
+.med-kpi.dest { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.med-de { font-size: 14px; font-weight: 600; color: var(--ink-soft); }
+.med-linha { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.med-trilha { position: relative; height: 92px; margin: 6px 14px 0; }
+.med-trilha .base { position: absolute; left: 0; right: 0; top: 42px; height: 12px; border-radius: 8px; background: var(--border); }
+.med-trilha .feito { position: absolute; left: 0; top: 42px; height: 12px; border-radius: 8px; background: linear-gradient(90deg, #b87333, var(--accent)); }
+.med-trilha .proj { position: absolute; top: 42px; height: 12px; border-radius: 0 8px 8px 0; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--accent) 30%, transparent) 0 6px, transparent 6px 12px); }
+.med-trilha .marca { position: absolute; top: 0; transform: translateX(-50%); text-align: center; font-size: 12px; white-space: nowrap; }
+.med-trilha .dot { width: 24px; height: 24px; border-radius: 50%; margin: 0 auto 4px; border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.med-trilha .val { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); font-weight: 700; }
+.med-trilha .voce { position: absolute; top: 28px; transform: translateX(-50%); font-size: 11px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+.med-trilha .voce::after { content: ""; display: block; width: 2px; height: 32px; background: var(--accent); margin: 2px auto 0; }
+.med-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--ink-soft); margin-top: 6px; }
+.med-legenda i { display: inline-block; width: 14px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+.med-legenda .l-feito { background: linear-gradient(90deg, #b87333, var(--accent)); }
+.med-legenda .l-proj { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--accent) 40%, transparent) 0 4px, transparent 4px 8px); }
+.med-legenda .l-bat { background: var(--good); }
+.med-legenda .l-nao { background: color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.med-legenda .l-meta { height: 0; border-top: 2px dashed var(--ink-soft); border-radius: 0; }
+.med-aviso { margin: 0 0 10px; }
+.med-aviso-acc { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.med-aviso-rec { background: color-mix(in srgb, #8b4fd1 9%, var(--surface)); border: 1px solid color-mix(in srgb, #8b4fd1 30%, var(--border)); }
+.med-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.med-chip i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+.med-ok { color: var(--good); font-weight: 700; }
+tr.med-atual td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.med-duas { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 10px; }
+.med-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; height: 190px; margin-top: 6px; }
+.med-dia { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; font-size: 12px; color: var(--ink-soft); }
+.med-dia b { color: var(--ink); font-size: 12px; white-space: nowrap; }
+.med-dia .col { position: relative; width: 100%; max-width: 46px; flex: 1; display: flex; align-items: flex-end; }
+.med-dia .meta { position: absolute; left: -3px; right: -3px; border-top: 2px dashed var(--ink); opacity: 0.5; }
+.med-dia .bar { width: 100%; border-radius: 6px 6px 2px 2px; background: var(--border); }
+.med-dia .bar.bat { background: var(--good); }
+.med-dia .bar.nao { background: color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.med-dia .bar.hoje { background: repeating-linear-gradient(45deg, var(--accent) 0 5px, color-mix(in srgb, var(--accent) 55%, var(--surface)) 5px 10px); }
+.med-dia .bar.fut { background: transparent; border: 1.5px dashed var(--border-strong); }
+.med-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
+.med-cal div { aspect-ratio: 1; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--border); color: var(--ink-soft); }
+.med-cal .bat { background: var(--good); color: #fff; }
+.med-cal .nao { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); color: #fff; }
+.med-cal .hoje { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--surface); color: var(--accent); }
+.med-cal .cab { background: none; aspect-ratio: auto; font-weight: 600; }
+.med-hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); gap: 10px; }
+.med-hist-c { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--border); border-radius: 12px; }
+.med-hist-c svg { flex: none; }
+.med-hist-c .m { font-weight: 800; }
+.med-hist-c .s { font-size: 13px; color: var(--ink-soft); }
+.med-rec { color: #8b4fd1 !important; font-weight: 700; }
+.med-inicio { display: flex; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; text-align: left; width: 100%; }
+.med-inicio svg { flex: none; }
+@media (max-width: 860px) { .med-topo, .med-duas { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .med-trilha .marca { font-size: 11px; } .med-dias { gap: 4px; } .med-dia b { font-size: 10px; } }
+.med-aviso { font-size: 14px; color: var(--ink); padding: 10px 12px; }
+.med-aviso-op { background: var(--st-oportunidade-soft); border-color: var(--st-oportunidade); }
+.med-inicio-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }

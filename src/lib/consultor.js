@@ -209,7 +209,14 @@ export function responderPergunta(pergunta, ctx) {
     return { entendeu: true, texto: `O caixa da loja hoje: ${BRL(kpis.caixa)}.`, numeros: { caixa: kpis.caixa } };
   }
   // 4) meta
-  if (/\bmeta\b/.test(t)) {
+  if (/\bmeta\b|medalha|bronze|prata|ouro|diamante/.test(t)) {
+    const md = kpis?.medalha;
+    if (md)
+      return {
+        entendeu: true,
+        texto: `${md.prox ? `Rumo ao ${md.prox}` : "Diamante conquistado"}: ${BRL(md.feito)} de ${BRL(md.alvo)} (${pct(md.feito / (md.alvo || 1))})${md.ant ? ` · ✓ ${md.ant} já veio` : ""}.${md.hojeMeta != null ? ` Hoje: ${BRL(md.vHoje)} de ${BRL(md.hojeMeta)}.` : ""}${md.ritmo ? ` No ritmo atual o mês fecha em ~${BRL(md.ritmo)}${md.ritmoNivel ? ` (dá ${md.ritmoNivel})` : ""}.` : ""}${md.lucro != null && md.lucro < 0 ? ` Atenção: o Sobrou pra você está em ${BRL(md.lucro)} — a medalha só vale com lucro.` : ""}`,
+        numeros: md,
+      };
     if (!kpis?.meta) return { entendeu: true, texto: "Não há meta cadastrada pra este mês (Dinheiro → Metas).", numeros: null };
     const falta = Math.max(0, kpis.meta - num(kpis.vendas));
     return {

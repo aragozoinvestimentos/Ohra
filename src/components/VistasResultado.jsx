@@ -9,7 +9,6 @@ const VISTAS = [
   { k: "mes", rot: "Do mês" },
   { k: "vendas", rot: "Por produto" },
   { k: "payoff", rot: "Seu dinheiro de volta" },
-  { k: "metas", rot: "Metas", aba: "metas" },
   { k: "fiscal", rot: "Impostos (Fiscal)", aba: "fiscal" },
 ];
 export default function VistasResultado({ atual }) {

@@ -56,6 +56,7 @@ const Orcamento = lazyAba(() => import("./components/Orcamento.jsx"));
 const Promocoes = lazyAba(() => import("./components/Promocoes.jsx"));
 const Otimizacao = lazyAba(() => import("./components/Otimizacao.jsx"));
 const Metas = lazyAba(() => import("./components/Metas.jsx"));
+const Medalhas = lazyAba(() => import("./components/Medalhas.jsx"));
 const Historico = lazyAba(() => import("./components/Historico.jsx"));
 const Tutorial = lazyAba(() => import("./components/Tutorial.jsx"));
 const Configuracao = lazyAba(() => import("./components/Configuracao.jsx"));
@@ -180,14 +181,21 @@ const MENU = [
           // Por produto, Seu dinheiro de volta, Metas, Fiscal — VistasResultado),
           // 3 = Lançamentos + Contas a pagar (VistasLancamentos). As chaves não mudaram.
           { tab: "caixa", s: "resumo", label: "1 · Quanto eu tenho" },
-          { tab: "resumoMes", label: "2 · Estou ganhando?", tambemSub: [["caixa", "vendas"], ["caixa", "payoff"]], tambem: ["fiscal", "metas"] },
+          { tab: "resumoMes", label: "2 · Estou ganhando?", tambemSub: [["caixa", "vendas"], ["caixa", "payoff"]], tambem: ["fiscal"] },
           { tab: "caixa", s: "caixa", label: "3 · Lançamentos e contas", tambemSub: [["caixa", "contas"]] },
           { tab: "caixa", s: "contas", label: "Contas a pagar", oculta: true },
           { tab: "caixa", s: "vendas", label: "Vendas do mês", oculta: true },
           { tab: "caixa", s: "payoff", label: "Payoff", oculta: true },
           { tab: "fiscal", label: "Fiscal", oculta: true },
-          { tab: "metas", label: "Metas", oculta: true },
         ],
+      },
+      {
+        // Metas com medalhas (07/12/2026, aba própria — aprovado pela prévia "Metas da loja")
+        key: "m-metas",
+        label: "Metas",
+        icone: "metas",
+        sub: "Bronze, Prata, Ouro e Diamante pela média dos seus meses — meta do dia e da semana ao vivo",
+        abas: [{ tab: "metas", label: "Medalhas do mês" }],
       },
       {
         key: "m-analise",
@@ -774,7 +782,7 @@ export default function App() {
         <section className={`view ${tab === "metas" ? "active" : ""}`}>
           {visitadas.has("metas") && (
             <Suspense fallback={<div className="empty">Carregando…</div>}>
-              <VistasResultado atual="metas" />
+              <Medalhas />
               <Metas onToast={showToast} />
             </Suspense>
           )}

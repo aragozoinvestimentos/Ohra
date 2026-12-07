@@ -54,6 +54,8 @@ import { publicarUrgentes } from "../lib/urgentes.js";
 import { contarMarcas, publicarMarcas } from "../lib/marcas.js";
 import { adiarAviso } from "../lib/avisosAcoes.js";
 import { publicarSede } from "../lib/sedeDados.js";
+import { useMedalhas } from "../hooks/useMedalhas.js";
+import { MedalhaSvg } from "./Medalhas.jsx";
 import { irParaAba } from "../lib/navegar.js";
 import { BRL } from "../lib/format.js";
 import Kpis from "./Kpis.jsx";
@@ -326,7 +328,10 @@ export default function Inicio({ onIrPara, onToast }) {
     () => (gestao.lancamentos.length ? resumoCaixa(gestao.lancamentos, { hoje, estimativas: estimativasCaixa, meses: 3, dias: 7 }) : null),
     [gestao.lancamentos, hoje, estimativasCaixa]
   );
+  const med = useMedalhas();
   const metaFat = Number(gestao.meta?.faturamento_objetivo) || 0;
+  // Metas com medalhas (07/12/2026): o cartão do Início aponta sempre pro PRÓXIMO nível.
+  const ma = med.andamento;
 
   // --- Catálogo: só itens ANUNCIADOS (marcados "feito" na Anunciar) ---
   const anunciar = useMemo(
@@ -431,8 +436,8 @@ export default function Inicio({ onIrPara, onToast }) {
   const revisarME = precisaRevisarME(dados.cfgLoja);
   const limMei = useMemo(() => (regime.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: regime.limiteAnual, hoje }) : null), [regime.regime, regime.limiteAnual, pedidosValidos, hoje]);
   const todasPendencias = useMemo(
-    () => montarPendencias({ vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, hoje }),
-    [vendasSemana, cupomRuins, campanhasAvisos, precosAlerta, caixa, linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefasH.tarefas, linhasAds, farm, temporadas, campanhaProx, revisoes, impCentral, dados.cfgLoja, saldoDeAds, diagnosticos, estoqueRev.linhas, contagensEstoque, limMei, revisarME, hoje]
+    () => montarPendencias({ vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, medalhas: med.andamento, hoje }),
+    [med.andamento, vendasSemana, cupomRuins, campanhasAvisos, precosAlerta, caixa, linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefasH.tarefas, linhasAds, farm, temporadas, campanhaProx, revisoes, impCentral, dados.cfgLoja, saldoDeAds, diagnosticos, estoqueRev.linhas, contagensEstoque, limMei, revisarME, hoje]
   );
   // "Lembrar em 30 dias" (tabela lembretes, v40): aviso automático que não é
   // urgente some por 30 dias e volta sozinho se ainda valer. Urgente nunca some.
@@ -562,8 +567,9 @@ export default function Inicio({ onIrPara, onToast }) {
     liquido: loja.atual.liquido,
     temPedidos,
     caixa: caixa ? caixa.saldoHoje : null,
-    metaPct: metaFat > 0 && temPedidos ? loja.atual.vendas / metaFat : null,
-    meta: metaFat,
+    metaPct: metaFat > 0 && temPedidos ? loja.atual.vendas / metaFat : ma ? ma.prog : null,
+    meta: metaFat || (ma ? ma.alvo.meta : 0),
+    medalha: ma ? { prox: ma.prox?.n || null, ant: ma.ant?.n || null, alvo: ma.alvo.meta, feito: ma.feito, hojeMeta: ma.hojeMeta, vHoje: ma.vHoje, ritmo: ma.ritmo, ritmoNivel: ma.ritmoNivel?.n || null, lucro: ma.lucro?.valor ?? null } : null,
     ritmo: loja.ritmo,
     // revenda (v66): estoque e limite do MEI pro consultor
     estoque: estoqueRev.linhas.length
@@ -797,17 +803,28 @@ export default function Inicio({ onIrPara, onToast }) {
               tom: caixa && caixa.saldoHoje < 0 ? "bad" : undefined,
               sub: caixa ? (aPagar7 > 0 ? `a pagar em 7 dias: ${BRL(aPagar7)}` : "nada a pagar nos próximos 7 dias") : "sem lançamentos no Caixa",
             },
-            {
-              label: "Meta do mês",
-              valor: metaFat > 0 && temPedidos ? `${Math.round((loja.atual.vendas / metaFat) * 100)}%` : "—",
-              sub: metaFat > 0 ? `${BRL(loja.atual.vendas)} de ${BRL(metaFat)}${temPedidos ? ` · no ritmo: ${BRL(loja.ritmo)}` : ""}` : "sem meta (Dinheiro → Metas)",
-              extra:
-                metaFat > 0 && temPedidos ? (
-                  <div className="inicio-barra">
-                    <i style={{ width: `${Math.min(100, Math.round((loja.atual.vendas / metaFat) * 100))}%` }} />
-                  </div>
-                ) : null,
-            },
+            ma
+              ? {
+                  label: ma.prox ? `Meta · rumo ao ${ma.prox.n}` : "Meta · Diamante ✓",
+                  valor: `${Math.round(ma.prog * 100)}%`,
+                  sub: `${ma.hojeMeta != null ? `Hoje: ${BRL(ma.vHoje)} de ${BRL(ma.hojeMeta)} · ` : ""}mês ${BRL(ma.feito)} de ${BRL(ma.alvo.meta)}`,
+                  extra: (
+                    <button type="button" className="link-btn med-inicio-link" onClick={() => onIrPara?.("metas")}>
+                      <MedalhaSvg cor={ma.alvo.cor} prog={ma.prog} tam={34} /> <span>ver as medalhas →</span>
+                    </button>
+                  ),
+                }
+              : {
+                  label: "Meta do mês",
+                  valor: metaFat > 0 && temPedidos ? `${Math.round((loja.atual.vendas / metaFat) * 100)}%` : "—",
+                  sub: metaFat > 0 ? `${BRL(loja.atual.vendas)} de ${BRL(metaFat)}${temPedidos ? ` · no ritmo: ${BRL(loja.ritmo)}` : ""}` : "sem meta (Metas)",
+                  extra:
+                    metaFat > 0 && temPedidos ? (
+                      <div className="inicio-barra">
+                        <i style={{ width: `${Math.min(100, Math.round((loja.atual.vendas / metaFat) * 100))}%` }} />
+                      </div>
+                    ) : null,
+                },
           ]}
         />
         {loja.atual.semCusto > 0 && <p className="hint" style={{ margin: "6px 0 0" }}>{loja.atual.semCusto} venda(s) sem produto ligado (SKU não cadastrado) entram sem custo.</p>}
