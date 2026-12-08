@@ -509,6 +509,22 @@ export default function FluxoCaixa({ onToast }) {
     setForm(null);
   }
 
+  // Contas a pagar → "✓ Paguei" com "pago com" (08/12/2026, pedido do Gustavo).
+  async function marcarPagoConta(l, pagoCom) {
+    if (l.data_realizada) return alternarRealizado(l);
+    const mud = { data_realizada: hoje };
+    if (pagoCom && l.categoria !== "retirada") mud.pago_com = pagoCom;
+    let r = await supabase.from("lancamentos_caixa").update(mud).eq("id", l.id);
+    if (r.error && /pago_com/.test(r.error.message)) {
+      delete mud.pago_com;
+      r = await supabase.from("lancamentos_caixa").update(mud).eq("id", l.id);
+    }
+    if (r.error) return onToast?.(`Não foi possível atualizar: ${r.error.message}`);
+    if (mud.pago_com && mud.pago_com !== pagoComPadrao) setPagoComPadrao(mud.pago_com);
+    setLancamentos((prev) => prev.map((x) => (x.id === l.id ? { ...x, ...mud } : x)));
+    onToast?.(mud.pago_com === "bolso" ? "Pago — do seu bolso" : mud.pago_com === "loja" ? "Pago — com o caixa da loja" : "Pago");
+  }
+
   async function alternarRealizado(l) {
     const { error } = await supabase
       .from("lancamentos_caixa")
@@ -1058,7 +1074,8 @@ export default function FluxoCaixa({ onToast }) {
             lancamentos={lancamentos}
             hoje={hoje}
             resumoCart={resumoCart}
-            onPaguei={(l) => (l.virtual ? abrirConfirmacaoOcorrencia(l) : alternarRealizado(l))}
+            pagoComPadrao={pagoComPadrao}
+            onPaguei={(l, pagoCom) => (l.virtual ? abrirConfirmacaoOcorrencia(l) : marcarPagoConta(l, pagoCom))}
             onTransferir={(de) => setTransferir({ de })}
           />
           <Kpis

@@ -3285,3 +3285,5 @@ tr.med-atual td { background: color-mix(in srgb, var(--accent) 7%, transparent);
 .cm-tr .fx, .cm-dot.fx { background: var(--ink-soft); }
 .cm-tr .pc, .cm-dot.pc { background: var(--accent); }
 .cm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+.cm-pagocom { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; font-size: 12.5px; padding: 6px 8px; background: var(--surface-2); border-radius: 8px; }
+.cm-pagocom label { display: inline-flex; gap: 4px; align-items: center; }

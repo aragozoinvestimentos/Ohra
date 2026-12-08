@@ -9,7 +9,9 @@ import Ajuda from "./Ajuda.jsx";
 
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
 
-function LinhaConta({ l, onPaguei }) {
+function LinhaConta({ l, onPaguei, pagoComPadrao = "bolso" }) {
+  const [escolher, setEscolher] = useState(false);
+  const [pagoCom, setPagoCom] = useState(l.pago_com || pagoComPadrao);
   const chip = l.tipoConta === "parcela" ? `${l.parcela_num || "?"}/${l.parcela_total || "?"}` : l.tipoConta === "fixa" ? "↻ fixa" : null;
   return (
     <div className={`cm-linha${l.pago ? " paga" : ""}`}>
@@ -32,16 +34,29 @@ function LinhaConta({ l, onPaguei }) {
             desfazer
           </button>
         )
-      ) : (
+      ) : l.virtual || l.categoria === "retirada" ? (
         <button type="button" className="btn btn-mini primary" onClick={() => onPaguei(l)}>
           ✓ Paguei
         </button>
+      ) : (
+        <button type="button" className="btn btn-mini primary" onClick={() => setEscolher((x) => !x)}>
+          ✓ Paguei
+        </button>
+      )}
+      {escolher && !l.pago && (
+        <div className="cm-pagocom">
+          <span>Pago com:</span>
+          <label><input type="radio" checked={pagoCom === "loja"} onChange={() => setPagoCom("loja")} /> Caixa da loja</label>
+          <label><input type="radio" checked={pagoCom === "bolso"} onChange={() => setPagoCom("bolso")} /> Meu bolso</label>
+          <button type="button" className="btn btn-mini primary" onClick={() => { setEscolher(false); onPaguei(l, pagoCom); }}>Confirmar</button>
+          <button type="button" className="link-btn" onClick={() => setEscolher(false)}>cancelar</button>
+        </div>
       )}
     </div>
   );
 }
 
-export default function ContasDoMes({ lancamentos, hoje, resumoCart, onPaguei, onTransferir }) {
+export default function ContasDoMes({ lancamentos, hoje, resumoCart, onPaguei, onTransferir, pagoComPadrao }) {
   const mesHoje = mesDe(hoje);
   const [mes, setMes] = useState(mesHoje);
   const [filtro, setFiltro] = useState("tudo");
@@ -108,7 +123,7 @@ export default function ContasDoMes({ lancamentos, hoje, resumoCart, onPaguei, o
                 <span>{g.chave === "atrasadas" ? "! " : ""}{g.titulo}{g.ate ? ` (até dom ${dm(g.ate)})` : ""}</span>
                 <span>{BRL(g.total)}</span>
               </div>
-              {g.linhas.map((l) => <LinhaConta key={l.id} l={l} onPaguei={onPaguei} />)}
+              {g.linhas.map((l) => <LinhaConta key={l.id} l={l} onPaguei={onPaguei} pagoComPadrao={pagoComPadrao} />)}
             </div>
           ))
         ) : (
@@ -121,7 +136,7 @@ export default function ContasDoMes({ lancamentos, hoje, resumoCart, onPaguei, o
             </button>
           </div>
         )}
-        {verPagas && c.pagas.map((l) => <LinhaConta key={l.id} l={l} onPaguei={onPaguei} />)}
+        {verPagas && c.pagas.map((l) => <LinhaConta key={l.id} l={l} onPaguei={onPaguei} pagoComPadrao={pagoComPadrao} />)}
       </div>
 
       <div className="panel">
