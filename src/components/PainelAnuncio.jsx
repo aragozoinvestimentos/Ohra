@@ -26,6 +26,7 @@ import CanalTag from "./CanalTag.jsx";
 import Estado from "./Estado.jsx";
 import Kpis from "./Kpis.jsx";
 import Ajuda from "./Ajuda.jsx";
+import OrigemVendas from "./OrigemVendas.jsx";
 import { CartoesAlvoAgora, DiferencaAlvoAgora } from "./AlvoAgora.jsx";
 import { ReguasRoas, CasosAds } from "./ReguasAds.jsx";
 import { useAlertasIgnorados } from "../lib/alertasIgnorados.js";
@@ -622,6 +623,7 @@ function AbaResumo({ l, v, vAnt, adsJ, pedP, de, hoje, dias, irAba, cfgLoja, onT
         </div>
       </div>
       <QuadroSobra sv={l.ads?.sobra} />
+      <OrigemVendas l={l} de={de} ate={hoje} dias={dias} />
       <div className="panel">
         <h3>
           Diagnóstico comercial{" "}

@@ -2565,3 +2565,27 @@ describe("Afiliados: custo real e relatório atrasado (08/12/2026)", () => {
     expect(t.lucroBruto).toBe(40);
   });
 });
+
+describe("De onde vieram as vendas (08/12/2026)", () => {
+  const canal = { id: "c1", tipo: "shopee", nome: "Shopee" };
+  const linha = (n, af = 0) => ({ data: "2026-12-03", valido: true, canal_id: "c1", canal, id_item: "p:A", item: { id: "p:A", sku: "A", nome: "A" }, pedido: `P${n}`, q: 1, pago: 20, recebe: 14 - af, afiliado: af, imposto: 0, custo: 8 });
+  const anuncioDoPedido = (l) => ({ tipo: "produto", id: l.id_item.slice(2) });
+  const periodo = { item_tipo: "produto", item_id: "A", canal_id: "c1", inicio: "2026-12-01", parcial: { ate: "2026-12-05", gasto: 10, vendas: 5 } };
+  const linhasAds = { linhas: [{ tipo: "produto", id: "A", canal, item: { sku: "A" }, periodos: [periodo], semanas: [] }], lojaLinha: null, gmvPorSku: new Map() };
+  it("Ads sai primeiro dos pedidos sem afiliado; o que não cabe vira duas origens", async () => {
+    const { reparteOrigens, resultadoPorOrigem } = await import("../src/lib/origemVendas.js");
+    // 4 sem afiliado + 2 com afiliado; o CSV diz 5 vendas via Ads → 4 sem af + 1 dupla
+    const ped = [1, 2, 3, 4].map((n) => linha(n)).concat([linha(5, 1), linha(6, 1)]);
+    const r = reparteOrigens({ linhas: ped, anuncioDoPedido, linhasAds, de: "2026-12-01", ate: "2026-12-31" }).porAnuncio.get("c1|produto|A");
+    expect(r.ads.un).toBe(5);
+    expect(r.dupla).toBe(1);
+    expect(r.af.un).toBe(1);
+    expect(r.org.un).toBe(0);
+    // afiliado: lucro já sem a comissão (20 − 7 − 8 = 5), custo pra vender = comissão 1
+    expect(r.af.lucro).toBeCloseTo(5, 2);
+    expect(r.af.custoVender).toBeCloseTo(1, 2);
+    const t = resultadoPorOrigem({ pedidos: ped, anuncioDoPedido, linhasAds, de: "2026-12-01", ate: "2026-12-31" });
+    // fecha com a cascata: lucro das vendas = lucro bruto − Ads
+    expect(t.total.lucro).toBeCloseTo(t.depoisAds, 2);
+  });
+});

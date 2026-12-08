@@ -773,7 +773,7 @@ function useCalculoCrescimento() {
           const sku = skuDoId.get(String(p.id));
           if (!sku || !(Number(p.gasto) > 0)) continue;
           const arr = m.get(sku) || [];
-          arr.push({ de: j.de, ate: j.ate, gasto: Number(p.gasto) || 0 });
+          arr.push({ de: j.de, ate: j.ate, gasto: Number(p.gasto) || 0, vendas: Number(p.vendas) || 0 });
           m.set(sku, arr);
         }
       return m;
@@ -1013,7 +1013,7 @@ function useCalculoCrescimento() {
       }
     }
     const ciclo = estadoCiclo(cicloCfg, hoje, linhasA, periodoLigado);
-    return { loja, teto, sazonal, linhas: linhasA, lojaLinha, ciclo, cicloCfg, lembretesOk: lembretesH.disponivel };
+    return { loja, teto, sazonal, linhas: linhasA, lojaLinha, ciclo, cicloCfg, gmvPorSku, lembretesOk: lembretesH.disponivel };
   }, [cicloCfg, lembretesH, lojaId, itens, canais, precos, produtos, kits, linhas, linhasGrupo, grupos, soNoGrupo, cfgDoProduto, registros, af.registros, adsHv.periodos, regrasA, hoje, calendario, organicasH.registros, publicacoesCanal, impressoras, farmConfig, reais.linhas, reais.cobertura, reais.importacoes, inicioCobertura, pedidosPorCanal, skuGrupo, desempenhos, ignorarTeto, crescerCfg, mudancasPorRampa, avalH.registros, campanha, cfgLoja, limitadosCfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pedidosValidos = reais.linhas;

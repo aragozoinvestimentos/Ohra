@@ -12,6 +12,7 @@ import Kpis from "./Kpis.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import { conferenciaRepasse } from "../lib/repasseReal.js";
 import { congeladoDisponivel, recalcularPeriodo } from "../lib/congelarAcoes.js";
+import { resultadoPorOrigem } from "../lib/origemVendas.js";
 
 // Dinheiro → Resultado → "Do faturamento ao lucro" (28/10/2026, enxuta pela prévia):
 // 8 linhas com % do faturado e o período anterior; cheio/descontos/devoluções numa linha
@@ -41,7 +42,7 @@ const PERIODOS = [
 ];
 const dmy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
+export default function CascataLucro({ pedidos, linhasAds, mes, hoje, anuncioDoPedido }) {
   const { lojas, lojaId } = useLoja();
   const nomeLoja = (lojas || []).find((l) => l.id === lojaId)?.nome || "loja";
   const { lancamentos } = useLancamentosCaixa();
@@ -249,6 +250,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
           <p className="hint">As contas fixas não se dividem por canal; entram só no total.</p>
         </div>
       )}
+      <ResultadoPorOrigem pedidos={pedidos} linhasAds={linhasAds} lancamentos={lancamentos} anuncioDoPedido={anuncioDoPedido} de={p.de} ate={p.ate} />
       <ReservaManutencaoBloco pedidos={pedidos} lancamentos={lancamentos} />
       {t.semFixas && t.pago > 0 && <p className="hint">Nenhuma conta fixa cadastrada neste período (Dinheiro → Contas a pagar) — "Sobrou pra você" fica igual ao "depois do Ads".</p>}
       {t.semCusto > 0 && <p className="hint">{t.semCusto} item(ns) sem produto ligado (SKU não cadastrado) entram no faturado, mas sem custo.</p>}
@@ -528,6 +530,79 @@ function ReservaManutencaoBloco({ pedidos, lancamentos }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// Resultado por origem da venda (08/12/2026, aprovado pela prévia): cada jeito de vender
+// com o que vendeu, o que custou vender por ali e o que sobrou. Mesma conta do bloco
+// "De onde vieram as vendas" do Painel do anúncio (lib/origemVendas.js); fecha com o
+// "Sobrou pra você" da tabela de cima.
+function ResultadoPorOrigem({ pedidos, linhasAds, lancamentos, anuncioDoPedido, de, ate }) {
+  const r = useMemo(() => resultadoPorOrigem({ pedidos: pedidos || [], linhasAds, lancamentos: lancamentos || [], anuncioDoPedido, de, ate }), [pedidos, linhasAds, lancamentos, anuncioDoPedido, de, ate]);
+  if (!r.linhas.length) return null;
+  const un = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace(".", ","));
+  return (
+    <div style={{ marginTop: 14 }}>
+      <h3 style={{ marginBottom: 2 }}>
+        Resultado por origem da venda{" "}
+        <Ajuda texto="Cada linha é um jeito de vender: o que vendeu, o que custou o produto e as plataformas, o que custou vender por ali (Ads, comissão do afiliado) e o lucro. Vendas via Ads = a contagem do CSV do Shopee Ads (só as pagas), tirada primeiro dos pedidos sem afiliado. Afiliado = pedido que está no relatório de conversão; se a contagem do Ads não couber nos outros pedidos, a venda de duas origens fica com o Ads. GMV Max da Loja = as vendas que o arquivo da campanha dá pra cada produto. Orgânico = o resto (inclui vendas lançadas só no Caixa)." />
+      </h3>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Origem</th>
+              <th className="num">Vendas</th>
+              <th className="num">Faturado</th>
+              <th className="num">Produto + plataformas</th>
+              <th className="num">Custo pra vender</th>
+              <th className="num">Lucro</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.linhas.map((x) => (
+              <tr key={x.k}>
+                <td>{x.nome}</td>
+                <td className="num">{un(x.un)}</td>
+                <td className="num">{BRL(x.fat)}</td>
+                <td className="num">{BRL(-x.produto)}</td>
+                <td className="num" title={x.custo}>{x.custoVender ? BRL(-x.custoVender) : "R$ 0,00"}</td>
+                <td className={`num${x.lucro < 0 ? " neg" : ""}`}>
+                  <b>{BRL(x.lucro)}</b>
+                  {x.margem != null && <div className="muted-cel">{PCT(x.margem)} do faturado</div>}
+                </td>
+              </tr>
+            ))}
+            <tr className="cascata-total">
+              <td>= Lucro das vendas</td>
+              <td />
+              <td className="num">{BRL(r.total.fat)}</td>
+              <td className="num">{BRL(-r.total.produto)}</td>
+              <td className="num">{BRL(-r.total.custoVender)}</td>
+              <td className={`num${r.total.lucro < 0 ? " neg" : ""}`}>{BRL(r.total.lucro)}</td>
+            </tr>
+            {r.acertoFalhas != null && (
+              <tr>
+                <td>± Falhas de impressão</td>
+                <td colSpan={4} />
+                <td className="num">{`${r.acertoFalhas > 0 ? "+" : ""}${BRL(r.acertoFalhas)}`}</td>
+              </tr>
+            )}
+            <tr>
+              <td>− Contas fixas</td>
+              <td colSpan={4} />
+              <td className="num">{BRL(-(r.fixas || 0))}</td>
+            </tr>
+            <tr className="cascata-total cascata-forte">
+              <td>= Sobrou pra você</td>
+              <td colSpan={4} />
+              <td className={`num${(r.liquido ?? r.depoisAds) < 0 ? " neg" : ""}`}>{BRL(r.liquido ?? r.depoisAds)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {r.dupla > 0.05 && <p className="hint">{un(r.dupla)} venda(s) vieram de duas origens (Ads e afiliado) — ficaram no Ads, e a comissão delas entra no custo pra vender do Ads.</p>}
     </div>
   );
 }

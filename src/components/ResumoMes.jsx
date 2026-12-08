@@ -82,7 +82,7 @@ export default function ResumoMes() {
           <div className="empty">Sem pedidos importados neste mês — envie o arquivo da Olist em Atualizar dados.</div>
         </div>
       )}
-      <CascataLucro pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} mes={mes} hoje={hoje} />
+      <CascataLucro pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} anuncioDoPedido={cres.anuncioDoPedido} mes={mes} hoje={hoje} />
       <div className="resultado-dois">
         <LucroMesAMes pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} lancamentos={lancamentos} hoje={hoje} />
         <div className="panel">
