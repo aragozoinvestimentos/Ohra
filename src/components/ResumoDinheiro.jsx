@@ -28,7 +28,7 @@ const PARTES = {
   ads: { rot: "Ads dos próximos {dias} dias", cor: "var(--c-ml)", exp: "Recarga que ainda falta pra manter o Ads no ritmo de hoje ({adsDia}/dia), descontando o saldo que já está na plataforma ({adsSaldo})." },
 };
 
-export default function ResumoDinheiro({ lancamentos, resumoCart, hoje, saldoDeAds = null, caixinhaAntiga = 0, onTransferir, onRecargaAds, onNovo, onVerLancamentos }) {
+export default function ResumoDinheiro({ lancamentos, resumoCart, hoje, saldoDeAds = null, caixinhaAntiga = 0, onTransferir, onRecargaAds, onNovo, onVerLancamentos, projecao = null }) {
   const cres = useCrescimento();
   const { produtos, itens, materiais } = useRankingData();
   const [verConta, setVerConta] = useState(false);
@@ -308,6 +308,8 @@ export default function ResumoDinheiro({ lancamentos, resumoCart, hoje, saldoDeA
         </div>
       </div>
 
+
+      {projecao}
 
       <div className="panel">
         <h3 className="section-title">O que fazer com o dinheiro agora</h3>

@@ -39,6 +39,7 @@ import { useAdsPeriodos } from "../hooks/useAdsPeriodos.js";
 import { saldoAds } from "../lib/saldoAds.js";
 import SaldoAdsCaixa from "./SaldoAdsCaixa.jsx";
 import ResumoDinheiro from "./ResumoDinheiro.jsx";
+import ContasDoMes from "./ContasDoMes.jsx";
 import { saldosCaixinhas } from "../lib/caixinhas.js";
 import CarteirasCaixa, { TransferirDialog } from "./CarteirasCaixa.jsx";
 import { useExtratoCarteira } from "../hooks/useExtratoCarteira.js";
@@ -256,9 +257,6 @@ export default function FluxoCaixa({ onToast }) {
     () => projetar(lancVisao, { mesAtual, meses: horizonte, mesesPassados: MESES_PASSADOS, vendasEstimadas: vendasEst, custosEstimados: custosEst }),
     [lancVisao, mesAtual, horizonte, vendasEst, custosEst]
   );
-  // Gráfico e tabela: os meses passados (só realizado) + a projeção.
-  const linhasProjecao = [...projecao.passado, ...projecao.linhas];
-  const iMesAtual = projecao.passado.length;
   // Mês escolhido (clique no gráfico/tabela ou o seletor dos Lançamentos):
   // os KPIs do topo mostram ele. Mesma conta da projeção, cobrindo os 12
   // meses antes e depois (alcance do seletor), pra qualquer mês escolhido.
@@ -275,6 +273,17 @@ export default function FluxoCaixa({ onToast }) {
   const selFase = mesFiltro < mesAtual ? "passado" : mesFiltro > mesAtual ? "futuro" : "atual";
   const mesCorrente = projecao.linhas[0];
   const menor = projecao.linhas.reduce((m, l) => (!m || l.saldoFinal < m.saldoFinal ? l : m), null);
+  const lancGeral = useMemo(() => lancamentos.filter((l) => !ehTransferencia(l)), [lancamentos]);
+  const vendasEstG = estimativas.vendas === "" ? mediaVendas : Number(estimativas.vendas) || 0;
+  const custosEstG = estimativas.custos === "" ? mediaCustos : Number(estimativas.custos) || 0;
+  const projGeral = useMemo(
+    () => projetar(lancGeral, { mesAtual, meses: horizonte, mesesPassados: MESES_PASSADOS, vendasEstimadas: vendasEstG, custosEstimados: custosEstG }),
+    [lancGeral, mesAtual, horizonte, vendasEstG, custosEstG]
+  );
+  const linhasProjG = [...projGeral.passado, ...projGeral.linhas];
+  const iAtualG = projGeral.passado.length;
+  const prox3 = projGeral.linhas.slice(1, 4);
+  const menor3 = (prox3.length ? prox3 : projGeral.linhas).reduce((m, l) => (!m || l.saldoFinal < m.saldoFinal ? l : m), null);
 
   // --- Lista do mês filtrado (inclui ocorrências de recorrentes ainda não confirmadas) ---
   const listaMes = useMemo(() => {
@@ -637,6 +646,130 @@ export default function FluxoCaixa({ onToast }) {
     </div>
   );
 
+  // Projeção de caixa (08/12/2026: mudou pra "1 · Quanto eu tenho") — sempre
+  // a visão Geral (todas as carteiras, sem saques), com a estimativa da média.
+  const painelProjecao = (
+          <div className="panel">
+            <h3 className="section-title h3-split">
+              <span>
+                Projeção de caixa
+                <Ajuda texto="Os 3 meses antes do atual mostram só o que de fato caiu/saiu (realizado). Do mês atual em diante, o saldo soma o que já caiu/saiu, os lançamentos previstos (atrasados entram no mês atual), as contas fixas e parcelas e, nos meses futuros, a estimativa de vendas e custos por mês (⚙ Projeção). Clique num mês pra ver ele no topo e nos lançamentos." />
+              </span>
+              <span>
+                {verProj && (
+                  <button type="button" className={`btn btn-mini${verConfig ? " primary" : ""}`} onClick={() => setVerConfig((x) => !x)}>
+                    ⚙ Projeção
+                  </button>
+                )}{" "}
+                <button type="button" className="btn btn-mini" onClick={alternarProj}>
+                  {verProj ? "esconder" : "ver projeção"}
+                </button>
+              </span>
+            </h3>
+            <div className={`grafico-sel proj-menor ${menor3 && menor3.saldoFinal < 0 ? "neg" : "pos"}`}>
+              {menor3 && menor3.saldoFinal < 0 ? (
+                <>⚠ O saldo fica negativo em <b>{rotuloMes(menor3.mes)}</b> ({BRL(menor3.saldoFinal)}).</>
+              ) : (
+                <>Menor saldo nos próximos 3 meses: <b>{BRL(menor3?.saldoFinal || 0)}</b> em {rotuloMes(menor3?.mes || mesAtual)}.</>
+              )}
+            </div>
+            {verProj && verConfig && (
+              <div className="grid-auto caixa-config">
+                <div className="field">
+                  <label>Horizonte</label>
+                  <select value={horizonte} onChange={(e) => setHorizonte(Number(e.target.value))}>
+                    <option value={3}>3 meses</option>
+                    <option value={6}>6 meses</option>
+                    <option value={12}>12 meses</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label title="Entradas que você espera por mês além dos lançamentos já previstos">Vendas estimadas / mês (R$)</label>
+                  <input type="number" step="0.01" min="0" placeholder={`média: ${BRL(mediaVendas)}`} value={estimativas.vendas} onChange={(e) => setEstimativas((p) => ({ ...p, vendas: e.target.value }))} />
+                  {usandoMediaVendas && (
+                    <span className="campo-nota">
+                      usando a média {textoMeses} ·{" "}
+                      <button type="button" className="link-btn" onClick={() => setEstimativas((p) => ({ ...p, vendas: "0" }))}>usar 0</button>
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label title="Saídas variáveis que você espera por mês (material, frete, anúncios…) além das recorrentes">Custos variáveis / mês (R$)</label>
+                  <input type="number" step="0.01" min="0" placeholder={`média: ${BRL(mediaCustos)}`} value={estimativas.custos} onChange={(e) => setEstimativas((p) => ({ ...p, custos: e.target.value }))} />
+                  {usandoMediaCustos && (
+                    <span className="campo-nota aviso">
+                      somando {BRL(mediaCustos)}/mês de estimativa (média {textoMeses}) ·{" "}
+                      <button type="button" className="link-btn" onClick={() => setEstimativas((p) => ({ ...p, custos: "0" }))}>usar 0</button>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            {verProj && !verConfig && (usandoMediaVendas || usandoMediaCustos) && (
+              <div className="grafico-sel">
+                Meses futuros com estimativa pela média {textoMeses}
+                {usandoMediaVendas ? ` (vendas ${BRL(mediaVendas)}/mês)` : ""}
+                {usandoMediaCustos ? ` (custos ${BRL(mediaCustos)}/mês)` : ""} ·{" "}
+                <button type="button" className="link-btn" onClick={() => setVerConfig(true)}>ajustar</button>
+              </div>
+            )}
+
+            {verProj && <GraficoProjecao linhas={linhasProjG} iAtual={iAtualG} menor={menor3} selecionado={mesFiltro} onSelecionar={setMesFiltro} />}
+
+            {verProj && <div className="tabela-toggle">
+              <button type="button" className={`variacoes-toggle${verTabela ? " aberto" : ""}`} onClick={alternarTabela}>
+                <span className="seta">▸</span> {verTabela ? "Esconder" : "Ver"} mês a mês
+              </button>
+            </div>}
+            {verProj && verTabela && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Mês</th>
+                      <th className="num">Entradas</th>
+                      <th className="num">Saídas</th>
+                      <th className="num" title="Dinheiro: entradas − saídas do mês (não é o lucro das vendas — esse está em Resultado → Do mês)">Entradas − saídas</th>
+                      <th className="num">Saldo no fim do mês</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {linhasProjG.map((l, i) => (
+                      <tr
+                        key={l.mes}
+                        className={`linha-clicavel${i === iAtualG ? " linha-atual" : l.passado ? " linha-passado" : ""}${l.mes === mesFiltro ? " linha-sel" : ""}`}
+                        onClick={() => setMesFiltro(l.mes)}
+                        title="Mostrar este mês no topo e nos lançamentos"
+                      >
+                        <td>
+                          {rotuloMes(l.mes)}
+                          {i === iAtualG && <span className="h3-contagem">mês atual</span>}
+                          {l.passado && <span className="h3-contagem">realizado</span>}
+                        </td>
+                        <td className="num" title={l.passado ? `Recebido ${BRL(l.entradasRealizadas)}` : `Recebido ${BRL(l.entradasRealizadas)} · previsto ${BRL(l.entradasPrevistas)} · estimado ${BRL(l.entradasEstimadas)}`}>
+                          {BRL(l.entradas)}
+                          {l.entradasEstimadas > 0 && <div className="sub-num">{BRL(l.entradasEstimadas)} estimado</div>}
+                        </td>
+                        <td className="num" title={l.passado ? `Pago ${BRL(l.saidasRealizadas)}` : `Pago ${BRL(l.saidasRealizadas)} · previsto ${BRL(l.saidasPrevistas)} · estimado ${BRL(l.saidasEstimadas)}`}>
+                          {BRL(l.saidas)}
+                          {l.saidasEstimadas > 0 && <div className="sub-num">{BRL(l.saidasEstimadas)} estimado</div>}
+                        </td>
+                        <td className="num" style={{ color: l.resultado >= 0 ? "var(--good)" : "var(--bad)" }}>
+                          {l.resultado >= 0 ? "+" : ""}
+                          {BRL(l.resultado)}
+                        </td>
+                        <td className="num" style={{ fontWeight: 600, color: l.saldoFinal < 0 ? "var(--bad)" : undefined }}>
+                          {BRL(l.saldoFinal)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+  );
+
   return (
     <>
       <TopbarAcoes aba="caixa">
@@ -686,6 +819,7 @@ export default function FluxoCaixa({ onToast }) {
           onRecargaAds={abrirRecargaAds}
           onNovo={(tipo) => setForm({ ...novoForm(tipo), carteira: CARTEIRA_LOJA })}
           onVerLancamentos={() => trocarSubAba("ohra:caixa:sub", "caixa")}
+          projecao={painelProjecao}
         />
       )}
 
@@ -784,124 +918,6 @@ export default function FluxoCaixa({ onToast }) {
               )}
             </div>
           )}
-
-          <div className="panel">
-            <h3 className="section-title h3-split">
-              <span>
-                Projeção de caixa
-                <Ajuda texto="Os 3 meses antes do atual mostram só o que de fato caiu/saiu (realizado). Do mês atual em diante, o saldo soma o que já caiu/saiu, os lançamentos previstos (atrasados entram no mês atual), as contas fixas e parcelas e, nos meses futuros, a estimativa de vendas e custos por mês (⚙ Projeção). Clique num mês pra ver ele no topo e nos lançamentos." />
-              </span>
-              <span>
-                {verProj && (
-                  <button type="button" className={`btn btn-mini${verConfig ? " primary" : ""}`} onClick={() => setVerConfig((x) => !x)}>
-                    ⚙ Projeção
-                  </button>
-                )}{" "}
-                <button type="button" className="btn btn-mini" onClick={alternarProj}>
-                  {verProj ? "esconder" : "ver projeção"}
-                </button>
-              </span>
-            </h3>
-            {!verProj && (
-              <div className="grafico-sel">
-                {menor && menor.saldoFinal < 0 ? `⚠ O saldo fica negativo em ${rotuloMes(menor.mes)} (${BRL(menor.saldoFinal)}).` : `Menor saldo nos próximos ${horizonte} meses: ${BRL(menor?.saldoFinal || 0)} em ${rotuloMes(menor?.mes || mesAtual)}.`}
-              </div>
-            )}
-            {verProj && verConfig && (
-              <div className="grid-auto caixa-config">
-                <div className="field">
-                  <label>Horizonte</label>
-                  <select value={horizonte} onChange={(e) => setHorizonte(Number(e.target.value))}>
-                    <option value={3}>3 meses</option>
-                    <option value={6}>6 meses</option>
-                    <option value={12}>12 meses</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label title="Entradas que você espera por mês além dos lançamentos já previstos">Vendas estimadas / mês (R$)</label>
-                  <input type="number" step="0.01" min="0" placeholder={`média: ${BRL(mediaVendas)}`} value={estimativas.vendas} onChange={(e) => setEstimativas((p) => ({ ...p, vendas: e.target.value }))} />
-                  {usandoMediaVendas && (
-                    <span className="campo-nota">
-                      usando a média {textoMeses} ·{" "}
-                      <button type="button" className="link-btn" onClick={() => setEstimativas((p) => ({ ...p, vendas: "0" }))}>usar 0</button>
-                    </span>
-                  )}
-                </div>
-                <div className="field">
-                  <label title="Saídas variáveis que você espera por mês (material, frete, anúncios…) além das recorrentes">Custos variáveis / mês (R$)</label>
-                  <input type="number" step="0.01" min="0" placeholder={`média: ${BRL(mediaCustos)}`} value={estimativas.custos} onChange={(e) => setEstimativas((p) => ({ ...p, custos: e.target.value }))} />
-                  {usandoMediaCustos && (
-                    <span className="campo-nota aviso">
-                      somando {BRL(mediaCustos)}/mês de estimativa (média {textoMeses}) ·{" "}
-                      <button type="button" className="link-btn" onClick={() => setEstimativas((p) => ({ ...p, custos: "0" }))}>usar 0</button>
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-            {verProj && !verConfig && (usandoMediaVendas || usandoMediaCustos) && (
-              <div className="grafico-sel">
-                Meses futuros com estimativa pela média {textoMeses}
-                {usandoMediaVendas ? ` (vendas ${BRL(mediaVendas)}/mês)` : ""}
-                {usandoMediaCustos ? ` (custos ${BRL(mediaCustos)}/mês)` : ""} ·{" "}
-                <button type="button" className="link-btn" onClick={() => setVerConfig(true)}>ajustar</button>
-              </div>
-            )}
-
-            {verProj && <GraficoProjecao linhas={linhasProjecao} iAtual={iMesAtual} selecionado={mesFiltro} onSelecionar={setMesFiltro} />}
-
-            {verProj && <div className="tabela-toggle">
-              <button type="button" className={`variacoes-toggle${verTabela ? " aberto" : ""}`} onClick={alternarTabela}>
-                <span className="seta">▸</span> {verTabela ? "Esconder" : "Ver"} mês a mês
-              </button>
-            </div>}
-            {verProj && verTabela && (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Mês</th>
-                      <th className="num">Entradas</th>
-                      <th className="num">Saídas</th>
-                      <th className="num" title="Dinheiro: entradas − saídas do mês (não é o lucro das vendas — esse está em Resultado → Do mês)">Entradas − saídas</th>
-                      <th className="num">Saldo no fim do mês</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {linhasProjecao.map((l, i) => (
-                      <tr
-                        key={l.mes}
-                        className={`linha-clicavel${i === iMesAtual ? " linha-atual" : l.passado ? " linha-passado" : ""}${l.mes === mesFiltro ? " linha-sel" : ""}`}
-                        onClick={() => setMesFiltro(l.mes)}
-                        title="Mostrar este mês no topo e nos lançamentos"
-                      >
-                        <td>
-                          {rotuloMes(l.mes)}
-                          {i === iMesAtual && <span className="h3-contagem">mês atual</span>}
-                          {l.passado && <span className="h3-contagem">realizado</span>}
-                        </td>
-                        <td className="num" title={l.passado ? `Recebido ${BRL(l.entradasRealizadas)}` : `Recebido ${BRL(l.entradasRealizadas)} · previsto ${BRL(l.entradasPrevistas)} · estimado ${BRL(l.entradasEstimadas)}`}>
-                          {BRL(l.entradas)}
-                          {l.entradasEstimadas > 0 && <div className="sub-num">{BRL(l.entradasEstimadas)} estimado</div>}
-                        </td>
-                        <td className="num" title={l.passado ? `Pago ${BRL(l.saidasRealizadas)}` : `Pago ${BRL(l.saidasRealizadas)} · previsto ${BRL(l.saidasPrevistas)} · estimado ${BRL(l.saidasEstimadas)}`}>
-                          {BRL(l.saidas)}
-                          {l.saidasEstimadas > 0 && <div className="sub-num">{BRL(l.saidasEstimadas)} estimado</div>}
-                        </td>
-                        <td className="num" style={{ color: l.resultado >= 0 ? "var(--good)" : "var(--bad)" }}>
-                          {l.resultado >= 0 ? "+" : ""}
-                          {BRL(l.resultado)}
-                        </td>
-                        <td className="num" style={{ fontWeight: 600, color: l.saldoFinal < 0 ? "var(--bad)" : undefined }}>
-                          {BRL(l.saldoFinal)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
 
           <div className="panel">
             <h3 className="section-title h3-split">
@@ -1038,6 +1054,13 @@ export default function FluxoCaixa({ onToast }) {
 
       {sub === "contas" && (
         <>
+          <ContasDoMes
+            lancamentos={lancamentos}
+            hoje={hoje}
+            resumoCart={resumoCart}
+            onPaguei={(l) => (l.virtual ? abrirConfirmacaoOcorrencia(l) : alternarRealizado(l))}
+            onTransferir={(de) => setTransferir({ de })}
+          />
           <Kpis
             itens={[
               { label: "Contas fixas / mês", valor: BRL(modelos.filter((m) => m.tipo === "saida" && (!m.recorrencia_ate || mesDe(m.recorrencia_ate) >= mesAtual)).reduce((t, m) => t + Number(m.valor || 0), 0)), sub: `${modelos.filter((m) => m.tipo === "saida").length} saída(s) que repetem todo mês` },
@@ -1445,7 +1468,7 @@ function passoBonito(bruto) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
-function GraficoProjecao({ linhas, iAtual = 0, selecionado, onSelecionar }) {
+function GraficoProjecao({ linhas, iAtual = 0, menor = null, selecionado, onSelecionar }) {
   const [hover, setHover] = useState(null);
   if (!linhas.length) return null;
   const W = 960;
@@ -1466,7 +1489,7 @@ function GraficoProjecao({ linhas, iAtual = 0, selecionado, onSelecionar }) {
   for (let t = min; t <= max + 1e-6; t += passo) ticks.push(t);
   const y = (v) => padT + ((max - v) / (max - min)) * (H - padT - padB);
   const larguraMes = (W - padL - padR) / linhas.length;
-  const barra = Math.max(4, Math.min(18, larguraMes * 0.26));
+  const barra = Math.max(4, Math.min(22, larguraMes * 0.28));
   const cx = (i) => padL + larguraMes * i + larguraMes / 2;
   const fmtCurto = (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}k` : Math.round(v).toLocaleString("pt-BR"));
   const iSel = linhas.findIndex((l) => l.mes === selecionado);
@@ -1478,7 +1501,7 @@ function GraficoProjecao({ linhas, iAtual = 0, selecionado, onSelecionar }) {
     const b = y(v1);
     const top = Math.min(a, b);
     const alt = Math.abs(b - a);
-    return alt > 0.3 ? <rect x={x} y={top} width={barra} height={alt} rx="2" className={cls} /> : null;
+    return alt > 0.3 ? <rect x={x} y={top} width={barra} height={alt} rx={Math.min(5, alt / 2, barra / 2)} className={cls} /> : null;
   };
   // Saldo: contínuo até o mês atual (o que já aconteceu), tracejado depois.
   const pts = linhas.map((l, i) => `${cx(i)},${y(l.saldoFinal)}`);
@@ -1531,6 +1554,12 @@ function GraficoProjecao({ linhas, iAtual = 0, selecionado, onSelecionar }) {
           return (
             <g key={l.mes}>
               {i < iAtual && <rect x={padL + larguraMes * i} y={padT} width={larguraMes} height={H - padT - padB} className="faixa-passado" />}
+              {i > iAtual && (l.entradasEstimadas || l.saidasEstimadas) ? (
+                <g>
+                  <rect x={padL + larguraMes * i + 2} y={padT} width={larguraMes - 4} height={H - padT - padB} rx="8" className="faixa-estimado" />
+                  <text x={cx(i)} y={padT + 11} textAnchor="middle" className="eixo eixo-estimado">estimado</text>
+                </g>
+              ) : null}
               {iSel === i && <rect x={padL + larguraMes * i} y={padT} width={larguraMes} height={H - padT - padB} className="faixa-sel" />}
               {hover === i && iSel !== i && <rect x={padL + larguraMes * i} y={padT} width={larguraMes} height={H - padT - padB} className="faixa-hover" />}
               {ret(xE, 0, reaisE(l), "barra-entrada")}
@@ -1559,6 +1588,11 @@ function GraficoProjecao({ linhas, iAtual = 0, selecionado, onSelecionar }) {
             <title>{`${rotuloMes(l.mes)}: entradas ${BRL(l.entradas)}, saídas ${BRL(l.saidas)}, saldo ${BRL(l.saldoFinal)}`}</title>
           </rect>
         ))}
+        {menor && linhas.indexOf(menor) >= 0 && (
+          <text x={cx(linhas.indexOf(menor))} y={y(menor.saldoFinal) - 10} textAnchor="middle" className="rotulo-menor">
+            menor: {BRL(menor.saldoFinal)}
+          </text>
+        )}
       </svg>
     </div>
   );

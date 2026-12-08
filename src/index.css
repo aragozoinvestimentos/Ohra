@@ -3238,3 +3238,50 @@ tr.med-atual td { background: color-mix(in srgb, var(--accent) 7%, transparent);
 .med-aviso { font-size: 14px; color: var(--ink); padding: 10px 12px; }
 .med-aviso-op { background: var(--st-oportunidade-soft); border-color: var(--st-oportunidade); }
 .med-inicio-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
+
+/* ---- Projeção de caixa no "1 · Quanto eu tenho" (08/12/2026) ---- */
+.grafico-caixa .linha-saldo { stroke: var(--accent); stroke-width: 2.6; }
+.grafico-caixa .ponto-saldo { fill: var(--accent); }
+.grafico-caixa .ponto-saldo.projetado { fill: var(--surface); stroke: var(--accent); }
+.grafico-caixa .barra-saida { fill: var(--ink-faint); opacity: 0.6; }
+.grafico-caixa .faixa-estimado { fill: var(--accent-soft); opacity: 0.45; }
+.grafico-caixa .eixo-estimado { font-size: 10px; fill: var(--accent-ink); }
+.grafico-caixa .rotulo-menor { font-size: 11px; font-weight: 700; fill: var(--accent-ink); }
+.proj-menor { font-size: 13px; }
+.proj-menor.pos b { color: var(--good); }
+.proj-menor.neg { color: var(--bad); }
+
+/* ---- Contas a pagar: o que falta no mês (08/12/2026) ---- */
+.cm-grade { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+@media (max-width: 1100px) { .cm-grade { grid-template-columns: 1fr; } }
+.cm-mes { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.cm-filtro { margin-top: 2px; }
+.cm-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 760px) { .cm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cm-kpis > div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.cm-kpis span { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint); }
+.cm-kpis b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.cm-kpis small { font-size: 11.5px; color: var(--ink-soft); }
+.cm-kpis .cm-atr b { color: var(--bad); }
+.cm-barra { display: flex; height: 10px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.cm-barra .p { background: var(--good); }
+.cm-barra .a { background: var(--bad); margin-left: auto; }
+.cm-leg { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; margin: 4px 0 10px; flex-wrap: wrap; }
+.cm-cobre { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; padding: 8px 12px; border-radius: 10px; margin-bottom: 10px; }
+.cm-cobre.ok { background: var(--st-oportunidade-soft); }
+.cm-cobre.nao { background: var(--st-atencao-soft); }
+.cm-gt { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); padding: 8px 2px 4px; border-bottom: 1px solid var(--border); }
+.cm-gt.atr { color: var(--bad); }
+.cm-linha { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.cm-linha.paga { opacity: .65; }
+.cm-dia { font-size: 12px; color: var(--ink-faint); }
+.cm-desc { display: flex; flex-direction: column; min-width: 0; }
+.cm-desc .faint { font-size: 11.5px; }
+.cm-chip { margin-left: 6px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: var(--surface-3); color: var(--ink-soft); }
+.cm-val { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.cm-fut { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13px; }
+.cm-fut .faint { font-size: 11.5px; }
+.cm-tr { display: flex; height: 9px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin-bottom: 3px; }
+.cm-tr .fx, .cm-dot.fx { background: var(--ink-soft); }
+.cm-tr .pc, .cm-dot.pc { background: var(--accent); }
+.cm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }

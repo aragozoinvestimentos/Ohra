@@ -1,3 +1,4 @@
+import { contasDoMes, comprometidoProximos, caixaCobre, domingoDe } from "../src/lib/contasMes.js";
 import { telasSemUso } from "../src/lib/telasSemUso.js";
 import { saldosCaixinhas } from "../src/lib/caixinhas.js";
 import { aplicarCrescer, estadoCrescer } from "../src/lib/ads.js";
@@ -2505,5 +2506,33 @@ describe("repasse real da Shopee pelo extrato (08/12/2026)", () => {
     const c = conferenciaRepasse([r]);
     expect(c.pedidos).toBe(1);
     expect(c.taxaReal).toBeCloseTo(20 - 12 - 1, 2);
+  });
+});
+
+describe("Contas a pagar do mês (08/12/2026)", () => {
+  const L = [
+    { id: "m1", tipo: "saida", categoria: "internet", descricao: "Internet", valor: 100, data_prevista: "2026-10-05", recorrencia: "mensal" },
+    { id: "a", tipo: "saida", categoria: "outras", descricao: "Avulsa paga", valor: 50, data_prevista: "2026-12-02", data_realizada: "2026-12-02", pago_com: "bolso" },
+    { id: "b", tipo: "saida", categoria: "outras", descricao: "Atrasada nov", valor: 30, data_prevista: "2026-11-20" },
+    { id: "p1", tipo: "saida", categoria: "equipamento", descricao: "Impressora (8/10)", valor: 180, data_prevista: "2026-12-15", parcela_grupo: "g", parcela_num: 8, parcela_total: 10 },
+    { id: "p2", tipo: "saida", categoria: "equipamento", descricao: "Impressora (9/10)", valor: 180, data_prevista: "2027-01-15", parcela_grupo: "g", parcela_num: 9, parcela_total: 10 },
+    { id: "t", tipo: "saida", categoria: "transferencia", valor: 999, data_prevista: "2026-12-03", data_realizada: "2026-12-03" },
+  ];
+  it("soma o mês com fixa virtual, atrasada de antes e sem transferência", () => {
+    const c = contasDoMes({ lancamentos: L, mes: "2026-12", hoje: "2026-12-08" });
+    expect(c.total).toBe(100 + 50 + 30 + 180);
+    expect(c.pago).toBe(50);
+    expect(c.bolso).toBe(50);
+    expect(c.atrasado).toBe(30 + 100); // internet venceu dia 5
+    expect(c.grupos.map((g) => g.chave)).toEqual(["atrasadas", "resto"]);
+    expect(contasDoMes({ lancamentos: L, mes: "2026-12", hoje: "2026-12-08", filtro: "fixas" }).total).toBe(280);
+  });
+  it("comprometido nos próximos meses e caixa cobre", () => {
+    const f = comprometidoProximos(L, "2026-12", 3);
+    expect(f[0]).toMatchObject({ mes: "2027-01", fixas: 100, parcelas: 180, total: 280 });
+    expect(f[1].parcelas).toBe(0);
+    expect(caixaCobre(280, 300)).toMatchObject({ cobre: true, sobra: 20 });
+    expect(caixaCobre(280, 200).faltam).toBe(80);
+    expect(domingoDe("2026-12-08")).toBe("2026-12-13");
   });
 });
