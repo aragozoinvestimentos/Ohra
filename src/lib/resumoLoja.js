@@ -301,6 +301,8 @@ const mesesEntre = (de, ate) => {
 export const LINHAS_CASCATA = [
   { k: "pago", rot: "Faturado", total: true },
   { k: "taxas", rot: "− Plataformas (comissão + taxa fixa)", menos: true },
+  // afiliados (08/12/2026): comissão + taxa de serviço do relatório de conversão da Shopee
+  { k: "afiliados", rot: "− Afiliados (comissão + taxa da Shopee)", menos: true, seTiver: true },
   { k: "imposto", rot: "− Impostos", menos: true },
   { k: "custo", rot: "− Custo dos produtos", menos: true },
   // acerto das falhas (08/12/2026): reserva de falhas nas vendas − o que falhou de verdade
@@ -313,7 +315,7 @@ export const LINHAS_CASCATA = [
 // `falhas` = registros do Registro de impressões (vem junto do linhasAds do useCrescimento,
 // pra toda tela que já chama esta conta receber o acerto sem mudar nada).
 export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de, ate, falhas = linhasAds?.registrosImpressao || null }) {
-  const vazio = () => ({ bruto: 0, descontos: 0, pago: 0, taxas: 0, imposto: 0, custo: 0, lucroBruto: 0, ads: 0, depoisAds: 0, fixas: null, liquido: null, pedidos: new Set(), un: 0, semCusto: 0, devolvido: 0, devolvidos: new Set() });
+  const vazio = () => ({ bruto: 0, descontos: 0, pago: 0, taxas: 0, afiliados: 0, imposto: 0, custo: 0, lucroBruto: 0, ads: 0, depoisAds: 0, fixas: null, liquido: null, pedidos: new Set(), un: 0, semCusto: 0, devolvido: 0, devolvidos: new Set() });
   const total = vazio();
   // Detalhe de cada linha da tabela (07/12/2026: "clico na linha e não abre nada")
   const det = { devolvidos: [], porItem: new Map(), ads: [], fixas: [], vendas: [] };
@@ -342,7 +344,9 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
       x.bruto += bruto;
       x.descontos += bruto - pago;
       x.pago += pago;
-      x.taxas += Math.max(0, pago - num(p.recebe ?? pago));
+      const af = Math.min(num(p.afiliado), Math.max(0, pago - num(p.recebe ?? pago)));
+      x.afiliados += af;
+      x.taxas += Math.max(0, pago - num(p.recebe ?? pago) - af);
       x.imposto += num(p.imposto);
       x.custo += num(p.custo);
       x.pedidos.add(p.pedido);
@@ -352,10 +356,12 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
     det.vendas.push(p);
     {
       const k = p.item?.id || `sku:${p.sku || p.descricao}`;
-      const it = det.porItem.get(k) || { nome: p.item?.nome || p.descricao || p.sku || "item sem cadastro", q: 0, pago: 0, taxas: 0, imposto: 0, custo: 0 };
+      const it = det.porItem.get(k) || { nome: p.item?.nome || p.descricao || p.sku || "item sem cadastro", q: 0, pago: 0, taxas: 0, afiliados: 0, imposto: 0, custo: 0 };
       it.q += num(p.q);
       it.pago += num(p.pago);
-      it.taxas += Math.max(0, num(p.pago) - num(p.recebe ?? p.pago));
+      const afI = Math.min(num(p.afiliado), Math.max(0, num(p.pago) - num(p.recebe ?? p.pago)));
+      it.afiliados += afI;
+      it.taxas += Math.max(0, num(p.pago) - num(p.recebe ?? p.pago) - afI);
       it.imposto += num(p.imposto);
       it.custo += num(p.custo);
       det.porItem.set(k, it);
@@ -386,7 +392,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
   const acF = falhas ? acertoDeFalhas({ vendas: det.vendas, registros: falhas, de, ate }) : null;
   total.acertoFalhas = acF ? acF.acerto : null;
   const fechar = (x, comFixas) => {
-    x.lucroBruto = x.pago - x.taxas - x.imposto - x.custo + (comFixas && x.acertoFalhas != null ? x.acertoFalhas : 0);
+    x.lucroBruto = x.pago - x.taxas - x.afiliados - x.imposto - x.custo + (comFixas && x.acertoFalhas != null ? x.acertoFalhas : 0);
     x.depoisAds = x.lucroBruto - x.ads;
     if (comFixas) {
       const fx = mesesEntre(de, ate).map((m) => despesasFixasDoMes(lancamentos, m));
@@ -395,7 +401,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
       x.semFixas = !fx.some((f) => f.itens.length);
       x.liquido = x.depoisAds - x.fixas;
     }
-    for (const k of ["bruto", "descontos", "pago", "taxas", "imposto", "custo", "acertoFalhas", "lucroBruto", "ads", "depoisAds", "fixas", "liquido", "devolvido"]) if (x[k] != null) x[k] = Math.round(x[k] * 100) / 100;
+    for (const k of ["bruto", "descontos", "pago", "taxas", "afiliados", "imposto", "custo", "acertoFalhas", "lucroBruto", "ads", "depoisAds", "fixas", "liquido", "devolvido"]) if (x[k] != null) x[k] = Math.round(x[k] * 100) / 100;
     x.nPedidos = x.pedidos.size;
     x.nDevolvidos = x.devolvidos.size;
     return x;
@@ -403,7 +409,7 @@ export function cascataDoPeriodo({ pedidos = [], linhasAds, lancamentos = [], de
   const r2 = (v) => Math.round(v * 100) / 100;
   const detalhe = {
     devolvidos: det.devolvidos.sort((a, b) => b.data.localeCompare(a.data)),
-    porItem: [...det.porItem.values()].map((x) => ({ ...x, pago: r2(x.pago), taxas: r2(x.taxas), imposto: r2(x.imposto), custo: r2(x.custo), lucro: r2(x.pago - x.taxas - x.imposto - x.custo) })),
+    porItem: [...det.porItem.values()].map((x) => ({ ...x, pago: r2(x.pago), taxas: r2(x.taxas), afiliados: r2(x.afiliados), imposto: r2(x.imposto), custo: r2(x.custo), lucro: r2(x.pago - x.taxas - x.afiliados - x.imposto - x.custo) })),
     ads: det.ads.map((x) => ({ ...x, gasto: r2(x.gasto) })).sort((a, b) => b.gasto - a.gasto),
     fixas: det.fixas,
     // De que é feito o custo (material, energia, máquina, reserva…) — pelo congelado

@@ -1,5 +1,6 @@
+import { configEscada } from "../lib/escada.js";
 import { avisosFalhaAlta, taxaPorProduto } from "../lib/acertos.js";
-import { afiliadosQueVendem, autoTesteAfiliados, avisoConvidarAfiliados, juntarConversoes } from "../lib/afiliadosShopee.js";
+import { afiliadosQueVendem, autoTesteAfiliados, avisoConvidarAfiliados, avisoRelatorioAfiliados, fatorRealAfiliado, juntarConversoes } from "../lib/afiliadosShopee.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { comCupomAtivo, cuponsAtivos } from "../lib/cupomLoja.js";
 import { anunciosDaCampanha, situacaoDosAnuncios, avisosCampanhas, campanhaVigente, RESERVA_LIVE_PADRAO } from "../lib/campanhas.js";
@@ -376,7 +377,7 @@ export default function Inicio({ onIrPara, onToast }) {
   const afLojaTudo = useMemo(() => {
     const canalAf = (dados.canais || []).find((c) => c.tipo === "shopee");
     if (!canalAf) return { avisos: [], info: null };
-    const porItem = linhasDaLoja({ linhasAf, canalId: canalAf.id, faixasCupom: cuponsAtivos(dados.cfgLoja, canalAf.id), vendas: vendasPorItemCanal(pedidosValidos, hoje), config: af.config });
+    const porItem = linhasDaLoja({ linhasAf, canalId: canalAf.id, faixasCupom: cuponsAtivos(dados.cfgLoja, canalAf.id), vendas: vendasPorItemCanal(pedidosValidos, hoje), config: af.config, fator: fatorRealAfiliado(juntarConversoes(pedImpAf.importacoes || [])).fator });
     // Por anúncio (30/10/2026): a comissão vale pro anúncio inteiro (variações juntas).
     const linhasL = anunciosDaLoja({ linhas: porItem, itens, canalId: canalAf.id, config: af.config, grupos: gruposAnuncio, soNoGrupo, anunciado: (it) => (cobraNoCanal ? cobraNoCanal(it, canalAf) : true) });
     const lucroPorVenda = (r) => linhasAf.find((l) => l.chave === `${r.item_tipo}|${r.item_id}|${r.canal_id}`)?.lucro ?? 0;
@@ -391,9 +392,10 @@ export default function Inicio({ onIrPara, onToast }) {
   const afConvidar = useMemo(() => {
     const conv = juntarConversoes(pedImpAf.importacoes || []);
     if (!conv.length) return null;
-    return avisoConvidarAfiliados(afiliadosQueVendem({ conversoes: conv, pedidos: pedidosValidos, parceiros: af.parceiros, hoje }));
-  }, [pedImpAf.importacoes, pedidosValidos, af.parceiros, hoje]);
-  const afLoja = useMemo(() => [...afLojaTudo.avisos, ...(afConvidar ? [afConvidar] : []), ...avisosFil, ...(avisoCap ? [avisoCap] : [])], [afLojaTudo.avisos, afConvidar, avisosFil, avisoCap]);
+    return avisoConvidarAfiliados(afiliadosQueVendem({ conversoes: conv, pedidos: pedidosValidos, parceiros: af.parceiros, hoje, margemMin: configEscada(dados.cfgLoja).margemMin }));
+  }, [pedImpAf.importacoes, pedidosValidos, af.parceiros, hoje, dados.cfgLoja]);
+  const afRelatorio = useMemo(() => avisoRelatorioAfiliados(pedImpAf.importacoes || [], hoje), [pedImpAf.importacoes, hoje]);
+  const afLoja = useMemo(() => [...afLojaTudo.avisos, ...(afConvidar ? [afConvidar] : []), ...(afRelatorio ? [afRelatorio] : []), ...avisosFil, ...(avisoCap ? [avisoCap] : [])], [afLojaTudo.avisos, afConvidar, afRelatorio, avisosFil, avisoCap]);
 
   // --- Pra fazer + status ---
   // Venda direta (Orgânico): preço velho ou custo subiu → "vale revisar o preço?"

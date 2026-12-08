@@ -47,7 +47,7 @@ export function vendasPorItemCanal(pedidos, hoje, dias = DIAS_VENDAS) {
  * que já trazem o preço de agora e o lucro): no pior caso com o cupom ativo (1 un.).
  * → [{ chave, item, tipo, id, canal, preco, base, lucro, lucroMin, emRampa, vendas, cupom }]
  */
-export function linhasDaLoja({ linhasAf = [], canalId, faixasCupom = [], vendas = new Map(), config = [] }) {
+export function linhasDaLoja({ linhasAf = [], canalId, faixasCupom = [], vendas = new Map(), config = [], fator = 1.14 }) {
   const out = [];
   for (const l of linhasAf) {
     if (l.canal?.id !== canalId || l.lucro == null) continue;
@@ -55,8 +55,8 @@ export function linhasDaLoja({ linhasAf = [], canalId, faixasCupom = [], vendas 
     const x = { canal: l.canal, preco: l.preco, custo: num(it.custoTotal), peso: num(it.peso), cfg: l.cfg };
     const c = comCupomAtivo(x, faixasCupom);
     const comCupom = c && c.lucro != null && c.desconto > 0;
-    // Pior caso (29/10/2026): a comissão sobre o preço SEM o cupom (não se sabe se a
-    // Shopee desconta o cupom da base) e o seu lucro COM o cupom.
+    // Base REAL (08/12/2026, conferido no relatório de conversão da Shopee): a comissão é
+    // sobre o valor da compra JÁ com o cupom, e custa × fator (comissão + taxa de serviço).
     const lucro = comCupom ? c.lucro : l.lucro;
     const row = (config || []).find((r) => r.canal_id === canalId && r.item_tipo === l.tipo && r.item_id === l.id && r.ativo !== false && num(r.comissao) > 0);
     out.push({
@@ -66,7 +66,8 @@ export function linhasDaLoja({ linhasAf = [], canalId, faixasCupom = [], vendas 
       id: l.id,
       canal: l.canal,
       preco: l.preco,
-      base: l.preco,
+      base: comCupom ? cent(num(l.preco) - num(c.desconto)) : l.preco,
+      fator: num(fator) > 0 ? num(fator) : 1,
       lucro,
       lucroMin: comCupom ? num(c.minimo) : num(l.lucroMin),
       emRampa: !!l.emRampa,
@@ -88,7 +89,7 @@ export const comissaoEm = (l, pctLoja) => (l.desligado ? 0 : l.propria != null ?
 /** Lucro de uma linha se um afiliado vender com `pct` (fração). Anúncio (com `variacoes`) = média pelo mix. */
 export function comComissao(l, pct) {
   if (l?.variacoes) return comComissaoAnuncio(l, pct);
-  const comissao = cent(num(l.base) * pct);
+  const comissao = cent(num(l.base) * pct * (num(l.fator) > 0 ? num(l.fator) : 1));
   const lucroCom = cent(num(l.lucro) - comissao);
   const situacao = l.insuficiente ? "insuficiente" : lucroCom < 0 ? "prejuizo" : lucroCom < num(l.lucroMin) - 0.004 ? "abaixo" : lucroCom < num(l.lucro) * FRACAO_AFILIADO - 0.004 ? "menos-metade" : "ok";
   return { comissao, lucroCom, situacao };

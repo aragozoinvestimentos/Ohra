@@ -312,6 +312,14 @@ export function pendentesOlist(situacoes, hoje) {
  * tem todos os marketplaces e o PDF pode ser de um só).
  * → { faturados, faltamEtiqueta, notaPendente, reimpressao, foraDaOlist, shopeeForaOlist, porPedido: Map pedido → etapa }
  */
+/** Shopee "Em processamento" = a Shopee ainda segura a etiqueta (libera ~24h depois do pedido). 08/12/2026. */
+export const aguardandoLiberacaoShopee = (status) => /processamento/i.test(String(status || ""));
+
+/** Pedidos do exportado da Shopee que estão esperando a Shopee liberar a etiqueta. */
+export function aguardandoShopee(shopeeInfo) {
+  return shopeeInfo ? [...shopeeInfo].filter(([, x]) => aguardandoLiberacaoShopee(x?.status)).map(([p]) => p) : [];
+}
+
 export function conferenciaOlist(montadas, situacoes, { shopeeInfo = null } = {}) {
   const noPdf = new Set((montadas || []).map((e) => e.pedido).filter(Boolean));
   const plats = new Set([...noPdf].map((p) => situacoes?.get(p)?.plataforma).filter(Boolean));
@@ -323,12 +331,14 @@ export function conferenciaOlist(montadas, situacoes, { shopeeInfo = null } = {}
     if (x.etapa === "faturado") faturados.push(p);
     if (x.etapa === "preparando") notaPendente.push(p);
   }
-  const faltamEtiqueta = faturados.filter((p) => !noPdf.has(p));
+  const esperando = new Set(aguardandoShopee(shopeeInfo));
+  const aguardando = [...esperando].filter((p) => !noPdf.has(p));
+  const faltamEtiqueta = faturados.filter((p) => !noPdf.has(p) && !esperando.has(p));
   const reimpressao = [...noPdf].filter((p) => situacoes?.get(p)?.etapa === "pronto");
   const jaEnviado = [...noPdf].filter((p) => situacoes?.get(p)?.etapa === "enviado");
   const foraDaOlist = [...noPdf].filter((p) => !situacoes?.has(p));
-  const shopeeForaOlist = shopeeInfo ? [...shopeeInfo.keys()].filter((p) => !situacoes?.has(p)) : [];
-  return { faturados, faltamEtiqueta, notaPendente, reimpressao, jaEnviado, foraDaOlist, shopeeForaOlist, plataformas: [...plats] };
+  const shopeeForaOlist = shopeeInfo ? [...shopeeInfo.keys()].filter((p) => !situacoes?.has(p) && !esperando.has(p)) : [];
+  return { faturados, faltamEtiqueta, aguardando, notaPendente, reimpressao, jaEnviado, foraDaOlist, shopeeForaOlist, plataformas: [...plats] };
 }
 
 /** Etiquetas agrupadas pela data limite (na ordem; sem data = um grupo no fim). → [{ prazo, etiquetas }] */

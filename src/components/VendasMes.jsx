@@ -437,6 +437,13 @@ export default function VendasMes({ mes, periodo = "mes", onToast }) {
                                   {[l.real > 0 && `${l.real} un. dos pedidos importados (real)`, l.semanas > 0 && `${l.semanas} semana${l.semanas > 1 ? "s" : ""} do Crescimento (estimado)`, l.aMao > 0 && `${l.aMao} un. orgânica${l.aMao > 1 ? "s" : ""} à mão`].filter(Boolean).join(" · ")}
                                 </span>
                               </div>
+                              {l.afiliado > 0 && (
+                                <div className="kv-cel">
+                                  <small>Afiliados (já fora do lucro)</small>
+                                  <b>{BRL(l.afiliado)}</b>
+                                  <span>comissão + taxa da Shopee dos pedidos que vieram de afiliado</span>
+                                </div>
+                              )}
                               {(l.ads > 0 || l.comissao > 0) && (
                                 <div className="kv-cel">
                                   <small>Depois de Ads e afiliado</small>

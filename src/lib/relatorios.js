@@ -159,6 +159,7 @@ export function relatorioDoPeriodo(ctx, { de, ate, titulo, aberto = false, deA, 
         linhas: [
           linhaConta("Faturado", "pago", "tot"),
           linhaConta("− Plataformas (comissão + taxa fixa)", "taxas"),
+          ...(t.afiliados > 0 || ta.afiliados > 0 ? [linhaConta("− Afiliados (comissão + taxa da Shopee)", "afiliados")] : []),
           linhaConta("− Impostos", "imposto"),
           linhaConta("− Custo dos produtos", "custo"),
           linhaConta("= Lucro bruto", "lucroBruto", "tot"),
@@ -173,6 +174,7 @@ export function relatorioDoPeriodo(ctx, { de, ate, titulo, aberto = false, deA, 
         partes: t.pago > 0
           ? [
               { rot: "plataformas", v: (100 * t.taxas) / t.pago, cor: "#8a7f75" },
+              ...(t.afiliados > 0 ? [{ rot: "afiliados", v: (100 * t.afiliados) / t.pago, cor: "#6f8f6a" }] : []),
               { rot: "impostos", v: (100 * t.imposto) / t.pago, cor: "#a69a8d" },
               { rot: "custo", v: (100 * t.custo) / t.pago, cor: "#5c6f7d" },
               { rot: "Ads", v: (100 * t.ads) / t.pago, cor: "#b98a2c" },
@@ -302,7 +304,7 @@ export function relatorioAds(ctx, mes) {
     const cobre = (ultimoPedido.get(canalId) || "") >= fimCsv;
     if (ultimoPedido.get(canalId) && (!atePed || ultimoPedido.get(canalId) > atePed)) atePed = ultimoPedido.get(canalId);
     let vendas = num(a.vendas);
-    let porVenda = null, fonte = "", inc = null;
+    let porVenda = null, fonte = "", inc = null, deAf = 0;
     if (ehLoja) {
       const doCanal = validos.filter((p) => (!canalId || p.canal_id === canalId) && String(p.data).slice(0, 10) <= fimCsv);
       const cr = creditado.get(canalId) || { un: 0, lucro: 0 };
@@ -317,6 +319,8 @@ export function relatorioAds(ctx, mes) {
     } else {
       const meus = validos.filter((p) => p.canal_id === canalId && String(p.data).slice(0, 10) <= fimCsv && doAnuncio(l)(p));
       const un = meus.reduce((t, p) => t + num(p.q), 0);
+      // pedidos pagos deste anúncio que também vieram de afiliado (relatório de conversão)
+      deAf = meus.filter((p) => num(p.afiliado) > 0).reduce((t, p) => t + num(p.q), 0);
       if (cobre && vendas > un) {
         vendas = un;
         cortou = true;
@@ -343,7 +347,7 @@ export function relatorioAds(ctx, mes) {
     lucroAds += num(lucro);
     const hojeSt = situacaoHoje(l.periodos, hoje);
     const fazer = retorno == null ? "—" : retorno >= 1 ? (hojeSt === "ligado" ? "manter" : "—") : hojeSt === "ligado" ? "pausar ou revisar o anúncio" : "parado ✓";
-    linhas.push({ nome: l.item?.nome || l.nome || "—", canal: l.canal?.nome || "—", hoje: hojeSt, gasto: num(a.gasto), vendas, csvVendas: num(a.vendas), porVenda, fonte, lucro, sobrou: lucro != null ? lucro - num(a.gasto) : null, retorno, fazer, inc, lucroMais, sobrouMais: lucroMais != null ? lucroMais - num(a.gasto) : null, ehLoja });
+    linhas.push({ nome: l.item?.nome || l.nome || "—", canal: l.canal?.nome || "—", hoje: hojeSt, gasto: num(a.gasto), vendas, csvVendas: num(a.vendas), porVenda, fonte, lucro, sobrou: lucro != null ? lucro - num(a.gasto) : null, retorno, fazer, inc, lucroMais, sobrouMais: lucroMais != null ? lucroMais - num(a.gasto) : null, ehLoja, deAf: Math.min(deAf, vendas) });
   }
   linhas.sort((a, b) => b.gasto - a.gasto);
   const medidas = linhas.filter((x) => x.retorno != null);
@@ -357,6 +361,7 @@ export function relatorioAds(ctx, mes) {
   const notas = [
     `Vendas via Ads: CSV do Shopee Ads${ateCsv ? ` até ${dm(ateCsv)}` : ""}. Lucro por venda: o REAL dos pedidos pagos de cada anúncio${atePed ? ` (importados até ${dm(atePed)})` : ""} — já com promo, cupom e desconto.`,
     ...(cortou ? ["Quando o CSV conta mais vendas que os pedidos pagos (a Shopee conta pedido não pago ou cancelado), vale o número dos pedidos — o do CSV fica entre parênteses."] : []),
+    ...(linhas.some((x) => x.deAf > 0) ? ["“também de afiliado”: pedidos pagos do anúncio que aparecem no relatório de conversão de afiliados — o cliente clicou no Ads e no link do afiliado; a Shopee conta nos dois e o lucro dessas vendas já está sem a comissão do afiliado."] : []),
     ...(estimado ? ["* anúncio sem pedido pago no período: lucro por venda estimado pelo preço de hoje."] : []),
     `GMV Max da Loja: só as vendas pagas do canal que NÃO foram creditadas ao Ads próprio de outro anúncio (a mesma venda nunca conta 2×), com o lucro médio delas${cortouLoja ? " — o número da Shopee fica entre parênteses" : ""}.`,
     "“O Ads trouxe a mais”: o ritmo de vendas do anúncio nos dias SEM Ads (até 90 dias antes) × os dias com Ads no mês = o que viria de qualquer jeito; o que passou disso é o que o Ads trouxe. Produto de época (Natal) vende pouco fora da temporada — nesse caso o “a mais” sai otimista.",
@@ -384,7 +389,7 @@ export function relatorioAds(ctx, mes) {
           `${x.nome} (${x.canal})`,
           x.hoje,
           BRL(x.gasto),
-          `${fmtV(x.vendas)}${x.csvVendas > x.vendas + 0.05 ? ` (CSV ${fmtV(x.csvVendas)})` : ""}`,
+          `${fmtV(x.vendas)}${x.csvVendas > x.vendas + 0.05 ? ` (CSV ${fmtV(x.csvVendas)})` : ""}${x.deAf > 0 ? ` · ${fmtV(x.deAf)} também de afiliado` : ""}`,
           x.porVenda != null ? `${BRL(x.porVenda)}${x.fonte === "preço de hoje*" ? "*" : ""}` : "—",
           x.lucro != null ? BRL(x.lucro) : "—",
           x.sobrou != null ? BRL(x.sobrou) : "—",
@@ -446,6 +451,12 @@ export function relatorioSemana(ctx, segunda) {
     for (const res of r.dados?.resultados || []) if (res.em >= segunda && res.em <= domingo) resultados.push([r.dados?.titulo || r.chave, res.status === "resolveu" ? `✓ resolveu em ${res.dias} dias` : `continuou depois de ${res.dias} dias`]);
   }
   const parados = relatorioParados(ctx);
+  // afiliados da semana (relatório de conversão da Shopee): pedidos e o que custaram
+  const afSemana = (de, ate) => {
+    const ps = (pedidos || []).filter((x) => x.valido && num(x.afiliado) > 0 && String(x.data).slice(0, 10) >= de && String(x.data).slice(0, 10) <= ate);
+    return { custo: ps.reduce((t, x) => t + num(x.afiliado), 0), pedidos: new Set(ps.map((x) => x.pedido)).size, lucro: ps.reduce((t, x) => t + num(x.lucro), 0) };
+  };
+  const af = afSemana(segunda, domingo), afA = afSemana(segA, domA);
   return {
     titulo: `Reunião da semana — ${dm(segunda)} a ${dm(domingo)}`,
     subtitulo: "o que entrou, ideias da equipe, o que foi decidido e o que deu certo",
@@ -457,6 +468,7 @@ export function relatorioSemana(ctx, segunda) {
           { rotulo: "Lucro antes do Ads", valor: BRL(p.lucro), sub: v(p.lucro, pA.lucro) },
           { rotulo: "Ads", valor: BRL(ads), sub: v(ads, adsA) },
           { rotulo: "Depois do Ads", valor: BRL(p.lucro - ads), sub: v(p.lucro - ads, pA.lucro - adsA) },
+          ...(af.pedidos || afA.pedidos ? [{ rotulo: "Afiliados", valor: BRL(af.custo), sub: `${af.pedidos} pedido${af.pedidos === 1 ? "" : "s"} · lucro depois da comissão ${BRL(af.lucro)}${afA.pedidos ? ` (antes: ${afA.pedidos} pedidos)` : ""}` }] : []),
         ],
       },
       { tipo: "tabela", titulo: "Quem mais deu lucro na semana", colunas: ["Produto", "Un.", "Vendas", "Lucro"], linhas: top.map((g) => [g.nome, String(g.unidades), BRL(g.vendas), BRL(g.lucro)]) },

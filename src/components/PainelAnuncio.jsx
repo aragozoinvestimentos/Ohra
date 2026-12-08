@@ -1134,7 +1134,7 @@ function AbaAds({ l, hoje, ped }) {
             <div className="pa-grade-metricas">
               <Metrica rot="Investimento" v={BRL(n.gasto)} />
               <Metrica rot="Vendido via Ads" v={BRL(n.receita)} />
-              <Metrica rot="Vendas via Ads" v={um(n.vendas)} e={aj && aj.shopee !== n.vendas ? `pagas · Shopee: ${aj.shopee}` : null} />
+              <Metrica rot="Vendas via Ads" v={um(n.vendas)} e={[aj && aj.shopee !== n.vendas ? `pagas · Shopee: ${aj.shopee}` : null, aj?.deAfiliado > 0 ? `${aj.deAfiliado} também vie${aj.deAfiliado === 1 ? "io" : "ram"} de afiliado` : null].filter(Boolean).join(" · ") || null} />
               <Metrica rot="Cliques" v={n.cliques || "—"} />
               <Metrica rot="CPC" v={n.cliques ? BRL(n.gasto / n.cliques) : "—"} e="gasto ÷ cliques" />
               <Metrica rot="Conversão" v={n.cliques ? PCT(n.vendas / n.cliques) : "—"} e="vendas ÷ cliques" />

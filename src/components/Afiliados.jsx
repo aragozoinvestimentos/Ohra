@@ -1,4 +1,5 @@
 import { useLembrado } from "../hooks/useLembrado.js";
+import { configEscada } from "../lib/escada.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { CONVIDAR_DIAS, CONVIDAR_PEDIDOS, afiliadosQueVendem, juntarConversoes } from "../lib/afiliadosShopee.js";
 import { assinarSede, lerSede } from "../lib/sedeDados.js";
@@ -94,8 +95,8 @@ export default function Afiliados({ dados, af, regras, linhasAf, mapaAf, hoje, o
   const [perVende, setPerVende] = useState(String(CONVIDAR_DIAS));
   const [abertoAf, setAbertoAf] = useState(null);
   const vendem = useMemo(
-    () => afiliadosQueVendem({ conversoes, pedidos, parceiros, hoje, dias: perVende === "tudo" ? null : Number(perVende) }),
-    [conversoes, pedidos, parceiros, hoje, perVende]
+    () => afiliadosQueVendem({ conversoes, pedidos, parceiros, hoje, dias: perVende === "tudo" ? null : Number(perVende), margemMin: configEscada(dados.cfgLoja).margemMin }),
+    [conversoes, pedidos, parceiros, hoje, perVende, dados.cfgLoja]
   );
   const canalShopee = (canais || []).find((c) => c.tipo === "shopee") || null;
   function convidar(f) {
@@ -540,7 +541,7 @@ function QuemVende({ vendem, temRelatorio, per, setPer, aberto, setAberto, onCon
       <h3 className="section-title">
         <span>
           Quem já vende pra você
-          <Ajuda texto={`Afiliados que já trouxeram pedidos, pelo relatório de conversão da Shopee (Atualizar dados → Shopee → Afiliados). “Vale convidar” = pelo menos ${CONVIDAR_PEDIDOS} pedidos concluídos no período, lucro depois da comissão e ainda não é seu parceiro. Direto = vendeu o produto do link dele; indireto = o cliente entrou pelo link e comprou outro produto seu. Só aparece quem já vendeu — quem divulga e não vende a Shopee não exporta. O arquivo não traz contato: o convite é pela Shopee ou pela rede dele.`} />
+          <Ajuda texto={`Afiliados que já trouxeram pedidos, pelo relatório de conversão da Shopee (Atualizar dados → Shopee → Afiliados). “Vale convidar” = pelo menos ${CONVIDAR_PEDIDOS} pedidos concluídos no período (1 nos últimos 30 dias), margem média depois da comissão acima da sua margem mínima (Metas de preço) e ainda não é seu parceiro. Quem dá mais lucro aparece primeiro. Direto = vendeu o produto do link dele; indireto = o cliente entrou pelo link e comprou outro produto seu. Só aparece quem já vendeu — quem divulga e não vende a Shopee não exporta. O arquivo não traz contato: o convite é pela Shopee ou pela rede dele.`} />
         </span>
         <span className="h3-contagem">
           <select value={per} onChange={(e) => setPer(e.target.value)}>
@@ -598,6 +599,7 @@ function QuemVende({ vendem, temRelatorio, per, setPer, aberto, setAberto, onCon
                       </td>
                       <td className={`num${f.lucroDepois < 0 ? " neg" : ""}`}>
                         {f.concluidos ? BRL(f.lucroDepois) : "—"}
+                        {f.margem != null && f.concluidos > 0 && <div className={`muted-cel${f.margem < f.margemMin ? " neg" : ""}`}>margem {(f.margem * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%{f.margem < f.margemMin ? ` (abaixo de ${Math.round(f.margemMin * 100)}%)` : ""}</div>}
                         {f.semLucro && f.concluidos > 0 && <div className="muted-cel">pedido sem par na Olist</div>}
                       </td>
                       <td>

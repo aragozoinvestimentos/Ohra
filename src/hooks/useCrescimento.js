@@ -214,10 +214,11 @@ function useCalculoCrescimento() {
         casa = gid ? (l) => grupoDoPedido(l)?.grupoId === gid || ids.has(l.id_item) : (l) => ids.has(l.id_item) && !grupoDoPedido(l);
       }
       const pagas = (de, ate) => {
-        const t = { un: 0, pago: 0, lucro: 0 };
+        const t = { un: 0, pago: 0, lucro: 0, afiliado: 0 };
         for (const l of pedidosPorCanal.get(p.canal_id) || [])
           if (l.data >= de && l.data <= ate && casa(l)) {
             t.un += Number(l.q) || 0;
+            if ((Number(l.afiliado) || 0) > 0) t.afiliado += Number(l.q) || 0; // também veio de afiliado
             t.pago += Number(l.pago) || 0;
             t.lucro += lucroDaLinha(l);
           }

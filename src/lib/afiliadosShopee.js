@@ -115,6 +115,29 @@ export function juntarConversoes(importacoes = []) {
   return [...m.values()];
 }
 
+/**
+ * Quanto a comissão custa DE VERDADE (08/12/2026, pedido do Gustavo: "igual ao Extrato — o
+ * valor real"). A Shopee cobra a taxa de serviço por cima da comissão (no 1º arquivo, 14%):
+ * custo = base × % × fator. Pelos pedidos DIRETOS concluídos do relatório (Σ despesas ÷ Σ
+ * comissão); com menos de MIN_PEDIDOS_FATOR, o padrão conferido no arquivo real (1,14).
+ * → { fator, origem: "relatorio"|"padrao", n }
+ */
+export const TAXA_SERVICO_AFILIADO = 0.14;
+export const MIN_PEDIDOS_FATOR = 5;
+export function fatorRealAfiliado(conversoes = []) {
+  let com = 0;
+  let desp = 0;
+  const peds = new Set();
+  for (const x of conversoes || []) {
+    if (x.status !== "concluido" || !x.direto || !(x.comissao > 0)) continue;
+    com += x.comissao;
+    desp += x.comissao + (x.servico || 0);
+    peds.add(x.pedido);
+  }
+  if (peds.size < MIN_PEDIDOS_FATOR || !(com > 0)) return { fator: 1 + TAXA_SERVICO_AFILIADO, origem: "padrao", n: peds.size };
+  return { fator: Math.round((desp / com) * 1000) / 1000, origem: "relatorio", n: peds.size };
+}
+
 /** Despesa de afiliado que sai do repasse, por nº do pedido na Shopee (concluído e pendente; cancelado/inválido = 0). */
 export function despesasPorPedido(conversoes = []) {
   const m = new Map();
@@ -318,9 +341,11 @@ export function textoPeriodoAfiliados(p) {
 // ---------- Quem já vende pra você (01/12/2026, pedido do Gustavo) ----------
 // Pelo relatório de conversão: cada afiliado (nome de usuário) com pedidos, unidades,
 // valor, lucro depois da comissão (pedidos da Olist pela ordem_compra), produtos, origem,
-// última venda e tendência (30 dias × 30 antes). "Vale convidar" = ≥ CONVIDAR_PEDIDOS
-// pedidos concluídos na janela, lucro depois da comissão > 0 e ainda não é parceiro.
-export const CONVIDAR_PEDIDOS = 3;
+// última venda e tendência (30 dias × 30 antes). "Vale convidar" (08/12/2026, Gustavo:
+// "3 é pouco; considerar a margem, não um R$ fixo") = ≥ CONVIDAR_PEDIDOS pedidos concluídos
+// na janela, ≥ 1 nos últimos 30 dias, margem média DEPOIS da comissão (lucro ÷ pago dos
+// pedidos dele) ≥ a margem mínima da loja, e ainda não é parceiro. Ordem: mais lucro primeiro.
+export const CONVIDAR_PEDIDOS = 5;
 export const CONVIDAR_DIAS = 90;
 export const normArroba = (s) => norm(String(s || "").replace(/^@+/, "")).replace(/\s+/g, "");
 
@@ -330,7 +355,7 @@ export const normArroba = (s) => norm(String(s || "").replace(/^@+/, "")).replac
  *   lucroDepois, semLucro, diretos, indiretos, produtos [{ id, nome, unidades }], origens [{ nome, n }],
  *   ultima, recente, antes, tendencia "subindo"|"caindo"|"igual"|null, parceiro, vale }]
  */
-export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = [], hoje, dias = CONVIDAR_DIAS, nomeDe = null }) {
+export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = [], hoje, dias = CONVIDAR_DIAS, nomeDe = null, margemMin = 0.15 }) {
   const de = dias && hoje ? somarDiasT(hoje, -(dias - 1)) : null;
   const d30 = hoje ? somarDiasT(hoje, -29) : null;
   const d60 = hoje ? somarDiasT(hoje, -59) : null;
@@ -358,7 +383,7 @@ export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = 
   const afs = new Map();
   for (const a of ped.values()) {
     if (a.status !== "concluido" && a.status !== "pendente") continue;
-    const f = afs.get(a.afiliado) || { afiliado: a.afiliado, concluidos: 0, pendentes: 0, unidades: 0, compra: 0, despesas: 0, lucroDepois: 0, semLucro: false, diretos: 0, indiretos: 0, produtos: new Map(), origens: new Map(), ultima: null, recente: 0, antes: 0 };
+    const f = afs.get(a.afiliado) || { afiliado: a.afiliado, concluidos: 0, pendentes: 0, unidades: 0, compra: 0, despesas: 0, lucroDepois: 0, pagoLigado: 0, semLucro: false, diretos: 0, indiretos: 0, produtos: new Map(), origens: new Map(), ultima: null, recente: 0, antes: 0 };
     // Tendência: pedidos (concluídos + pendentes) nos últimos 30 dias × os 30 antes.
     if (d30 && a.data >= d30) f.recente++;
     else if (d60 && a.data >= d60) f.antes++;
@@ -378,6 +403,7 @@ export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = 
     const ls = porOrdem.get(a.pedido) || [];
     if (!ls.length) f.semLucro = true;
     f.lucroDepois += ls.reduce((t, p) => t + (Number(p.lucro) || 0), 0);
+    f.pagoLigado += ls.reduce((t, p) => t + (Number(p.pago) || 0), 0);
     if (ls.length)
       for (const p of ls) {
         const id = p.id_item || p.item?.id || `shopee:${a.linhas[0]?.produto}`;
@@ -399,6 +425,7 @@ export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = 
     .filter((f) => f.concluidos || f.pendentes)
     .map((f) => {
       const parceiro = parc.get(normArroba(f.afiliado)) || null;
+      const margem = f.pagoLigado > 0 ? f.lucroDepois / f.pagoLigado : null;
       const tendencia = f.recente + f.antes < 2 ? null : f.recente > f.antes * 1.2 ? "subindo" : f.recente < f.antes * 0.8 ? "caindo" : "igual";
       return {
         ...f,
@@ -409,10 +436,12 @@ export function afiliadosQueVendem({ conversoes = [], pedidos = [], parceiros = 
         origens: [...f.origens.entries()].map(([nome, n]) => ({ nome, n })).sort((a, b) => b.n - a.n),
         tendencia,
         parceiro,
-        vale: !parceiro && f.concluidos >= CONVIDAR_PEDIDOS && f.lucroDepois > 0,
+        margem: margem == null ? null : Math.round(margem * 1000) / 1000,
+        margemMin,
+        vale: !parceiro && f.concluidos >= CONVIDAR_PEDIDOS && f.recente > 0 && f.lucroDepois > 0 && margem != null && margem >= margemMin - 1e-9,
       };
     })
-    .sort((a, b) => Number(b.vale) - Number(a.vale) || b.concluidos - a.concluidos || b.lucroDepois - a.lucroDepois);
+    .sort((a, b) => Number(b.vale) - Number(a.vale) || b.lucroDepois - a.lucroDepois || b.concluidos - a.concluidos);
 }
 
 /** Aviso único do Início: afiliados que valem convidar e venderam nos últimos 30 dias. */
@@ -426,8 +455,29 @@ export function avisoConvidarAfiliados(lista, { ignorados = [] } = {}) {
     ordem: 4,
     tom: "good",
     titulo: vale.length === 1 ? `Afiliado: @${String(vale[0].afiliado).replace(/^@+/, "")} vende bem pra você — vale convidar?` : `Afiliados: ${vale.length} vendem bem pra você — vale convidar?`,
-    texto: `${nomes}${vale.length > 3 ? ` e mais ${vale.length - 3}` : ""} nos últimos ${CONVIDAR_DIAS} dias, com lucro depois da comissão. Convide como parceiro e mande uma amostra.`,
+    texto: `${nomes}${vale.length > 3 ? ` e mais ${vale.length - 3}` : ""} nos últimos ${CONVIDAR_DIAS} dias, com margem depois da comissão acima da sua margem mínima. Convide como parceiro e mande uma amostra.`,
     ir: { aba: "crescimento", pedido: { sub: "afiliados", afSub: "parceiros" } },
     rotulo: "Ver quem vende",
+  };
+}
+
+// Relatório de afiliados velho (08/12/2026, pedido do Gustavo): o teste de 15 dias da
+// comissão e o resultado dependem dele — mais de 7 dias sem enviar = aviso no Início.
+// Só para quem já enviou o relatório alguma vez (quem não usa afiliado não é cobrado).
+export const DIAS_RELATORIO_AFILIADOS = 7;
+export function avisoRelatorioAfiliados(importacoes, hoje) {
+  const ate = coberturaAfiliados(importacoes);
+  if (!ate || !hoje) return null;
+  const dias = Math.round((new Date(`${hoje}T12:00:00`) - new Date(`${ate}T12:00:00`)) / 86400000);
+  if (dias <= DIAS_RELATORIO_AFILIADOS) return null;
+  return {
+    id: "af|relatorio",
+    grupo: "rotina",
+    ordem: 5,
+    tom: "warn",
+    titulo: `Afiliados: o relatório de conversão está ${dias} dias atrasado`,
+    texto: `O último cobre até ${ate.slice(8, 10)}/${ate.slice(5, 7)}. Sem ele o teste de 15 dias da comissão fica parado e o lucro dos pedidos de afiliado sai pela estimativa. Shopee → Central de Marketing → Afiliados do Vendedor → Relatórios → Conversão de Pedidos → Exportar.`,
+    ir: { aba: "importar" },
+    rotulo: "Atualizar dados",
   };
 }

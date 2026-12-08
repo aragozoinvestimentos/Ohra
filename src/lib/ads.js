@@ -1278,6 +1278,8 @@ export function periodoAjustado(p, { pagas, pendentes = () => 0, cobre, mudancas
         shopee: num(par.vendas),
         diretas: par.diretas != null ? num(par.diretas) : null,
         pagas: pg ? pg.un : null,
+        // pedidos pagos que também aparecem no relatório de afiliados (cliente clicou nos dois)
+        deAfiliado: pg && pg.afiliado > 0 ? Math.min(pg.afiliado, pg.un) : 0,
         pendentes: pend,
         pagoReal: pg ? pg.pago : null,
         lucroReal: pg ? pg.lucro : null,

@@ -1,5 +1,5 @@
 import { usePedidos } from "../hooks/usePedidos.js";
-import { alvoDoTeste, autoTesteAfiliados, juntarConversoes, resultadoAfiliadosReal } from "../lib/afiliadosShopee.js";
+import { alvoDoTeste, autoTesteAfiliados, fatorRealAfiliado, juntarConversoes, resultadoAfiliadosReal } from "../lib/afiliadosShopee.js";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
@@ -44,7 +44,9 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
   const faixas = useMemo(() => cuponsAtivos(dados.cfgLoja, canalId), [dados.cfgLoja, canalId]);
   const { soNoGrupo } = useCrescimento();
   // Por ANÚNCIO (30/10/2026): a Shopee põe o % no anúncio inteiro — as variações vêm juntas.
-  const linhasItem = useMemo(() => linhasDaLoja({ linhasAf, canalId, faixasCupom: faixas, vendas, config }), [linhasAf, canalId, faixas, vendas, config]);
+  // Custo real da comissão (comissão + taxa de serviço da Shopee), pelo relatório de conversão.
+  const fatorAf = useMemo(() => fatorRealAfiliado(juntarConversoes(pedImp.importacoes || [])), [pedImp.importacoes]);
+  const linhasItem = useMemo(() => linhasDaLoja({ linhasAf, canalId, faixasCupom: faixas, vendas, config, fator: fatorAf.fator }), [linhasAf, canalId, faixas, vendas, config, fatorAf.fator]);
   const linhas = useMemo(
     () => anunciosDaLoja({ linhas: linhasItem, itens: dados.itens, canalId, config, grupos: dados.gruposAnuncio, soNoGrupo, anunciado: (it) => (dados.cobraNoCanal && canal ? dados.cobraNoCanal(it, canal) : true) }),
     [linhasItem, dados, canalId, config, soNoGrupo, canal]
@@ -184,7 +186,7 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
         <h3 className="section-title">
           <span>
             Comissão
-            <Ajuda texto={`O % que você põe na Shopee em "afiliados do vendedor" vale pra loja toda; num anúncio você pode pôr um % próprio, que SUBSTITUI o da loja (não soma). Regra: o afiliado fica com no máximo metade do lucro (${pctTxt(FRACAO_AFILIADO)}), pelo PREÇO DE AGORA e no pior caso com o cupom ativo: a comissão sobre o preço sem o cupom e o seu lucro com o cupom. Mínimo da Shopee: ${minPct}% (Regras). Afiliado só mexe em comissão — o app nunca sugere mudar preço por causa dele.`} />
+            <Ajuda texto={`O % que você põe na Shopee em "afiliados do vendedor" vale pra loja toda; num anúncio você pode pôr um % próprio, que SUBSTITUI o da loja (não soma). Regra: o afiliado fica com no máximo metade do lucro (${pctTxt(FRACAO_AFILIADO)}), pelo PREÇO DE AGORA e com o cupom ativo. Custo REAL da comissão: sobre o valor da compra já com o cupom, mais a taxa de serviço da Shopee — cada 1% custa ${(fatorAf.fator).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% (${fatorAf.origem === "relatorio" ? `média de ${fatorAf.n} pedidos diretos do relatório de afiliados` : "padrão conferido no relatório: + 14% de taxa de serviço"}). Mínimo da Shopee: ${minPct}% (Regras). Afiliado só mexe em comissão — o app nunca sugere mudar preço por causa dele.`} />
           </span>
           {canais.length > 1 && (
             <select value={canalId} onChange={(e) => setCanalId(e.target.value)} aria-label="Canal">
@@ -277,7 +279,7 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
                   <th className="num">Vendas 90d</th>
                   <th className="num">Lucro sem afiliado</th>
                   <th className="num">Comissão</th>
-                  <th className="num">Afiliado ganha</th>
+                  <th className="num" title="Comissão do afiliado + taxa de serviço da Shopee, sobre o valor já com o cupom">Afiliado custa</th>
                   <th className="num">Você fica</th>
                   <th className="num">Máx. seguro</th>
                   <th>Situação</th>
@@ -374,7 +376,7 @@ export default function ComissaoLoja({ dados, linhasAf, config, pedidos, registr
           </div>
         )}
         <p className="hint" style={{ marginBottom: 0 }}>
-          Uma linha por anúncio (a Shopee põe a comissão no anúncio inteiro): com mais de uma variação, lucro, afiliado ganha e você fica são a média — clique no anúncio pra ver cada variação. A comissão sai do lucro — o preço não muda por causa de afiliado. Anúncio que não aguenta: ponha um % próprio menor nele (se a Shopee deixar) ou deixe a comissão da loja mais baixa. O marketplace desconta a comissão do repasse: não lance no Fluxo de Caixa.
+          Uma linha por anúncio (a Shopee põe a comissão no anúncio inteiro): com mais de uma variação, lucro, o que o afiliado custa (comissão + taxa de serviço da Shopee) e você fica são a média — clique no anúncio pra ver cada variação. A comissão sai do lucro — o preço não muda por causa de afiliado. Anúncio que não aguenta: ponha um % próprio menor nele (se a Shopee deixar) ou deixe a comissão da loja mais baixa. O marketplace desconta a comissão do repasse: não lance no Fluxo de Caixa.
         </p>
       </div>
       {!temTestePendente && acompanhamento}
@@ -432,7 +434,7 @@ function DetalheAnuncioAf({ l, minPct, onPassar }) {
               <th className="num">Preço agora</th>
               <th className="num">Vendas 90d</th>
               <th className="num">Lucro sem afiliado</th>
-              <th className="num">Afiliado ganha</th>
+              <th className="num" title="Comissão do afiliado + taxa de serviço da Shopee, sobre o valor já com o cupom">Afiliado custa</th>
               <th className="num">Sobra pra você</th>
               <th />
             </tr>

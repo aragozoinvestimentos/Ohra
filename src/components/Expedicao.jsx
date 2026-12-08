@@ -4,7 +4,7 @@ import { usePedidos } from "../hooks/usePedidos.js";
 import { useExpedicao } from "../hooks/useExpedicao.js";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { ehSaiu } from "../lib/pedidos.js";
-import { conferenciaOlist, conferidoDe, nomesQueNaoCabem, pendentesOlist, DIAS_PARADO, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
+import { aguardandoShopee, conferenciaOlist, conferidoDe, nomesQueNaoCabem, pendentesOlist, DIAS_PARADO, situacoesDoApp, DIAS_GUARDA, etiquetaDaGuardada, etiquetasDoPdf, etiquetasParaApagar, itensDoExportShopee, itensDosPedidosDoApp, listaSeparacao, montarEtiquetas, pedidosQueSairam } from "../lib/etiquetas.js";
 import { apagarEtiquetas, guardarEtiquetas, marcarReimpressas } from "../lib/expedicaoAcoes.js";
 import { apagarDoAparelho, guardarNoAparelho, lerDoAparelho, limparAparelho } from "../lib/etiquetasAparelho.js";
 import { dataSP, hojeSP } from "../lib/datas.js";
@@ -97,7 +97,8 @@ export default function Expedicao({ onToast }) {
   const naShopeeSemEtiqueta = useMemo(() => {
     if (!shopee || !pdf) return [];
     const nas = new Set(pdf.etiquetas.map((e) => e.pedido));
-    return [...shopee.mapa.keys()].filter((p) => !nas.has(p));
+    const esperando = new Set(aguardandoShopee(shopee.info));
+    return [...shopee.mapa.keys()].filter((p) => !nas.has(p) && !esperando.has(p));
   }, [shopee, pdf]);
 
   // Limpeza: pedido que virou Enviado/Entregue ou guardado há mais de 7 dias sai do banco e do aparelho.
@@ -347,6 +348,11 @@ export default function Expedicao({ onToast }) {
                     <span className="st st-atencao">⚠ fora da Olist</span> {listaCurta(confOlist.foraDaOlist)} estão no PDF mas não nos pedidos importados — importe o arquivo de hoje.
                   </li>
                 )}
+                {confOlist.aguardando?.length > 0 && (
+                  <li>
+                    <span className="st st-info">aguardando a Shopee</span> {confOlist.aguardando.length} “Em processamento” na Shopee: {listaCurta(confOlist.aguardando)} — a Shopee ainda não liberou a etiqueta (costuma liberar 24h depois do pedido). Não falta nada seu: eles entram no próximo lote.
+                  </li>
+                )}
                 {naShopeeSemEtiqueta.length > 0 && (
                   <li>
                     <span className="st st-atencao">⚠ sem etiqueta</span> {naShopeeSemEtiqueta.length} a enviar na Shopee sem etiqueta neste PDF: {listaCurta(naShopeeSemEtiqueta)} — veja na Olist em que situação eles estão (nota pendente? faltou gerar a etiqueta?).
@@ -357,7 +363,7 @@ export default function Expedicao({ onToast }) {
                     <span className="st st-atencao">⚠ só na Shopee</span> {listaCurta(confOlist.shopeeForaOlist)} estão a enviar na Shopee e não aparecem na Olist — a Olist ainda não puxou esses pedidos: confira a integração na Olist, depois exporte e importe os pedidos de novo.
                   </li>
                 )}
-                {!confOlist.faltamEtiqueta.length && !naShopeeSemEtiqueta.length && !confOlist.reimpressao.length && !confOlist.jaEnviado.length && !confOlist.foraDaOlist.length && !confOlist.shopeeForaOlist.length && (
+                {!confOlist.faltamEtiqueta.length && !confOlist.aguardando?.length && !naShopeeSemEtiqueta.length && !confOlist.reimpressao.length && !confOlist.jaEnviado.length && !confOlist.foraDaOlist.length && !confOlist.shopeeForaOlist.length && (
                   <li>
                     <span className="st st-oportunidade">✓</span> Tudo que está faturado na Olist tem etiqueta neste PDF.
                   </li>

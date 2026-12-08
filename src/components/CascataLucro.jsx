@@ -161,6 +161,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
           <tbody>
             {LINHAS_CASCATA.map((l) => {
               if (l.acerto && t[l.k] == null && ta[l.k] == null) return null;
+              if (l.seTiver && !t[l.k] && !ta[l.k]) return null;
               const v = variacao(l);
               const abre = aberta === l.k;
               return (
@@ -271,7 +272,7 @@ export default function CascataLucro({ pedidos, linhasAds, mes, hoje }) {
 
 // Detalhe de cada linha da tabela "Do faturamento ao lucro" (07/12/2026) — só mostra
 // de onde vem o número; a conta é a mesma (cascataDoPeriodo).
-const COL_ITEM = { pago: "pago", taxas: "taxas", imposto: "imposto", custo: "custo", lucroBruto: "lucro" };
+const COL_ITEM = { pago: "pago", taxas: "taxas", afiliados: "afiliados", imposto: "imposto", custo: "custo", lucroBruto: "lucro" };
 // Taxa REAL da Shopee pelo Extrato do Meu Saldo (08/12/2026): pedidos liberados usam o
 // que caiu de verdade; os outros continuam pela taxa oficial.
 function ConferenciaRepasse({ pedidos, de, ate }) {
@@ -384,6 +385,7 @@ function DetalheLinha({ k, t, d }) {
   return (
     <div>
       {k === "custo" && <PartesCusto d={d} t={t} />}
+      {k === "afiliados" && <div className="muted-cel" style={{ marginBottom: 6 }}>O que a Shopee cobrou pelos pedidos que vieram de afiliado: comissão + taxa de serviço, pelo relatório de conversão (Atualizar dados → Shopee → Afiliados). Antes ficava junto das Plataformas.</div>}
       {k === "pago" && d.soCaixa?.itens?.length > 0 && (
         <div style={{ marginBottom: 6 }}>
           <b>Vendas lançadas só no Caixa ({BRL(d.soCaixa.total)}):</b>{" "}
@@ -420,6 +422,7 @@ function DetalheLinha({ k, t, d }) {
             <th className="num">Un.</th>
             <th className="num">Faturado</th>
             <th className="num">Plataformas</th>
+            {t.afiliados > 0 && <th className="num">Afiliados</th>}
             <th className="num">Impostos</th>
             <th className="num">Custo</th>
             <th className="num">Lucro bruto</th>
@@ -432,6 +435,7 @@ function DetalheLinha({ k, t, d }) {
               <td className="num">{x.q}</td>
               <td className="num">{BRL(x.pago)}</td>
               <td className="num">{BRL(x.taxas)}</td>
+              {t.afiliados > 0 && <td className="num">{BRL(x.afiliados || 0)}</td>}
               <td className="num">{BRL(x.imposto)}</td>
               <td className="num">{BRL(x.custo)}</td>
               <td className={`num${x.lucro < 0 ? " neg" : ""}`}>{BRL(x.lucro)}</td>

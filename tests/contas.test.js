@@ -1890,13 +1890,17 @@ describe("Quem já vende pra você (afiliados)", () => {
     const { afiliadosQueVendem, avisoConvidarAfiliados } = await import("../src/lib/afiliadosShopee.js");
     const conv = [];
     const pedidos = [];
-    const add = (pedido, afiliado, data, status = "concluido") => {
+    const add = (pedido, afiliado, data, status = "concluido", lucro = 8) => {
       conv.push({ chave: pedido, pedido, afiliado, data, status, compra: 30, despesas: 1.4, direto: true, origem: "Instagram", produto: "Kit", qtd: 1 });
-      pedidos.push({ ordem_compra: pedido, valido: true, lucro: 8, q: 1, id_item: "p:kit", item: { nome: "Kit Presépio" } });
+      pedidos.push({ ordem_compra: pedido, valido: true, pago: 30, lucro, q: 1, id_item: "p:kit", item: { nome: "Kit Presépio" } });
     };
     add("A1", "fulana", "2026-11-25");
     add("A2", "fulana", "2026-11-20");
     add("A3", "fulana", "2026-11-10");
+    add("A5", "fulana", "2026-11-08");
+    add("A6", "fulana", "2026-11-05");
+    // margem baixa: 5 pedidos, mas lucro 2 em 30 (6,7%) < margem mínima 15%
+    for (const n of [1, 2, 3, 4, 5]) add(`M${n}`, "magro", `2026-11-2${n}`, "concluido", 2);
     add("A4", "fulana", "2026-11-29", "pendente");
     add("B1", "beltrano", "2026-11-26");
     add("C1", "ciclano", "2026-11-01");
@@ -1904,12 +1908,13 @@ describe("Quem já vende pra você (afiliados)", () => {
     add("C3", "ciclano", "2026-11-03");
     const lista = afiliadosQueVendem({ conversoes: conv, pedidos, parceiros: [{ nome: "@Ciclano" }], hoje: "2026-12-01" });
     const f = lista.find((x) => x.afiliado === "fulana");
-    expect(f.concluidos).toBe(3);
+    expect(f.concluidos).toBe(5);
     expect(f.pendentes).toBe(1);
-    expect(f.lucroDepois).toBe(24);
+    expect(f.lucroDepois).toBe(40);
     expect(f.vale).toBe(true);
     expect(f.produtos[0].nome).toBe("Kit Presépio");
     expect(lista.find((x) => x.afiliado === "beltrano").vale).toBe(false);
+    expect(lista.find((x) => x.afiliado === "magro").vale).toBe(false);
     const c = lista.find((x) => x.afiliado === "ciclano");
     expect(c.parceiro).toBeTruthy();
     expect(c.vale).toBe(false);
@@ -2534,5 +2539,29 @@ describe("Contas a pagar do mês (08/12/2026)", () => {
     expect(caixaCobre(280, 300)).toMatchObject({ cobre: true, sobra: 20 });
     expect(caixaCobre(280, 200).faltam).toBe(80);
     expect(domingoDe("2026-12-08")).toBe("2026-12-13");
+  });
+});
+
+describe("Afiliados: custo real e relatório atrasado (08/12/2026)", () => {
+  it("fator real = (comissão + taxa) ÷ comissão dos diretos concluídos; padrão 1,14", async () => {
+    const { fatorRealAfiliado, avisoRelatorioAfiliados } = await import("../src/lib/afiliadosShopee.js");
+    expect(fatorRealAfiliado([]).origem).toBe("padrao");
+    expect(fatorRealAfiliado([]).fator).toBeCloseTo(1.14, 2);
+    const conv = [1, 2, 3, 4, 5].map((n) => ({ chave: `P${n}`, pedido: `P${n}`, status: "concluido", direto: true, comissao: 1, servico: 0.2, despesas: 1.2 }));
+    const r = fatorRealAfiliado(conv);
+    expect(r.origem).toBe("relatorio");
+    expect(r.fator).toBeCloseTo(1.2, 2);
+    const imp = [{ relatorio: "shopee:afiliados", ok: true, periodo_ate: "2026-11-25", criado_em: "2026-11-26T12:00:00Z" }];
+    expect(avisoRelatorioAfiliados(imp, "2026-11-30")).toBe(null);
+    expect(avisoRelatorioAfiliados(imp, "2026-12-08").id).toBe("af|relatorio");
+    expect(avisoRelatorioAfiliados([], "2026-12-08")).toBe(null);
+  });
+  it("cascata separa a linha de Afiliados das Plataformas", async () => {
+    const { cascataDoPeriodo } = await import("../src/lib/resumoLoja.js");
+    const ped = [{ data: "2026-12-02", valido: true, pago: 100, recebe: 70, afiliado: 5, imposto: 0, custo: 30, q: 1, pedido: "X", item: { id: "p:a", nome: "A" } }];
+    const t = cascataDoPeriodo({ pedidos: ped, de: "2026-12-01", ate: "2026-12-31" }).total;
+    expect(t.afiliados).toBe(5);
+    expect(t.taxas).toBe(25);
+    expect(t.lucroBruto).toBe(40);
   });
 });
