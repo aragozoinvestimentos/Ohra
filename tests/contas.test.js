@@ -2589,3 +2589,18 @@ describe("De onde vieram as vendas (08/12/2026)", () => {
     expect(t.total.lucro).toBeCloseTo(t.depoisAds, 2);
   });
 });
+
+describe("Etiqueta: quantidade em destaque e pedido no texto curto (09/12/2026)", () => {
+  it("(N pç) só quando o item tem várias peças por unidade; texto curto lista os pedidos", async () => {
+    const { linhasDaFaixa, nomesQueNaoCabem } = await import("../src/lib/etiquetas.js");
+    const e = { pedido: "P1", achado: true, pecas: 8, linhas: [{ qtd: 2, sku: "KIT", pecas: 2, nome: "Kit" }, { qtd: 2, sku: "K3", pecas: 6, nome: "Kit 3" }] };
+    const f = linhasDaFaixa(e);
+    expect(f.linhas[0]).toMatchObject({ qtd: "2×", sku: "KIT", pc: "" });
+    expect(f.linhas[1].pc).toBe("6 pç");
+    const medir = (t) => String(t).length * 3;
+    const longo = "x".repeat(120);
+    const l = { itemId: "p:1", ligado: true, qtd: 1, sku: "S", pecas: 1, nome: longo };
+    const r = nomesQueNaoCabem([{ pedido: "A", linhas: [l] }, { pedido: "B", linhas: [l] }], medir);
+    expect(r[0].pedidos).toEqual(["A", "B"]);
+  });
+});

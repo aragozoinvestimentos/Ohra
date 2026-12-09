@@ -369,6 +369,9 @@ export function listaSeparacao(montadas) {
   return { linhas, pecas: linhas.reduce((s, l) => s + l.pecas, 0), pedidos: (montadas || []).filter((e) => e.linhas.length).length };
 }
 
+// "(N pç)" só quando as peças são diferentes da quantidade (o item tem mais de 1 peça por unidade).
+export const pcDaLinha = (l) => (Number(l.pecas) > 0 && Number(l.pecas) !== Number(l.qtd) ? `${l.pecas} pç` : "");
+
 /** Texto das linhas da faixa (até MAX_LINHAS_FAIXA; o resto vira "+ N itens — ver lista"). */
 export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
   // itens divergentes entre Shopee e Olist: não imprime nenhum (só o "Verificar itens")
@@ -380,7 +383,9 @@ export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
     pecas: e.achado && !e.divergente ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
     prazo: e.prazo ? `Desp. ${e.prazo.slice(8, 10)}/${e.prazo.slice(5, 7)}` : "",
     // na etiqueta vale o texto curto que você escreveu; a tela e a lista A4 ficam com o nome inteiro
-    linhas: mostra.map((l) => ({ sku: `${l.qtd}× ${l.sku}`, pc: l.pecas !== l.qtd || l.pecas > 1 ? `= ${l.pecas} pç` : "", nome: l.curto || l.nome })),
+    // 09/12/2026 (pedido do Gustavo, "2× / 2 peças / (2 pç)" confundia): a quantidade vai
+    // à parte, em destaque; "(N pç)" só quando o item tem mais de uma peça por unidade (kit de 3 → 2× = 6 pç).
+    linhas: mostra.map((l) => ({ qtd: `${l.qtd}×`, sku: l.sku, pc: pcDaLinha(l), nome: l.curto || l.nome })),
     resto: resto > 0 ? `+ ${resto} ${resto === 1 ? "item" : "itens"} — ver lista` : "",
     // a etiqueta vai pro cliente: nada de "não encontrado" — só um lembrete neutro pra você
     aviso: !e.pedido || !e.achado || e.divergente || e.problema ? "Verificar itens" : "",
@@ -434,14 +439,14 @@ export function etiquetaDaGuardada(g) {
 // Medidas da faixa (as mesmas de gerarEtiquetas.js): linha ~267 pt na etiqueta de 4 por A4,
 // SKU em negrito 6 pt (no máx. 60% da linha), nome 5,5 pt. `medir(texto, tamanho, negrito)`
 // vem de fora (canvas no navegador, Helvetica/Arial) — aqui só a conta.
-export const FAIXA = { linha: 267, t: 6, tn: 5.5, maxLetras: 60 };
+export const FAIXA = { linha: 267, t: 6, tn: 5.5, tq: 8, qPad: 1.5, maxLetras: 60 };
 
 /** Espaço (pt) que sobra pro nome numa linha da faixa. */
 export function espacoDoNome(l, medir) {
-  const pc = l.pecas !== l.qtd || l.pecas > 1 ? ` (${l.pecas} pç)` : "";
-  const sku = `${l.qtd}× ${l.sku}${pc}`;
-  const wSku = Math.min(medir(sku, FAIXA.t, true), FAIXA.linha * 0.6);
-  return FAIXA.linha - wSku - 4;
+  const pc = pcDaLinha(l) ? ` (${pcDaLinha(l)})` : "";
+  const wQtd = medir(`${l.qtd}×`, FAIXA.tq, true) + 2 * FAIXA.qPad + 3; // caixinha preta da quantidade
+  const wSku = Math.min(medir(`${l.sku}${pc}`, FAIXA.t, true), FAIXA.linha * 0.6);
+  return FAIXA.linha - wQtd - wSku - 4;
 }
 
 /**
@@ -452,13 +457,22 @@ export function nomesQueNaoCabem(montadas, medir) {
   const m = new Map();
   for (const e of montadas || [])
     for (const l of e.linhas || []) {
-      if (!l.itemId || !l.ligado || m.has(l.itemId)) continue;
+      if (!l.itemId || !l.ligado) continue;
+      // em que pedidos ele aparece (09/12/2026: pra abrir o pedido e ver qual é)
+      if (m.has(l.itemId)) {
+        const x = m.get(l.itemId);
+        if (x && e.pedido && !x.pedidos.includes(e.pedido)) x.pedidos.push(e.pedido);
+        continue;
+      }
       const espaco = espacoDoNome(l, medir);
       const cabe = medir(l.nome, FAIXA.tn, false) <= espaco;
-      if (cabe && !l.curto) continue;
-      m.set(l.itemId, { itemId: l.itemId, nome: l.nome, sku: l.sku, espaco, curto: l.curto || "", cabe });
+      if (cabe && !l.curto) {
+        m.set(l.itemId, null);
+        continue;
+      }
+      m.set(l.itemId, { itemId: l.itemId, nome: l.nome, sku: l.sku, espaco, curto: l.curto || "", cabe, pedidos: e.pedido ? [e.pedido] : [] });
     }
-  return [...m.values()];
+  return [...m.values()].filter(Boolean);
 }
 
 /** Quantas letras ainda cabem (negativo = passou), pela largura média das letras do texto. */

@@ -67,6 +67,18 @@ export default function TextoCurtoEtiqueta({
                         ? " · usando o texto curto"
                         : " · sai cortado com “…”"}
                     </div>
+                    {x.pedidos?.length > 0 && (
+                      <div className="muted">
+                        pedido{x.pedidos.length > 1 ? "s" : ""}:{" "}
+                        {x.pedidos.slice(0, 3).map((p, i) => (
+                          <span key={p}>
+                            {i > 0 && ", "}
+                            <b style={{ userSelect: "all" }} title="clique pra selecionar e copiar">{p}</b>
+                          </span>
+                        ))}
+                        {x.pedidos.length > 3 && ` e mais ${x.pedidos.length - 3}`}
+                      </div>
+                    )}
                   </td>
                   <td style={{ minWidth: 260 }}>
                     <input

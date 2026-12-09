@@ -1,7 +1,7 @@
 // Gera os PDFs das etiquetas (10×15, uma por página, etiqueta original vetorial
 // reduzida + faixa com os SKUs) e da lista A4 de separação. pdf-lib carregado só no
 // clique. As contas ficam em etiquetas.js (puro).
-import { ETIQUETA_10X15, A4, gruposPorPrazo, linhasDaFaixa, listaSeparacao } from "./etiquetas.js";
+import { ETIQUETA_10X15, A4, FAIXA, gruposPorPrazo, linhasDaFaixa, listaSeparacao } from "./etiquetas.js";
 
 // Helvetica padrão só escreve o alfabeto Latin-1 (WinAnsi): troca o resto.
 const TROCA = { "≤": "<=", "≥": ">=", "→": "->", "✓": "v", " ": " " };
@@ -79,12 +79,15 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     const hPag = pgO.getHeight();
     const f = linhasDaFaixa(e);
     // Faixa DISCRETA (05/12/2026, pedido do Gustavo: é só pra ele — menor que a letra do
-    // endereço da etiqueta, ~7 pt): uma linha por item, "2× SKU (2 pç) nome".
+    // endereço da etiqueta, ~7 pt): uma linha por item, "[2×] SKU nome" — a quantidade em
+    // caixinha preta maior (09/12/2026); "(N pç)" só quando o item tem várias peças por unidade.
     const T = 6; // SKU e cabeçalho
     const TN = 5.5; // nome
     const LH = 7.2; // altura da linha
+    const TQ = FAIXA.tq; // quantidade em destaque (caixinha preta, 09/12/2026)
+    const LHQ = TQ + 2; // linha de item um pouco mais alta pra caber a caixinha
     const nLin = f.linhas.length + (f.resto ? 1 : 0) + (f.aviso ? 1 : 0);
-    const faixa = 5 + LH + nLin * LH + 2;
+    const faixa = 5 + LH + f.linhas.length * LHQ + (nLin - f.linhas.length) * LH + 2;
     const s = Math.min((W - 2 * M) / c.w, (H - 2 * M - faixa) / c.h);
     const wE = c.w * s;
     const hE = c.h * s;
@@ -106,12 +109,18 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     if (f.prazo) pg.drawText(f.prazo, { x: xR - wPz, y, size: T, font: fB, color: preto });
     pg.drawText(cortar(cab, fB, T, xR - xL - wPz - 6), { x: xL, y, size: T, font: fB, color: preto });
     for (const l of f.linhas) {
-      y -= LH;
-      const sku = `${l.sku}${l.pc ? ` (${l.pc.replace(/^=\s*/, "")})` : ""}`;
+      y -= LHQ;
+      // quantidade numa caixinha preta, letra branca e maior: é o que importa na separação
+      const q = limpar(l.qtd);
+      const wQ = fB.widthOfTextAtSize(q, TQ) + 2 * FAIXA.qPad;
+      pg.drawRectangle({ x: xL, y: y - 1.5, width: wQ, height: TQ + 1, color: preto });
+      pg.drawText(q, { x: xL + FAIXA.qPad, y: y - 0.2, size: TQ, font: fB, color: rgb(1, 1, 1) });
+      const xS = xL + wQ + 3;
+      const sku = `${l.sku}${l.pc ? ` (${l.pc})` : ""}`;
       const tSku = cortar(sku, fB, T, (xR - xL) * 0.6);
-      pg.drawText(tSku, { x: xL, y, size: T, font: fB, color: preto });
+      pg.drawText(tSku, { x: xS, y, size: T, font: fB, color: preto });
       const wS = fB.widthOfTextAtSize(tSku, T) + 4;
-      pg.drawText(cortar(l.nome, fN, TN, xR - xL - wS), { x: xL + wS, y, size: TN, font: fN, color: cinza });
+      pg.drawText(cortar(l.nome, fN, TN, xR - xS - wS), { x: xS + wS, y, size: TN, font: fN, color: cinza });
     }
     if (f.resto) {
       y -= LH;
