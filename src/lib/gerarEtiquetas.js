@@ -68,12 +68,10 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     return avulsas.get(e.bytes);
   };
   const doc = await PDFDocument.create();
-  const fN = await doc.embedFont(StandardFonts.Helvetica);
   const fB = await doc.embedFont(StandardFonts.HelveticaBold);
   const { largura: W, altura: H } = ETIQUETA_10X15;
   const M = 6; // margem
   const preto = rgb(0, 0, 0);
-  const cinza = rgb(0.35, 0.35, 0.35);
   for (const e of montadas) {
     const { pgO, emb, c } = await fonteDe(e); // c: y do topo
     const hPag = pgO.getHeight();
@@ -82,7 +80,7 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     // endereço da etiqueta, ~7 pt): uma linha por item, "[2×] SKU nome" — a quantidade em
     // caixinha preta maior (09/12/2026); "(N pç)" só quando o item tem várias peças por unidade.
     const T = 6; // SKU e cabeçalho
-    const TN = 5.5; // nome
+    const TN = 6; // nome — preto e negrito: o cinza fino saía falhado na térmica (09/12/2026)
     const LH = 7.2; // altura da linha
     const TQ = FAIXA.tq; // quantidade em destaque (caixinha preta, 09/12/2026)
     const LHQ = TQ + 2; // linha de item um pouco mais alta pra caber a caixinha
@@ -101,7 +99,7 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
     const xL = x0 + 2;
     const xR = x0 + wE - 2;
     let y = y0 - 3;
-    pg.drawLine({ start: { x: x0, y }, end: { x: x0 + wE, y }, thickness: 0.4, color: cinza });
+    pg.drawLine({ start: { x: x0, y }, end: { x: x0 + wE, y }, thickness: 0.6, color: preto });
     y -= LH;
     const cab = [f.titulo, f.pecas].filter(Boolean).join(" · ");
     // data limite de despacho no canto direito ("Desp. 07/12"), mesmo tamanho pequeno
@@ -120,11 +118,11 @@ export async function pdfEtiquetas(bytesOriginal, montadas) {
       const tSku = cortar(sku, fB, T, (xR - xL) * 0.6);
       pg.drawText(tSku, { x: xS, y, size: T, font: fB, color: preto });
       const wS = fB.widthOfTextAtSize(tSku, T) + 4;
-      pg.drawText(cortar(l.nome, fN, TN, xR - xS - wS), { x: xS + wS, y, size: TN, font: fN, color: cinza });
+      pg.drawText(cortar(l.nome, fB, TN, xR - xS - wS), { x: xS + wS, y, size: TN, font: fB, color: preto });
     }
     if (f.resto) {
       y -= LH;
-      pg.drawText(limpar(f.resto), { x: xL, y, size: TN, font: fN, color: preto });
+      pg.drawText(limpar(f.resto), { x: xL, y, size: TN, font: fB, color: preto });
     }
     if (f.aviso) {
       y -= LH;

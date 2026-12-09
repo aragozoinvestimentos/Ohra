@@ -439,7 +439,7 @@ export function etiquetaDaGuardada(g) {
 // Medidas da faixa (as mesmas de gerarEtiquetas.js): linha ~267 pt na etiqueta de 4 por A4,
 // SKU em negrito 6 pt (no máx. 60% da linha), nome 5,5 pt. `medir(texto, tamanho, negrito)`
 // vem de fora (canvas no navegador, Helvetica/Arial) — aqui só a conta.
-export const FAIXA = { linha: 267, t: 6, tn: 5.5, tq: 8, qPad: 1.5, maxLetras: 60 };
+export const FAIXA = { linha: 267, t: 6, tn: 6, tq: 8, qPad: 1.5, maxLetras: 60 };
 
 /** Espaço (pt) que sobra pro nome numa linha da faixa. */
 export function espacoDoNome(l, medir) {
@@ -465,7 +465,7 @@ export function nomesQueNaoCabem(montadas, medir) {
         continue;
       }
       const espaco = espacoDoNome(l, medir);
-      const cabe = medir(l.nome, FAIXA.tn, false) <= espaco;
+      const cabe = medir(l.nome, FAIXA.tn, true) <= espaco;
       if (cabe && !l.curto) {
         m.set(l.itemId, null);
         continue;
@@ -478,6 +478,6 @@ export function nomesQueNaoCabem(montadas, medir) {
 /** Quantas letras ainda cabem (negativo = passou), pela largura média das letras do texto. */
 export function letrasQueCabem(texto, espaco, medir) {
   const t = String(texto || "");
-  const media = t.length ? medir(t, FAIXA.tn, false) / t.length : medir("abcdefghij", FAIXA.tn, false) / 10;
-  return Math.floor((espaco - medir(t, FAIXA.tn, false)) / Math.max(media, 0.1));
+  const media = t.length ? medir(t, FAIXA.tn, true) / t.length : medir("abcdefghij", FAIXA.tn, true) / 10;
+  return Math.floor((espaco - medir(t, FAIXA.tn, true)) / Math.max(media, 0.1));
 }
