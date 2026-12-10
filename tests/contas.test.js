@@ -1,3 +1,4 @@
+import { rendimentoDaFarm, nivelRendimento, REGRAS_RENDIMENTO } from "../src/lib/rendimentoFarm.js";
 import { contasDoMes, comprometidoProximos, caixaCobre, domingoDe } from "../src/lib/contasMes.js";
 import { telasSemUso } from "../src/lib/telasSemUso.js";
 import { saldosCaixinhas } from "../src/lib/caixinhas.js";
@@ -2602,5 +2603,37 @@ describe("Etiqueta: quantidade em destaque e pedido no texto curto (09/12/2026)"
     const l = { itemId: "p:1", ligado: true, qtd: 1, sku: "S", pecas: 1, nome: longo };
     const r = nomesQueNaoCabem([{ pedido: "A", linhas: [l] }, { pedido: "B", linhas: [l] }], medir);
     expect(r[0].pedidos).toEqual(["A", "B"]);
+  });
+});
+
+describe("Rendimento por impressora (Minha farm)", () => {
+  const produtos = [
+    { id: "a", nome: "Chaveiro", producao_detalhe: { tempo: 60 }, pecas_por_impressao: 4 }, // 0,25 h/peça
+    { id: "b", nome: "Letreiro", producao_detalhe: { tempo: 120 }, pecas_por_impressao: 1 }, // 2 h/peça
+    { id: "r", nome: "Creme", origem: "revenda" },
+  ];
+  const l = (id, q, pago, custo, data = "2026-12-05") => ({ valido: true, data, item: { id: `p:${id}`, nome: id }, id_item: `p:${id}`, q, pago, recebe: pago, imposto: 0, custo });
+  const pedidos = [l("a", 40, 400, 200), l("b", 10, 300, 200), l("r", 5, 500, 300), l("a", 10, 100, 50, "2026-10-01")];
+  const r = rendimentoDaFarm({ pedidos, produtos, impressoras: [{ ativa: true }, { ativa: true }], farmConfig: { horas_dia_operacao: 10 }, hoje: "2026-12-10" });
+  it("divide pelas impressoras e deixa a revenda e o pedido velho fora", () => {
+    expect(r.faturado).toBe(700);
+    expect(r.porImpressora.faturado).toBe(350);
+    expect(r.porImpressora.lucro).toBe(150);
+    expect(r.horas).toBe(30); // 40 × 0,25 + 10 × 2
+    expect(r.uso).toBeCloseTo(30 / 600);
+    expect(r.lucroHora).toBeCloseTo(10); // 300 ÷ 30
+    expect(r.nivelFaturado.chave).toBe("fraco");
+    expect(r.nivelHora.chave).toBe("excelente");
+  });
+  it("lucro por hora por produto mostra quem ocupa a máquina e rende pouco", () => {
+    const b = r.produtos.find((p) => p.id === "p:b");
+    expect(b.lucroHora).toBe(5); // 100 ÷ 20 h
+    expect(b.nivel.chave).toBe("ok");
+    expect(r.produtos[0].id).toBe("p:b"); // mais horas primeiro
+    expect(r.leitura.tipo).toBe("vender");
+  });
+  it("régua: limites em ordem", () => {
+    expect(nivelRendimento(1600, REGRAS_RENDIMENTO.faturado).chave).toBe("bom");
+    expect(nivelRendimento(799, REGRAS_RENDIMENTO.faturado).chave).toBe("fraco");
   });
 });

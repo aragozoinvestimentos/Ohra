@@ -18,6 +18,7 @@ import CuponsAtivos from "./CuponsAtivos.jsx";
 import ImpostosLoja from "./ImpostosLoja.jsx";
 import Ajuda from "./Ajuda.jsx";
 import { ERPS, erpDaLoja } from "../lib/erp.js";
+import { regrasRendimento, REGRAS_RENDIMENTO } from "../lib/rendimentoFarm.js";
 
 // Configuração → Regras (remap 21/10/2026): as regras da loja que ficavam
 // espalhadas (metas de preço, calendário, escada, portões da rampa, Ads,
@@ -67,6 +68,10 @@ function resumos(cfg) {
     ads: `aumento ${pc(ra.aumento)} · máx. ${pc(ra.aumentoMax)}`,
     estoque: `AX ${es.AX} · AY ${es.AY} · BX ${es.BX} dias + folga ${es.folgaFila}`,
     afiliados: `mínimo da Shopee ${pc(minimoAfiliado(cfg))} · afiliado leva no máx. metade do lucro`,
+    rendimento: (() => {
+      const rf = regrasRendimento(cfg);
+      return `bom a partir de ${reais(rf.faturado[1])}/impressora · ${reais(rf.lucroHora[1])}/hora`;
+    })(),
     atacado: at.faixas.map((f) => `${f.min}+ ${String(f.mult).replace(".", ",")}×`).join(" · "),
   };
 }
@@ -126,6 +131,9 @@ export default function Regras({ onToast }) {
       </Secao>
       <Secao titulo="Estoque sugerido" resumo={rs.estoque} onde="Análise → Curva XYZ" ajuda="Dias de cobertura por classe (AX, AY, BX) + folga da fila de impressão; o resto fica sob pedido. Só sugestão — o app não controla estoque.">
         <RegraEstoque cfg={cfg} onSalvar={(estoque) => salvarChave({ estoque }, "Regras do estoque salvas")} />
+      </Secao>
+      <Secao titulo="Rendimento por impressora" resumo={rs.rendimento} onde="Produção → Minha farm (quadro Rendimento por impressora)" ajuda="Réguas do quadro: faturado por impressora por mês e lucro bruto por hora de máquina. São referência (fontes de fora variam muito), não média oficial — ajuste quando tiver o seu histórico. Só informa.">
+        <RegraRendimento cfg={cfg} onSalvar={(rendimentoFarm) => salvarChave({ rendimentoFarm }, "Réguas do rendimento salvas")} />
       </Secao>
       <Secao titulo="Atacado e personalização" resumo={rs.atacado} onde="Vender mais → Orçamento e atacado">
         <ResumoAtacado cfg={cfg} />
@@ -221,6 +229,44 @@ function ResumoAtacado({ cfg }) {
         {a.isentarArte ? `, arte isenta a partir de ${a.isentarArteMin} peças` : ""}.
       </p>
       <button type="button" className="btn btn-mini" onClick={() => irParaAba("orcamento")}>Editar em Orçamento e atacado →</button>
+    </div>
+  );
+}
+
+function RegraRendimento({ cfg, onSalvar }) {
+  const r0 = regrasRendimento(cfg);
+  const txt = (a) => a.map((v) => String(v).replace(".", ","));
+  const [f, setF] = useState({ faturado: txt(r0.faturado), lucroHora: txt(r0.lucroHora) });
+  const linhas = [
+    ["faturado", "Faturado por impressora/mês (R$)"],
+    ["lucroHora", "Lucro bruto por hora de máquina (R$)"],
+  ];
+  const rot = ["ok a partir de", "bom a partir de", "excelente a partir de"];
+  const salvar = () => {
+    const v = {};
+    for (const [k] of linhas) {
+      const a = f[k].map(num);
+      if (!a.every((x) => x > 0) || !(a[0] < a[1] && a[1] < a[2])) return alert("Cada régua precisa de 3 valores maiores que zero, em ordem crescente.");
+      v[k] = a;
+    }
+    onSalvar(v);
+  };
+  return (
+    <div>
+      {linhas.map(([k, titulo]) => (
+        <div key={k} className="grid-auto">
+          {rot.map((r, i) => (
+            <div className="field" key={i}>
+              <label>{titulo}: {r}</label>
+              <input type="text" inputMode="decimal" value={f[k][i]} onChange={(e) => setF({ ...f, [k]: f[k].map((x, j) => (j === i ? e.target.value : x)) })} />
+            </div>
+          ))}
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn primary" onClick={salvar}>Salvar</button>
+        <button type="button" className="btn" onClick={() => setF({ faturado: txt(REGRAS_RENDIMENTO.faturado), lucroHora: txt(REGRAS_RENDIMENTO.lucroHora) })}>voltar ao padrão</button>
+      </div>
     </div>
   );
 }

@@ -19,6 +19,9 @@ import Ajuda from "./Ajuda.jsx";
 import CanalTag from "./CanalTag.jsx";
 import EditarDialog from "./EditarDialog.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
+import Estado from "./Estado.jsx";
+import { useCrescimento } from "../hooks/useCrescimento.js";
+import { rendimentoDaFarm, regrasRendimento } from "../lib/rendimentoFarm.js";
 
 // Produção → Minha farm (schema v47): impressoras + config da farm, num lugar
 // só. O custo da máquina em todos os produtos vem daqui (lib/farm.js →
@@ -219,6 +222,8 @@ export default function MinhaFarm({ onToast }) {
           { label: "Tarifa", valor: cfg ? `${BRL(cfg.tarifa_kwh)}/kWh` : "—", sub: "energia de todas as impressoras" },
         ]}
       />
+
+      <RendimentoFarm />
 
       <CapacidadeFarm />
 
@@ -502,6 +507,106 @@ function CapacidadeFarm() {
       ) : cap.aviso ? (
         <div className="alerta alerta-warn" style={{ marginTop: 10 }}>Vale avaliar mais uma impressora — o aviso também está no Início.</div>
       ) : null}
+    </div>
+  );
+}
+
+// Rendimento por impressora (10/12/2026, lib/rendimentoFarm.js decide; só informa).
+// Últimos 30 dias de pedidos, só produtos fabricados. Réguas em Configuração → Regras.
+function RendimentoFarm() {
+  const { lojas, lojaId } = useLoja();
+  const { dados, pedidosValidos, hoje } = useCrescimento();
+  const { impressoras, farmConfig } = useCatalogo();
+  const [todos, setTodos] = useState(false);
+  const cfgLoja = lojas.find((l) => l.id === lojaId)?.config_escada;
+  const regras = regrasRendimento(cfgLoja);
+  const r = useMemo(
+    () => rendimentoDaFarm({ pedidos: pedidosValidos, produtos: dados.produtos, impressoras, farmConfig, hoje, regras }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pedidosValidos, dados.produtos, impressoras, farmConfig, hoje, JSON.stringify(regras)]
+  );
+  if (!r) return null;
+  const regua = (f) => `fraco < ${BRL(f[0])} · ok até ${BRL(f[1])} · bom até ${BRL(f[2])} · excelente acima`;
+  const etq = (n) => (n ? <Estado tipo={n.estado} discreto={n.chave === "ok"}>{n.nome}</Estado> : null);
+  const lista = r.produtos.filter((p) => p.horas > 0 || p.semTempo > 0);
+  const mostrar = todos ? lista : lista.slice(0, 8);
+  const tomLeitura = r.leitura.tipo === "mix" || r.leitura.tipo === "vender-mix" ? "alerta-warn" : "alerta-neutro";
+  return (
+    <div className="panel" id="farm-rendimento">
+      <h3 className="section-title">
+        Rendimento por impressora{" "}
+        <Ajuda texto="Pedidos válidos dos últimos 30 dias, só produtos fabricados (revenda fica fora). Faturado e lucro bruto (depois do custo e das taxas, antes do Ads) divididos pelas impressoras ativas. Uso = horas de impressão que essas vendas pediram ÷ horas da farm no mês. Lucro por hora = lucro das vendas com tempo cadastrado ÷ as horas delas. As réguas são referência (fontes de fora variam muito) e dá pra mudar em Configuração → Regras." />
+      </h3>
+      <div className={`alerta ${tomLeitura}`} style={{ marginTop: 0 }}>{r.leitura.texto}</div>
+      <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))" }}>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Faturado por impressora (30 dias)</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{BRL(r.porImpressora.faturado)} {etq(r.nivelFaturado)}</div>
+          <div className="hint" style={{ margin: 0 }}>{BRL(r.faturado)} ÷ {r.ativas} impressora{r.ativas > 1 ? "s" : ""} · {regua(regras.faturado)}</div>
+        </div>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Lucro bruto por impressora</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{BRL(r.porImpressora.lucro)}</div>
+          <div className="hint" style={{ margin: 0 }}>depois do custo e das taxas, antes do Ads · {r.faturado > 0 ? `${Math.round((r.lucro / r.faturado) * 100)}% do faturado` : "—"}</div>
+        </div>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Uso da impressora</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{Math.round(r.uso * 100)}%</div>
+          <div className="hint" style={{ margin: 0 }}>
+            {Math.round(r.horas)} h pedidas de {Math.round(r.capacidade)} h ({r.ativas} × {String(r.horasDia).replace(".", ",")} h × 30 dias)
+          </div>
+        </div>
+        <div>
+          <div className="hint" style={{ margin: 0 }}>Lucro por hora de máquina</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{r.lucroHora != null ? `${BRL(r.lucroHora)}/h` : "—"} {etq(r.nivelHora)}</div>
+          <div className="hint" style={{ margin: 0 }}>{regua(regras.lucroHora)}</div>
+        </div>
+      </div>
+      {r.semTempo > 0 && <p className="hint">{Math.round(r.semTempo)} un. vendidas sem tempo de impressão cadastrado ficaram fora do uso e do lucro por hora (entram no faturado e no lucro).</p>}
+      {lista.length > 0 && (
+        <>
+          <h3>Lucro por hora de impressora, por produto</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th className="num">Vendas</th>
+                  <th className="num">Horas de máquina</th>
+                  <th className="num">Lucro bruto</th>
+                  <th className="num">Lucro por hora</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mostrar.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      {p.nome}
+                      {p.kit ? <span className="muted-cel"> · kit</span> : null}
+                    </td>
+                    <td className="num">{Math.round(p.unidades)}</td>
+                    <td className="num">
+                      {p.horas > 0 ? `${p.horas.toFixed(1).replace(".", ",")} h` : "—"}
+                      {p.horas > 0 && <div className="muted-cel">{Math.round(p.parteHoras * 100)}% da máquina</div>}
+                    </td>
+                    <td className="num">{BRL(p.lucro)}</td>
+                    <td className="num">
+                      {p.lucroHora != null ? `${BRL(p.lucroHora)}/h ` : <span className="muted-cel">sem tempo cadastrado</span>}
+                      {etq(p.nivel)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {lista.length > 8 && (
+            <button type="button" className="btn btn-mini" onClick={() => setTodos(!todos)}>
+              {todos ? "mostrar menos" : `ver todos (${lista.length})`}
+            </button>
+          )}
+          <p className="hint">Produto que ocupa muita máquina e rende pouco por hora: subir o preço, imprimir em lote maior ou parar de empurrar. O que rende muito por hora merece Ads e prioridade na fila.</p>
+        </>
+      )}
     </div>
   );
 }
