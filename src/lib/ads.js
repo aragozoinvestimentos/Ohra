@@ -689,6 +689,28 @@ function medidaDaDecisao(ativo, ss, refDecisao, gapDias, preco) {
 // Redução POR NÍVEIS (21/10/2026, Gustavo: "reduz 1 nível, não vários de uma
 // vez"): volta pro orçamento de antes do último aumento (histórico de ajustes
 // do período); sem histórico, −20%. Nunca abaixo do mínimo da Shopee.
+/**
+ * Orçamento e meta que valiam ANTES da mudança do dia `data` (e os que entraram
+ * nela), pelo histórico de ajustes do período (pausa/volta/revisei não contam).
+ * null = a mudança foi ligar o período (não há "antes") ou não mudou orçamento/meta.
+ */
+export function estadoAntesDe(periodo, data) {
+  const d = String(data || "").slice(0, 10);
+  if (!periodo || !d || String(periodo.inicio || "").slice(0, 10) >= d) return null;
+  let orc = periodo.orcamento_diario != null ? num(periodo.orcamento_diario) : null;
+  let meta = periodo.meta_roas ?? null;
+  let antes = null;
+  for (const a of Array.isArray(periodo.ajustes) ? periodo.ajustes : []) {
+    if (!a || a.tipo === "pausa" || a.tipo === "volta" || a.tipo === "revisei") continue;
+    const ad = String(a.data || "").slice(0, 10);
+    if (ad > d) break;
+    if (ad === d && !antes) antes = { orcamento: orc, meta };
+    if (a.orcamento != null) orc = num(a.orcamento);
+    if (a.meta != null && a.meta !== "") meta = a.meta;
+  }
+  return antes ? { data: d, antes, depois: { orcamento: orc, meta } } : null;
+}
+
 export function degrauAnterior(periodo, orcamento, regras = REGRAS_ADS) {
   const min = num(regras.minDiario) || 10;
   const hist = [num(periodo?.orcamento_diario), ...(Array.isArray(periodo?.ajustes) ? periodo.ajustes : []).filter((a) => !a.tipo && a.orcamento != null).map((a) => num(a.orcamento))].filter((v) => v > 0);
@@ -880,10 +902,8 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
     // mexer no Ads → voltar 1 degrau (a conta é a do efeito.js).
     if (efeito?.estado === "confirmando" && efeito.confirmaEm > hoje)
       return sitA("confirmando", "decisao", efeito.titulo, efeito.texto, { numeros, decideEm: efeito.confirmaEm, efeito });
-    if (efeito?.estado === "final" && efeito.mudanca?.tipo === "ads" && (efeito.veredito === "piorou" || efeito.veredito === "prejuizo") && orcamento && orcamento > num(regras.minDiario) + 0.004) {
-      const novoOrc = degrauAnterior(ativo, orcamento, regras);
-      return sitA("voltar-efeito", efeito.veredito === "prejuizo" ? "resolver" : "atencao", `Voltar 1 degrau: ${efeito.titulo}`, `${efeito.texto} Volte o orçamento pra ${moeda(novoOrc)}/dia.`, { numeros, novoOrcamento: novoOrc, efeito });
-    }
+    // "Piorou depois de mexer no Ads" (12/12/2026) decide mais abaixo, DEPOIS da
+    // pergunta "o Ads se paga?": se não se paga, pausar/revisar vem primeiro.
     // Queda de 7 dias abaixo do equilíbrio (17/10/2026) saiu em 05/11/2026: a decisão de
     // cada 7 dias (método do Luan) já trata — só pagos abaixo do mínimo = pause e revise.
     if (!empate || empate > regras.roasInviavel)
@@ -949,6 +969,30 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
         { numeros: semanaC, caso: { chave: "vermelho", ...ctx } }
       );
     }
+    // "Surtiu efeito?" (12/12/2026, Gustavo: uma decisão só por anúncio): o Ads se paga
+    // e a última mudança NO ADS piorou o que sobra por dia → voltar EXATAMENTE ao que
+    // era antes dela (orçamento e meta, pra cima ou pra baixo). Vale mais que a régua
+    // de uma semana, porque é o que aconteceu de verdade em 7–14 dias.
+    if (efeito?.estado === "final" && efeito.mudanca?.tipo === "ads" && (efeito.veredito === "piorou" || efeito.veredito === "prejuizo")) {
+      const ab = estadoAntesDe(ativo, efeito.mudanca.data);
+      if (ab) {
+        const oA = ab.antes.orcamento != null ? Math.max(min, num(ab.antes.orcamento)) : null;
+        const mA = ab.antes.meta != null && ab.antes.meta !== "" ? num(ab.antes.meta) : null;
+        const mudaO = oA != null && Math.abs(oA - num(orcamento)) > 0.004;
+        const mudaM = mA != null && meta != null && Math.abs(mA - num(meta)) > 0.049;
+        if (mudaO || mudaM) {
+          const partes = [mudaO ? `orçamento de ${moeda(orcamento)} pra ${moeda(oA)}/dia` : null, mudaM ? `meta de ${um(meta)} pra ${um(mA)}` : null].filter(Boolean);
+          const titulo = `Voltar ao que era: ${[mudaO ? `orçamento ${moeda(oA)}/dia` : null, mudaM ? `meta ${um(mA)}` : null].filter(Boolean).join(" e ")}`;
+          return sitA(
+            "voltar-efeito",
+            efeito.veredito === "prejuizo" ? "resolver" : "atencao",
+            titulo,
+            `Em ${dm(ab.data)} você mudou o Ads e o que sobra por dia caiu: ${moeda(efeito.depois?.sobrouDia ?? 0)}/dia depois × ${moeda(efeito.antes?.sobrouDia ?? 0)}/dia antes. O Ads se paga (só pagos ${um(roas)} ≥ mínimo ${um(minimo)})${retTxt}, então o problema foi a mudança: volte ${partes.join(" e ")} (era assim até ${dm(ab.data)}) e espere ${num(regras.decisaoDias) || 7} dias.`,
+            { numeros: semanaC, novoOrcamento: mudaO ? oA : null, novaMeta: mudaM ? mA : null, efeito, caso: { chave: "voltar", ...ctx, novoOrcamento: mudaO ? oA : null, novaMeta: mudaM ? mA : null } }
+          );
+        }
+      }
+    }
     const bateu = !meta || (roasShopee ?? 0) >= num(meta) - 1e-9;
     const gastou = usoOrc == null || usoOrc >= regras.gastoCheio;
     // Fim de mês: segura reduzir/baixar meta, a não ser que as vendas caíram muito.
@@ -1005,7 +1049,7 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
       const mudaOrc = novo < num(orcamento) - 0.004;
       const mudaMeta = alvo < num(meta) - 0.05;
       if (!mudaOrc && !mudaMeta)
-        return sitA("manter", "ok", "Manter", `Abaixo da meta (Shopee ${um(roasShopee)} × ${um(meta)}), mas o orçamento já está no mínimo da Shopee (${moeda(min)}/dia) e a meta não tem pra onde ir. Acompanhe.${retTxt}`, { numeros: semanaC, caso: { chave: "amarelo", ...ctx, segurado: true } });
+        return sitA("manter", "ok", `Manter: orçamento ${moeda(orcamento)}/dia e meta ${um(meta)}`, `Abaixo da meta (Shopee ${um(roasShopee)} × ${um(meta)}), mas o orçamento já está no mínimo da Shopee (${moeda(min)}/dia) e a meta não tem pra onde ir (o que bateu + 15% = ${um(Math.ceil(num(roasShopee) * 1.15 * 10 - 1e-9) / 10)}, não fica abaixo de ${um(meta)}). O Ads se paga (só pagos ${um(roas)} ≥ mínimo ${um(minimo)}): não mude nada e acompanhe.${retTxt}`, { numeros: semanaC, caso: { chave: "amarelo", ...ctx, segurado: true } });
       return sitA(
         "amarelo",
         "atencao",
@@ -1078,7 +1122,7 @@ export function pecasPorDia(produto, impressoras, farmConfig) {
 export const HORARIO_ADS = "Melhor horário pra mudar na Shopee: entre 22h e meia-noite (o orçamento do dia zera à 0h — a mudança vale pro dia seguinte).";
 
 // Situações que pedem mexer na Shopee — no 7º dia ganham o "hoje à noite".
-const ACOES_NOITE = new Set(["aumentar", "reduzir", "subir-meta", "meta-alta", "virar-meta", "pausar", "queda-ads", "arrumar-anuncio", "amarelo", "teto-anuncio", "abaixo-minimo"]);
+const ACOES_NOITE = new Set(["aumentar", "reduzir", "subir-meta", "meta-alta", "virar-meta", "pausar", "queda-ads", "arrumar-anuncio", "amarelo", "teto-anuncio", "abaixo-minimo", "voltar-efeito"]);
 
 export function capacidadeDoItem(item, produtos, impressoras, farmConfig) {
   if (!item) return null;

@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-12", texto: "Ads numa decisão só: quando uma mudança no Ads piora o que sobra por dia e o Ads ainda se paga, o cartão do Ads diz \"Voltar ao que era\" com o orçamento e a meta exatos de antes (pra cima ou pra baixo) — o aviso separado do \"Surtiu efeito?\" saiu. Se o Ads não se paga, pausar e revisar vem primeiro. O \"Manter\" no mínimo da Shopee mostra os valores." },
   { data: "2026-12-10", texto: "Minha farm ganhou o quadro Rendimento por impressora: faturado e lucro bruto por impressora (30 dias, só fabricados), uso da máquina e lucro por hora de impressora, com réguas (faturado: bom a partir de R$ 1.600; lucro por hora: bom a partir de R$ 6) editáveis em Regras, e a tabela de lucro por hora por produto — diz se o problema é o mix de produtos ou falta de venda." },
   { data: "2026-12-09", texto: "Etiqueta 10x15: o nome do produto na faixa saiu do cinza fino pro preto em negrito (6 pt), porque o cinza saía falhado na impressora térmica." },
   { data: "2026-12-09", texto: "Etiqueta 10x15: a quantidade de cada item (2×) sai numa caixinha preta maior, e o \"(N pç)\" só aparece quando o item tem mais de uma peça por unidade (ex.: kit de 3). No quadro \"Nome que não cabe na etiqueta\" aparecem os pedidos em que o produto está, pra abrir o pedido e escolher a abreviatura certa." },

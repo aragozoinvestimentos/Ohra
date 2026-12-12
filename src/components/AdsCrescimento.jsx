@@ -88,8 +88,8 @@ function acaoDoAds(av) {
         ajuste: { orcamento: av.novoOrcamento, meta: av.novaMeta || vals.meta, motivo: `bateu a meta e gastou o orçamento: +20% no orçamento e na meta (retorno ${um(n.retorno)}×)` },
         depois: DEPOIS_AJ,
       };
-    if (av.chave === "voltar-efeito" && av.novoOrcamento)
-      return { k: "ajuste", botao: `Voltei pra ${BRL(av.novoOrcamento)}/dia${av.novaMeta ? ` · meta ${um(av.novaMeta)}` : ""}`, ajuste: { orcamento: av.novoOrcamento, meta: av.novaMeta || vals.meta, motivo: av.juntos ? "voltei o Ads: o suspeito da piora depois da subida junta" : "voltei 1 degrau: piorou depois do ajuste" }, depois: DEPOIS_AJ };
+    if (av.chave === "voltar-efeito" && (av.novoOrcamento || av.novaMeta))
+      return { k: "ajuste", botao: `Voltei: ${av.novoOrcamento ? `${BRL(av.novoOrcamento)}/dia` : ""}${av.novoOrcamento && av.novaMeta ? " · " : ""}${av.novaMeta ? `meta ${um(av.novaMeta)}` : ""}`, ajuste: { orcamento: av.novoOrcamento || vals.orcamento, meta: av.novaMeta || vals.meta, motivo: av.juntos ? "voltei o Ads: o suspeito da piora depois da subida junta" : "voltei ao que era: piorou depois do ajuste" }, depois: DEPOIS_AJ };
     if (av.chave === "reduzir" && av.novoOrcamento)
       return { k: "ajuste", botao: `Reduzi pra ${BRL(av.novoOrcamento)}/dia`, ajuste: { orcamento: av.novoOrcamento, meta: vals.meta, motivo: "reduzi: ROAS abaixo do equilíbrio" }, depois: DEPOIS_AJ };
     if ((av.chave === "amarelo" || av.chave === "teto-anuncio") && (av.novaMeta || av.novoOrcamento))

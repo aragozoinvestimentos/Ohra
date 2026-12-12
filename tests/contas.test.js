@@ -1,3 +1,4 @@
+import { estadoAntesDe } from "../src/lib/ads.js";
 import { rendimentoDaFarm, nivelRendimento, REGRAS_RENDIMENTO } from "../src/lib/rendimentoFarm.js";
 import { contasDoMes, comprometidoProximos, caixaCobre, domingoDe } from "../src/lib/contasMes.js";
 import { telasSemUso } from "../src/lib/telasSemUso.js";
@@ -2635,5 +2636,17 @@ describe("Rendimento por impressora (Minha farm)", () => {
   it("régua: limites em ordem", () => {
     expect(nivelRendimento(1600, REGRAS_RENDIMENTO.faturado).chave).toBe("bom");
     expect(nivelRendimento(799, REGRAS_RENDIMENTO.faturado).chave).toBe("fraco");
+  });
+});
+
+describe("Voltar ao que era (estadoAntesDe)", () => {
+  const per = { inicio: "2026-11-11", orcamento_diario: 30, meta_roas: 5.5, ajustes: [{ data: "2026-11-20", tipo: "pausa" }, { data: "2026-12-03", orcamento: 15, meta: 6.3 }] };
+  it("lê o orçamento e a meta de antes da mudança — pra cima também", () => {
+    const r = estadoAntesDe(per, "2026-12-03");
+    expect(r.antes).toEqual({ orcamento: 30, meta: 5.5 });
+    expect(r.depois).toEqual({ orcamento: 15, meta: 6.3 });
+  });
+  it("ligar o período não tem antes", () => {
+    expect(estadoAntesDe(per, "2026-11-11")).toBe(null);
   });
 });

@@ -663,6 +663,10 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 - **Ads encerrado não avisa** (05/11/2026, Chaveiro Ore e Confie): `estadoRampa` → `revisarPorAds` ("Ads não se paga há 2 semanas") só com `ctx.adsAtivo` (período ligado); o "Surtiu efeito?" já ignorava período encerrado. Atualizar dados tem `AvisosDaTela` (destinos `importar`/`analise:importar`) explicando a bolinha.
 - Telas: `components/ReguasAds.jsx` (`ReguasRoas` cartões + sobra, `CasosAds` tabela com "● você está aqui" e o de → para) no Painel do anúncio → Ads (Medidor) e no detalhe da linha do Ads; chips mínimo/ideal/classe na configuração atual. Consultor: Leo/CEO conversam sobre `ads7|` e `ads-desativar|`; pergunta "ROAS do <produto>" / "campeões".
 
+## Ads numa decisão só — voltar ao que era (12/12/2026, aprovado pelo Gustavo, sem SQL)
+
+- Motivo: Kit Presépio mostrava "Manter" no cartão do Ads e "volte o Ads ao que era" no aviso (o "Surtiu efeito?" separado, sem valores). Agora o cartão do Ads decide sozinho: em `avaliarAds`, DEPOIS do "só pagos abaixo do mínimo" (pausar/revisar vem primeiro), efeito final de mudança NO ADS que piorou/prejuízo → `voltar-efeito` "Voltar ao que era: orçamento R$X/dia e meta Y" com os valores EXATOS de antes da mudança (`estadoAntesDe(periodo, data)` em ads.js, pelos ajustes — pra cima ou pra baixo, mesmo no mínimo de R$ 15); vale mais que a régua de 7 dias. Início: o aviso `efeito|…` de mudança no Ads que piorou saiu; entra `ads|<chave>|voltar-efeito|<data>` com os valores. O "Manter" no mínimo mostra orçamento e meta. Botão "Voltei: R$X/dia · meta Y" no Ads.
+
 ## Dinheiro → Resumo (06/11/2026, aprovado pela prévia "Dinheiro — Resumo", sem SQL) — vale sobre a "Caixinha Insumos"
 
 - Menu do Dinheiro: **Resumo** (`caixa` sub `resumo`, padrão) · **Lançamentos** (o antigo 1 · Caixa; gráfico/projeção/mês a mês recolhidos em "ver projeção", `ohra:caixa:ver-projecao`; mostra só a frase do menor saldo) · **Contas a pagar** (antes Contas fixas e parcelas) · Resultado · Fiscal | Metas · Ranking.

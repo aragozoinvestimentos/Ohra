@@ -511,6 +511,9 @@ export function montarPendencias({
     // Mudança de preço do Otimizar: o veredito é o dele (acima), não repete.
     if (ef.mudanca?.tipo === "preco" && l.otimizar?.ot?.ligado) continue;
     if (ef.veredito === "igual") continue;
+    // Mudança NO ADS que piorou (12/12/2026): quem decide é o cartão do Ads (voltar ao
+    // que era, com os valores, ou a régua de 7 dias) — aviso único, logo abaixo.
+    if (ef.mudanca?.tipo === "ads" && (ef.veredito === "piorou" || ef.veredito === "prejuizo")) continue;
     const grupo = ef.veredito === "prejuizo" ? "resolver" : ef.grupo === "oportunidade" ? "oportunidade" : "rotina";
     const itemId = l.item.id;
     add({
@@ -608,6 +611,8 @@ export function montarPendencias({
       add({ valor: valorAds(l, hoje), id: `ads-desativar|${l.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: desative o Ads`, texto: `${l.canal.nome} · 2 medições seguidas abaixo do ROAS mínimo (${(av.minimo ?? 0).toFixed(1).replace(".", ",")}) — o Ads está dando prejuízo`, ir: irL, rotulo: "Abrir Ads" });
     else if (av.chave === "abaixo-minimo")
       add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|abaixo-minimo`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: Ads abaixo do mínimo — pause e revise`, texto: `${l.canal.nome} · só pagos abaixo do ROAS mínimo (${(av.minimo ?? 0).toFixed(1).replace(".", ",")}); pelo método do Luan, revise antes de continuar investindo`, ir: irL, rotulo: "Abrir Ads" });
+    else if (av.chave === "voltar-efeito")
+      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|voltar-efeito|${av.efeito?.mudanca?.data || ""}`, grupo: av.estado === "resolver" ? "resolver" : "rotina", ordem: 2, tom: av.estado === "resolver" ? "bad" : "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · a mudança de ${av.efeito?.mudanca?.data ? `${av.efeito.mudanca.data.slice(8, 10)}/${av.efeito.mudanca.data.slice(5, 7)}` : "—"} piorou o que sobra por dia (R$ ${(av.efeito?.depois?.sobrouDia ?? 0).toFixed(2).replace(".", ",")} × R$ ${(av.efeito?.antes?.sobrouDia ?? 0).toFixed(2).replace(".", ",")} antes) · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
     else if (["amarelo", "teto-anuncio"].includes(av.chave))
       add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · ${av.chave === "amarelo" ? "abaixo da meta da Shopee" : "achou o teto do anúncio"} · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
     else if (["reduzir", "inviavel-ativo", "subir-meta", "arrumar-anuncio"].includes(av.chave))
