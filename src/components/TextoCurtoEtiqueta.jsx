@@ -16,18 +16,19 @@ export default function TextoCurtoEtiqueta({
   const [rasc, setRasc] = useState({});
   if (!lista?.length) return null;
   const valor = (x) =>
-    Object.prototype.hasOwnProperty.call(rasc, x.itemId)
-      ? rasc[x.itemId]
+    Object.prototype.hasOwnProperty.call(rasc, x.chave)
+      ? rasc[x.chave]
       : x.curto;
   function salvar(x, texto = valor(x)) {
     const t = String(texto || "").trim();
     const novo = { ...(curtos || {}) };
-    if (t) novo[x.itemId] = t;
-    else delete novo[x.itemId];
+    // por produto + COR (13/12/2026): o texto de uma cor nunca vale pra outra
+    if (t) novo[x.chave] = t;
+    else delete novo[x.chave];
     setCurtos(novo);
     setRasc((r) => {
       const c = { ...r };
-      delete c[x.itemId];
+      delete c[x.chave];
       return c;
     });
     onToast?.(
@@ -58,9 +59,14 @@ export default function TextoCurtoEtiqueta({
               const resta = letrasQueCabem(v, x.espaco, medirTexto);
               const mudou = String(v || "").trim() !== x.curto;
               return (
-                <tr key={x.itemId}>
+                <tr key={x.chave}>
                   <td>
                     {x.nome}
+                    {x.cor && (
+                      <div>
+                        <b>Cor: {x.cor}</b> — o texto vale só pra essa cor
+                      </div>
+                    )}
                     <div className="muted">
                       {x.sku}
                       {x.curto
@@ -87,7 +93,7 @@ export default function TextoCurtoEtiqueta({
                       value={v}
                       placeholder="ex.: Árvore LED + Presépio"
                       onChange={(ev) =>
-                        setRasc((r) => ({ ...r, [x.itemId]: ev.target.value }))
+                        setRasc((r) => ({ ...r, [x.chave]: ev.target.value }))
                       }
                     />
                     <small className={resta < 0 ? "st st-atencao" : "hint"}>

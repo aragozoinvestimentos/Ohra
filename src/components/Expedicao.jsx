@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRankingData } from "../hooks/useRankingData.js";
+import { coresDoProduto } from "../lib/estoqueCor.js";
 import { usePedidos } from "../hooks/usePedidos.js";
 import { useExpedicao } from "../hooks/useExpedicao.js";
 import { useLoja } from "../lib/LojaContext.jsx";
@@ -62,6 +63,7 @@ function conferenciaDaLinha(e, fonte) {
   if (e.rastreioConfere === false) return { t: "! rastreio não bate com a Shopee", cls: "st st-resolver" };
   if (e.repetida) return { t: "⚠ etiqueta repetida no PDF", cls: "st st-atencao" };
   if (e.divergente) return { t: "⚠ Shopee e Olist diferentes", cls: "st st-atencao" };
+  if (e.corErrada) return { t: "! cor da variação ≠ cor do SKU", cls: "st st-resolver" };
   if (!e.achado) return { t: "⚠ verificar itens", cls: "st st-atencao" };
   if (e.rastreioConfere) return { t: "✓ pedido e rastreio conferem", cls: "st st-oportunidade" };
   return CONF[fonte] || { t: "⚠ verificar itens", cls: "st st-atencao" };
@@ -69,7 +71,17 @@ function conferenciaDaLinha(e, fonte) {
 
 export default function Expedicao({ onToast }) {
   const { lojaId } = useLoja();
-  const { itens } = useRankingData();
+  const { itens, produtos, kits } = useRankingData();
+  // cores da Ficha do anúncio de cada item (a cor também sai do SKU vendido — 13/12/2026)
+  const coresDe = useMemo(() => {
+    const pm = new Map((produtos || []).map((p) => [String(p.id), p]));
+    const km = new Map((kits || []).map((k) => [String(k.id), k]));
+    return (it) => {
+      const id = String(it?.id || "");
+      if (id.startsWith("k:")) return coresDoProduto(km.get(id.slice(2)));
+      return coresDoProduto(pm.get(String(it?.produtoId || id.slice(2))));
+    };
+  }, [produtos, kits]);
   const { pedidos, importacoes } = usePedidos();
   const exp = useExpedicao();
   const [vinculos, setVinculos] = usePreferencia(CHAVE_VINCULOS, {}, { atraso: 0 });
@@ -84,7 +96,7 @@ export default function Expedicao({ onToast }) {
   const inShopee = useRef(null);
 
   const doApp = useMemo(() => itensDosPedidosDoApp(pedidos), [pedidos]);
-  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info, vinculos, curtos }) : null), [pdf, shopee, doApp, itens, vinculos, curtos]);
+  const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info, vinculos, curtos, coresDe }) : null), [pdf, shopee, doApp, itens, vinculos, curtos, coresDe]);
   const naoCabem = useMemo(() => (montado ? nomesQueNaoCabem(montado.etiquetas, medirTexto) : []), [montado]);
   // Olist = a base: a situação de cada pedido vem do último arquivo importado em Atualizar dados
   const situacoes = useMemo(() => situacoesDoApp(pedidos), [pedidos]);

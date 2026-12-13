@@ -2799,3 +2799,29 @@ describe("robô do Telegram — etapa 2", () => {
     expect(t).toContain("14 pedidos");
   });
 });
+
+import { linhasDoPedido, chaveCurto, etiquetaDaGuardada } from "../src/lib/etiquetas.js";
+describe("etiqueta: cor do kit nunca troca", () => {
+  const itens = [{ id: "k:1", nome: "Kit Completo de Natal", sku: "KCN", pecas: 3 }];
+  const cores = () => [{ nome: "Verde", sufixo: "VD" }, { nome: "Vermelho", sufixo: "VM" }];
+  const curtos = { [chaveCurto("k:1", "Verde")]: "Kit Natal VERDE", "k:1": "Kit Natal (antigo)" };
+  it("texto curto da cor verde não vale pro pedido vermelho (cor pelo SKU)", () => {
+    const [l] = linhasDoPedido([{ sku: "KCN-VM", qtd: 1 }], itens, null, { curtos, coresDe: cores });
+    expect(l.variacao).toBe("Vermelho");
+    expect(l.curto).toBe("");
+    expect(l.nome).toContain("Vermelho");
+  });
+  it("o verde usa o texto curto do verde", () => {
+    const [l] = linhasDoPedido([{ sku: "KCN-VD", qtd: 1 }], itens, null, { curtos, coresDe: cores });
+    expect(l.curto).toBe("Kit Natal VERDE");
+  });
+  it("variação da Shopee e SKU com cores diferentes = conferir, sem texto curto", () => {
+    const [l] = linhasDoPedido([{ sku: "KCN-VD", qtd: 1, variacao: "Vermelho" }], itens, null, { curtos, coresDe: cores });
+    expect(l.corConflito).toBe(true);
+    expect(l.curto).toBe("");
+  });
+  it("reimpressão de etiqueta antiga não usa o texto curto sem cor", () => {
+    const e = etiquetaDaGuardada({ pedido: "1", itens: [{ qtd: 1, sku: "KCN-VM", nome: "Kit · Vermelho", curto: "Kit Natal VERDE", pecas: 3 }] });
+    expect(e.linhas[0].curto).toBe(undefined);
+  });
+});

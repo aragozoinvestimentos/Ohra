@@ -10,6 +10,7 @@
 // do produto, e nada fica guardado.
 import { ligarSku } from "./pedidos.js";
 import { respondidoEm, vinculoDe, vinculoFirme } from "./skuAprendido.js";
+import { corPeloSku } from "./estoqueCor.js";
 
 const num = (v) => {
   const x = Number(String(v ?? "").replace(",", "."));
@@ -147,7 +148,25 @@ const corDaVariacao = (v) =>
 // vinculos = memória do SKU aprendido (skuAprendido.js): vale antes da regra do começo do SKU.
 // curtos = { itemId: texto } — o texto curto que você escreveu pra etiqueta (05/12/2026).
 // pedido = nº do pedido: a confirmação conta uma vez por pedido e a linha mostra "✓ confirmado".
-export function linhasDoPedido(brutos, itensCatalogo, vinculos = null, { pedido = null, curtos = null } = {}) {
+// coresDe(item) = cores da Ficha do anúncio do item [{nome, sufixo}] (13/12/2026): a cor também
+// sai do SKU vendido — quando a variação da Shopee e o SKU dizem cores diferentes, a etiqueta
+// pede conferência. O texto curto é guardado por PRODUTO + COR (nunca vale pra outra cor).
+const corLimpa = (c) =>
+  String(c || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+const mesmaCor = (a, b) => {
+  const x = corLimpa(a);
+  const y = corLimpa(b);
+  return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
+};
+/** Chave do texto curto: produto + cor (sem cor = só o produto). */
+export const chaveCurto = (itemId, cor) => (cor ? `${itemId}|${corLimpa(cor)}` : String(itemId || ""));
+
+export function linhasDoPedido(brutos, itensCatalogo, vinculos = null, { pedido = null, curtos = null, coresDe = null } = {}) {
   const porSku = new Map();
   for (const b of brutos || []) {
     const v = b.sku ? vinculoDe(vinculos, b.sku) : null;
@@ -158,7 +177,12 @@ export function linhasDoPedido(brutos, itensCatalogo, vinculos = null, { pedido 
     // perguntar "é este produto?" até a resposta ser confirmada CONFIRMAR_VEZES vezes
     const confirmado = !!itV && respondidoEm(v, pedido);
     const perguntar = !!b.sku && !exato && (!(itV && vinculoFirme(v)) || confirmado);
-    const cor = corDaVariacao(b.variacao);
+    const corVar = corDaVariacao(b.variacao);
+    const coresIt = it && coresDe ? coresDe(it) || [] : [];
+    const corSku = coresIt.length ? corPeloSku(b.sku, coresIt, it?.sku) : null;
+    // as duas fontes discordam (ex.: variação "Vermelho" e SKU terminando em -VD) = conferir
+    const corConflito = !!(corVar && corSku && !mesmaCor(corVar, corSku));
+    const cor = corVar || corSku || "";
     const nome = it ? [it.nome, cor && !norm(it.nome).includes(norm(cor)) ? cor : ""].filter(Boolean).join(" · ") : [b.nome, cor].filter(Boolean).join(" · ") || "(produto não cadastrado)";
     const pecasUn = it ? Math.max(1, num(it.pecas) || 1) : 1;
     const k = `${b.sku}|${nome}`;
@@ -178,7 +202,11 @@ export function linhasDoPedido(brutos, itensCatalogo, vinculos = null, { pedido 
         vezes: itV ? Number(v.vezes) || 0 : 0,
         perguntar,
         confirmado,
-        curto: it && curtos?.[it.id] ? String(curtos[it.id]) : "",
+        // texto curto só da MESMA cor; com cor, o antigo guardado só pelo produto não vale
+        curto: it && curtos?.[chaveCurto(it.id, cor)] && !corConflito ? String(curtos[chaveCurto(it.id, cor)]) : "",
+        chaveCurto: it ? chaveCurto(it.id, cor) : null,
+        corConflito,
+        corSku: corSku || "",
         itemId: it?.id || null,
         nomePlataforma: [b.nome, cor].filter(Boolean).join(" · "),
         descricao: b.nome || "",
@@ -203,14 +231,15 @@ const assinaturaItens = (brutos) => {
  * Saída em ordem de data limite (a que vence primeiro em cima; sem data no fim).
  * → { etiquetas, total, semPedido, naoAchados, semCadastro, pelaRegra, bloqueios, repetidos }
  */
-export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null, vinculos = null, curtos = null } = {}) {
+export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null, vinculos = null, curtos = null, coresDe = null } = {}) {
   const vistos = new Map();
   for (const e of etiquetas || []) if (e.pedido) vistos.set(e.pedido, (vistos.get(e.pedido) || 0) + 1);
   const comItens = (fontes || []).filter(Boolean);
   const out = (etiquetas || []).map((e, ordem) => {
     const achados = e.pedido ? comItens.map((m) => m.get(e.pedido)).filter((x) => x?.length) : [];
     const brutos = achados[0] || null;
-    const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo, vinculos, { pedido: e.pedido, curtos }) : [];
+    const linhas = brutos ? linhasDoPedido(brutos, itensCatalogo, vinculos, { pedido: e.pedido, curtos, coresDe }) : [];
+    const conflitoCor = linhas.filter((l) => l.corConflito);
     const inf = e.pedido ? info?.get(e.pedido) : null;
     const rastreioConfere = inf?.rastreio && e.rastreio ? inf.rastreio === norm(e.rastreio) : null;
     const divergente = achados.length >= 2 && assinaturaItens(achados[0]) !== assinaturaItens(achados[1]);
@@ -219,9 +248,10 @@ export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null,
       !e.pedido && "não li o nº do pedido",
       e.pedido && !brutos && "itens não encontrados",
       divergente && "Shopee e Olist com itens diferentes",
+      ...conflitoCor.map((l) => `cor diferente: a variação diz ${l.variacao}, o SKU ${l.sku} diz ${l.corSku}`),
       e.problema,
     ].filter(Boolean);
-    return { ...e, ordem, linhas, pecas: linhas.reduce((s, l) => s + l.pecas, 0), achado: !!brutos, prazo: inf?.prazo || null, rastreioConfere, divergente, repetida, verificar };
+    return { ...e, ordem, linhas, pecas: linhas.reduce((s, l) => s + l.pecas, 0), achado: !!brutos, prazo: inf?.prazo || null, rastreioConfere, divergente, corErrada: conflitoCor.length > 0, repetida, verificar };
   });
   out.sort((a, b) => (a.prazo || "9999") .localeCompare(b.prazo || "9999") || a.ordem - b.ordem);
   return {
@@ -234,6 +264,8 @@ export function montarEtiquetas(etiquetas, fontes, itensCatalogo, { info = null,
     // SKUs pra você confirmar o produto (um por SKU): sugestão do app, vezes já confirmadas
     aConferir: aConferirDe(out),
     divergentes: out.filter((e) => e.divergente).map((e) => e.pedido),
+    // cor da variação ≠ cor do SKU (13/12/2026): a etiqueta sai com "Verificar itens"
+    coresDivergentes: out.flatMap((e) => e.linhas.filter((l) => l.corConflito).map((l) => ({ pedido: e.pedido, sku: l.sku, variacao: l.variacao, corSku: l.corSku, nome: l.nome }))),
     // bloqueios: rastreio que não bate ou recorte errado — não gera sem você confirmar
     bloqueios: out.filter((e) => e.rastreioConfere === false || e.problema),
     repetidos: [...vistos].filter(([, n]) => n > 1).map(([p]) => p),
@@ -375,12 +407,12 @@ export const pcDaLinha = (l) => (Number(l.pecas) > 0 && Number(l.pecas) !== Numb
 /** Texto das linhas da faixa (até MAX_LINHAS_FAIXA; o resto vira "+ N itens — ver lista"). */
 export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
   // itens divergentes entre Shopee e Olist: não imprime nenhum (só o "Verificar itens")
-  const ls = e.divergente ? [] : e.linhas || [];
+  const ls = e.divergente || e.corErrada ? [] : e.linhas || [];
   const mostra = ls.slice(0, max);
   const resto = ls.length - mostra.length;
   return {
     titulo: e.pedido ? `Pedido ${e.pedido}` : "Pedido",
-    pecas: e.achado && !e.divergente ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
+    pecas: e.achado && !e.divergente && !e.corErrada ? `${e.pecas} ${e.pecas === 1 ? "peça" : "peças"}` : "",
     prazo: e.prazo ? `Desp. ${e.prazo.slice(8, 10)}/${e.prazo.slice(5, 7)}` : "",
     // na etiqueta vale o texto curto que você escreveu; a tela e a lista A4 ficam com o nome inteiro
     // 09/12/2026 (pedido do Gustavo, "2× / 2 peças / (2 pç)" confundia): a quantidade vai
@@ -388,7 +420,7 @@ export function linhasDaFaixa(e, max = MAX_LINHAS_FAIXA) {
     linhas: mostra.map((l) => ({ qtd: `${l.qtd}×`, sku: l.sku, pc: pcDaLinha(l), nome: l.curto || l.nome })),
     resto: resto > 0 ? `+ ${resto} ${resto === 1 ? "item" : "itens"} — ver lista` : "",
     // a etiqueta vai pro cliente: nada de "não encontrado" — só um lembrete neutro pra você
-    aviso: !e.pedido || !e.achado || e.divergente || e.problema ? "Verificar itens" : "",
+    aviso: !e.pedido || !e.achado || e.divergente || e.corErrada || e.problema ? "Verificar itens" : "",
   };
 }
 
@@ -431,7 +463,9 @@ export function conferidoDe(e, mapaShopee, mapaApp) {
 
 /** Linha guardada → etiqueta montada (pra reimprimir). */
 export function etiquetaDaGuardada(g) {
-  const linhas = Array.isArray(g.itens) ? g.itens : [];
+  // texto curto guardado antes de 13/12/2026 (sem `cc`) era por produto, sem a cor: na
+  // reimpressão sai o nome inteiro (que leva a cor), pra nunca repetir uma cor errada
+  const linhas = (Array.isArray(g.itens) ? g.itens : []).map((l) => (l.cc ? l : { ...l, curto: undefined }));
   return { pedido: g.pedido, rastreio: g.rastreio, prazo: g.prazo || null, linhas, pecas: num(g.pecas) || linhas.reduce((s, l) => s + num(l.pecas), 0), achado: linhas.length > 0 };
 }
 
@@ -458,19 +492,20 @@ export function nomesQueNaoCabem(montadas, medir) {
   for (const e of montadas || [])
     for (const l of e.linhas || []) {
       if (!l.itemId || !l.ligado) continue;
+      const ch = l.chaveCurto || l.itemId;
       // em que pedidos ele aparece (09/12/2026: pra abrir o pedido e ver qual é)
-      if (m.has(l.itemId)) {
-        const x = m.get(l.itemId);
+      if (m.has(ch)) {
+        const x = m.get(ch);
         if (x && e.pedido && !x.pedidos.includes(e.pedido)) x.pedidos.push(e.pedido);
         continue;
       }
       const espaco = espacoDoNome(l, medir);
       const cabe = medir(l.nome, FAIXA.tn, true) <= espaco;
       if (cabe && !l.curto) {
-        m.set(l.itemId, null);
+        m.set(ch, null);
         continue;
       }
-      m.set(l.itemId, { itemId: l.itemId, nome: l.nome, sku: l.sku, espaco, curto: l.curto || "", cabe, pedidos: e.pedido ? [e.pedido] : [] });
+      m.set(ch, { itemId: l.itemId, chave: ch, cor: l.variacao || "", nome: l.nome, sku: l.sku, espaco, curto: l.curto || "", cabe, pedidos: e.pedido ? [e.pedido] : [] });
     }
   return [...m.values()].filter(Boolean);
 }
