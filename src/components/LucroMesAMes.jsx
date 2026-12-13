@@ -6,19 +6,20 @@ import { rotuloMes, somarMeses } from "../lib/fluxoCaixa.js";
 // Dinheiro → 2 · Estou ganhando? → Mês a mês (20/11/2026; antes ficava no Resumo do
 // Dinheiro). Mesma conta do "Do faturamento ao lucro" (cascataDoPeriodo), um mês por
 // linha, do 1º mês com pedido até hoje.
-export default function LucroMesAMes({ pedidos, linhasAds, lancamentos, hoje }) {
+export default function LucroMesAMes({ pedidos, linhasAds, lancamentos, hoje, ano = null }) {
   const meses = useMemo(() => {
-    const primeiro = pedidos.reduce((m, p) => (p.valido && (!m || String(p.data) < m) ? String(p.data).slice(0, 10) : m), null);
+    const primeiro = pedidos.reduce((m, p) => (p.valido && (!ano || String(p.data).startsWith(ano)) && (!m || String(p.data) < m) ? String(p.data).slice(0, 10) : m), null);
     if (!primeiro) return [];
     const out = [];
-    for (let m = primeiro.slice(0, 7); m <= hoje.slice(0, 7) && out.length < 24; m = somarMeses(m, 1)) {
+    const fimM = ano && `${ano}-12` < hoje.slice(0, 7) ? `${ano}-12` : hoje.slice(0, 7);
+    for (let m = primeiro.slice(0, 7); m <= fimM && out.length < 24; m = somarMeses(m, 1)) {
       const [a, mm] = m.split("-").map(Number);
       const fim = `${m}-${String(new Date(a, mm, 0).getDate()).padStart(2, "0")}`;
       const c = cascataDoPeriodo({ pedidos, linhasAds, lancamentos, de: `${m}-01`, ate: fim < hoje ? fim : hoje }).total;
       out.push({ mes: m, parcial: fim >= hoje, c });
     }
     return out;
-  }, [pedidos, linhasAds, lancamentos, hoje]);
+  }, [pedidos, linhasAds, lancamentos, hoje, ano]);
   const soma = (k) => meses.reduce((t, x) => t + (x.c[k] || 0), 0);
   return (
     <>
@@ -26,7 +27,7 @@ export default function LucroMesAMes({ pedidos, linhasAds, lancamentos, hoje }) 
         <div className="panel">
           <h3 className="section-title h3-split">
             <span>Lucro mês a mês</span>
-            <span className="faint">mesma conta da tabela acima · contas fixas = recorrentes + parcelas</span>
+            <span className="faint">mesma conta do "Do faturamento ao lucro" · contas fixas = recorrentes + parcelas</span>
           </h3>
           <div className="table-wrap">
             <table className="dr-meses">

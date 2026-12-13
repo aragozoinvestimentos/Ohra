@@ -12,7 +12,8 @@ import { marcarPrecoRevisado } from "../lib/revisarPrecoAcoes.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLembretes } from "../hooks/useLembretes.js";
 import { pausaAtiva, pausasDeRampa } from "../lib/pausaRampa.js";
-import { infoSazonal, proximaCampanha, quandoVendeDe } from "../lib/calendario.js";
+import { datasEscolhiveis, diasEntreIso, infoSazonal, nomeDaData, ocorrencias, proximaCampanha, quandoVendeDe } from "../lib/calendario.js";
+import { comprometidoProximos } from "../lib/contasMes.js";
 import { dataSP } from "../lib/datas.js";
 import { supabase } from "../lib/supabaseClient.js";
 import { erpDaLoja } from "../lib/erp.js";
@@ -47,7 +48,7 @@ import { mostrarTesteAfiliado } from "../lib/afiliadoTesteAcoes.js";
 import { anunciosDaLoja, avisosComissaoLoja, linhasDaLoja, maxSeguroDoItem, minimoAfiliado, resultadoAfiliados, sugestaoComissaoLoja, vendasPorItemCanal } from "../lib/comissaoLoja.js";
 import { CicloAdsChecklist } from "./CicloAds.jsx";
 import AnuncioLimitado from "./AnuncioLimitado.jsx";
-import { agruparPorProduto, ehAvisoDeDados, montarPendencias, notaDoAviso, produtoDoAviso, situacaoDados } from "../lib/inicio.js";
+import { agruparPorProduto, ehAvisoDeDados, ehPlanejamento, montarPendencias, notaDoAviso, produtoDoAviso, situacaoDados } from "../lib/inicio.js";
 import { produtosParados } from "../lib/relatorios.js";
 import { comoEstaALoja, produtosDaSemana, variacao, variacaoSegura } from "../lib/resumoLoja.js";
 import { abrirAnuncio, abrirProduto, montarAnuncios } from "../lib/anuncios.js";
@@ -75,6 +76,7 @@ import { limiteMei, precisaRevisarME, regimeDaLoja } from "../lib/revenda.js";
 import { saldoAds } from "../lib/saldoAds.js";
 import { concluidasRecentes, repartirTarefas } from "../lib/tarefas.js";
 import { abrirTarefa, concluirTarefa, desfazerConclusao, excluirTarefa, rotuloLink } from "../lib/tarefasAcoes.js";
+const NOMES_MES_INI = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 const VISIVEIS = 6; // cartões de produto (urgentes sempre aparecem)
 const diaMes = (iso) => String(iso || "").slice(0, 10).split("-").reverse().slice(0, 2).join("/");
@@ -534,7 +536,22 @@ export default function Inicio({ onIrPara, onToast }) {
 
   // --- 3 · Pra fazer: por produto, Loja e Minhas tarefas ---
   const nomesCanais = (dados.canais || []).map((c) => c.nome);
-  const avisosTodos = pendencias.filter((p) => !p.tarefa && !ehAvisoDeDados(p));
+  const avisosTodos = pendencias.filter((p) => !p.tarefa && !ehAvisoDeDados(p) && !ehPlanejamento(p));
+  // Planejamento (13/12/2026): próximo mês e mais pra frente, acima do "Hoje"
+  const avisosPlano = pendencias.filter((p) => !p.tarefa && ehPlanejamento(p));
+  const proximasDatas = useMemo(() => {
+    const out = [];
+    for (const d of datasEscolhiveis(calendario)) {
+      const { prox } = ocorrencias(d.chave, calendario, hoje);
+      if (!prox) continue;
+      const dias = diasEntreIso(hoje, prox);
+      if (dias < 0 || dias > 120) continue;
+      const n = (produtos || []).filter((p) => (quandoVendeDe(p)?.datas || []).includes(d.chave)).length;
+      out.push({ chave: d.chave, nome: nomeDaData(d.chave, calendario), data: prox, dias, n });
+    }
+    return out.sort((a, b) => a.data.localeCompare(b.data)).slice(0, 4);
+  }, [calendario, hoje, produtos]);
+  const comprometido = useMemo(() => comprometidoProximos(gestao.lancamentos || [], hoje.slice(0, 7), 1)[0] || null, [gestao.lancamentos, hoje]);
   // As 3 coisas que mais valem dinheiro hoje (prévia aprovada em 24/10/2026):
   // pelo valor em R$ do aviso (ou o peso do grupo); saem das listas de baixo.
   const top3 = [...avisosTodos].sort((a, b) => notaDoAviso(b) - notaDoAviso(a)).slice(0, 3);
@@ -881,6 +898,51 @@ export default function Inicio({ onIrPara, onToast }) {
       )}
 
       {/* As 3 coisas que mais valem dinheiro hoje */}
+      {!carregando && (avisosPlano.length > 0 || proximasDatas.length > 0) && (
+        <div className="panel inicio-plano">
+          <h3 className="section-title">
+            <span>
+              Planejamento <span className="h3-contagem">o próximo mês e o que vem pela frente</span>
+            </span>
+          </h3>
+          <div className="inicio-plano-linha">
+            {med.andamento?.prox && <span>Meta deste mês: rumo ao <b>{med.andamento.prox.n}</b></span>}
+            {comprometido && comprometido.total > 0 && (
+              <span>
+                Contas de {NOMES_MES_INI[Number(comprometido.mes.slice(5, 7)) - 1]}: <b>{BRL(comprometido.total)}</b> já comprometidos
+              </span>
+            )}
+            {proximasDatas.map((d) => (
+              <span key={d.chave}>
+                {d.nome} {d.data.slice(8, 10)}/{d.data.slice(5, 7)} · em {d.dias} dias · {d.n ? `${d.n} produto${d.n === 1 ? "" : "s"}` : <b className="neg">nenhum produto</b>}
+              </span>
+            ))}
+          </div>
+          {avisosPlano.length > 0 && (
+            <div className="inicio-top3-grade">
+              {avisosPlano.map((p) => {
+                const est = estadoPendencia(p);
+                const [tipoG, rotG] = ROTULO_GRUPO[p.grupo] || ["info", ""];
+                return (
+                  <div key={p.id} className={`inicio-top3-cartao${est ? ` st-${est}` : ""}`}>
+                    <span className="inicio-top3-rot">
+                      <Estado tipo={tipoG}>{rotG}</Estado>
+                    </span>
+                    <b className="inicio-top3-tit">{p.titulo}</b>
+                    <span className="inicio-top3-txt">{p.texto}</span>
+                    <button type="button" className="link-btn inicio-top3-ign" onClick={() => ignorarAviso(p)}>
+                      {p.soInfo ? "✓ visto" : "ignorar"}
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => ir(p.ir)}>
+                      {p.rotulo || "Abrir"} →
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       {!carregando && top3.length > 0 && (
         <div className="panel inicio-top3">
           <h3 className="section-title">

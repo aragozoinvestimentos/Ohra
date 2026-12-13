@@ -991,3 +991,8 @@ export function situacaoDados({ importacoes, avaliacoesPend = [], temAdsLigado =
   out.push({ chave: "avaliacoes", rotulo: "Avaliações", texto: n ? `${n} anúncio${n > 1 ? "s venderam" : " vendeu"} sem conferir` : "em dia", estado: n ? "atencao" : "ok" });
   return out;
 }
+
+// Planejamento (13/12/2026, pedido do Gustavo): o que é do próximo mês ou mais pra frente
+// sai do "Hoje" e do "Pra fazer" e fica no bloco Planejamento, acima do Hoje.
+const PREFIXOS_PLANEJAMENTO = ["temporada-fim|", "temporada|", "campanha|", "farm-capacidade|", "mei|limite", "me|revisar"];
+export const ehPlanejamento = (p) => !p?.tarefa && PREFIXOS_PLANEJAMENTO.some((x) => String(p?.id || "").startsWith(x));

@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-13", texto: "Início ganhou o bloco Planejamento, acima do Hoje: meta do mês, contas já comprometidas no mês que vem, as próximas datas do calendário (com quantos produtos você tem pra cada uma) e os avisos de mais pra frente (fim de temporada, campanha da plataforma, capacidade da farm, limite do MEI). O \"Lucro mês a mês\" saiu do Do mês e foi pro Do ano." },
   { data: "2026-12-13", texto: "Fechamento do ano: Dinheiro → Estou ganhando? → Do ano (a mesma conta do mês somada no ano, barras verdes nos meses positivos e vermelhas no prejuízo, os 5 que mais deram lucro, marcos e relatório PDF/CSV)." },
   { data: "2026-12-13", texto: "Devoluções por produto (Análise → Devoluções): % devolvido, o que deixou de entrar e o produto perdido; acima de 5% (com 10+ vendas) vira aviso no Início porque a plataforma pode limitar o anúncio." },
   { data: "2026-12-13", texto: "Lucro por pedido (Análise → Diagnóstico): o mínimo vale pro pedido inteiro — mostra quantos pedidos pequenos ficam abaixo e o que tem neles. Cliente que volta (Análise → Evolução): quantos compram de novo, em quantos dias e qual produto traz quem volta." },

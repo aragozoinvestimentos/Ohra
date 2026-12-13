@@ -10,6 +10,7 @@ import { quandoVendeDe } from "../lib/calendario.js";
 import { fechamentoDoAno } from "../lib/fechamentoAno.js";
 import { relatorioDoAno, imprimirRelatorio, baixarCsvRelatorio } from "../lib/relatorios.js";
 import Kpis from "./Kpis.jsx";
+import LucroMesAMes from "./LucroMesAMes.jsx";
 
 // Dinheiro → 2 · Estou ganhando? → "Do ano" (13/12/2026). Só lê: a mesma conta do mês
 // (cascataDoPeriodo), somada no ano. Barras: mês positivo verde, mês no vermelho vermelho
@@ -87,6 +88,7 @@ export default function FechamentoAno() {
             </div>
             {f.meses.some((m) => m.parcial) && <p className="muted-cel">* mês ainda aberto</p>}
           </div>
+          <LucroMesAMes pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} lancamentos={lancamentos} hoje={hoje} ano={String(ano)} />
           <div className="grid-cards">
             <div className="panel">
               <h3>Os 5 que mais deram lucro</h3>

@@ -7,7 +7,6 @@ import { lucroDaLinha } from "../lib/resumoLoja.js";
 import CanalTag from "./CanalTag.jsx";
 import CascataLucro from "./CascataLucro.jsx";
 import VistasResultado from "./VistasResultado.jsx";
-import LucroMesAMes from "./LucroMesAMes.jsx";
 import Kpis from "./Kpis.jsx";
 import { useLancamentosCaixa } from "../hooks/useLancamentosCaixa.js";
 import { payoff } from "../lib/payoff.js";
@@ -96,8 +95,7 @@ function ResumoDoMes() {
         </div>
       )}
       <CascataLucro pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} anuncioDoPedido={cres.anuncioDoPedido} mes={mes} hoje={hoje} />
-      <div className="resultado-dois">
-        <LucroMesAMes pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} lancamentos={lancamentos} hoje={hoje} />
+      <div>
         <div className="panel">
           <h3 className="section-title h3-split">
             <span>Seu dinheiro na loja</span>

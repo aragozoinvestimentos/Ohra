@@ -3312,3 +3312,7 @@ tr.med-atual td { background: color-mix(in srgb, var(--accent) 7%, transparent);
 .ano-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
 .ano-val.pos { color: var(--st-oportunidade); }
 .ano-val.neg { color: var(--st-resolver); }
+
+/* Início → Planejamento (13/12/2026) */
+.inicio-plano-linha { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-soft); margin-bottom: 8px; }
+.inicio-plano-linha .neg { color: var(--st-atencao); }
