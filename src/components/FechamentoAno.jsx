@@ -91,7 +91,7 @@ export default function FechamentoAno() {
                   </div>
                   <span className={`ano-val ${m.sobrou < 0 ? "neg" : "pos"}`}>
                     {BRL(m.sobrou)}
-                    {m.projSobrou != null && <span className="muted-cel"> · projeção {BRL(m.projSobrou)}</span>}
+                    {m.projSobrou != null && <span className="ano-proj-val">projeção {BRL(m.projSobrou)}</span>}
                   </span>
                 </div>
               ))}
