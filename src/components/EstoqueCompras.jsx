@@ -71,6 +71,8 @@ function Estoque({ est, onToast }) {
   const [apagar, setApagar] = useState(null);
   const [novoFab, setNovoFab] = useState(null);
   const [parar, setParar] = useState(null);
+  const [pararTodos, setPararTodos] = useState(false);
+  const fabControlados = todas.filter((l) => l.fabricado).map((l) => l.produto);
   const temFab = todas.some((l) => l.fabricado);
   const temRev = todas.some((l) => !l.fabricado);
   const linhas = todas.filter((l) => filtro === "todos" || (filtro === "fab" ? l.fabricado : !l.fabricado));
@@ -146,6 +148,23 @@ function Estoque({ est, onToast }) {
           </p>
         </EditarDialog>
       )}
+      {pararTodos && (
+        <ConfirmDialog
+          titulo={`Parar de controlar o estoque de ${fabControlados.length} produtos fabricados?`}
+          mensagem="O histórico e as contagens ficam guardados. Some a contagem de segunda no Início, o aviso de imprimir pro estoque e o estoque negativo; as impressões deixam de perguntar 'Pôr no estoque?'. A revenda continua igual. Dá pra voltar a controlar cada produto depois."
+          confirmarLabel="Parar de controlar todos"
+          onCancel={() => setPararTodos(false)}
+          onConfirm={async () => {
+            let falhou = 0;
+            for (const p of fabControlados) {
+              const r = await marcarEstoquePronto({ lojaId, produto: p, pronto: false });
+              if (r.error) falhou++;
+            }
+            onToast?.(falhou ? `${falhou} não saíram — tente de novo` : `Pronto — ${fabControlados.length} fabricados não são mais controlados`);
+            setPararTodos(false);
+          }}
+        />
+      )}
       {parar && (
         <ConfirmDialog
           titulo={`Parar de controlar o estoque de ${parar.nome}?`}
@@ -202,6 +221,11 @@ function Estoque({ est, onToast }) {
             </div>
           )}
           {botaoFab}
+          {fabControlados.length > 0 && (
+            <button type="button" className="btn btn-mini" onClick={() => setPararTodos(true)}>
+              Parar de controlar todos os fabricados ({fabControlados.length})
+            </button>
+          )}
         </div>
         <p className="hint">
           Entra pela nota (revenda) ou pela impressão (fabricado) e sai quando o pedido importado da Olist vira <b>Enviado</b> — pago e ainda não enviado aparece em "a enviar" (continua na prateleira). Cancelado/devolvido não tira. {aEnviar > 0 ? `Agora: ${fq(aEnviar)} un a enviar.` : ""}
