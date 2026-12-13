@@ -15,8 +15,8 @@
 //   GET  ?acao=configurar&segredo=…             → liga o robô a esta função (uma vez)
 import { agoraSP, assinaturaAlerta, botoesAviso, comandoDoTexto, esc, respostaComando, somarDiasIso, textoAjuda, textoBomDia, textoUrgente, COMANDOS } from "../src/lib/telegram.js";
 
-const TOKEN = process.env.TELEGRAM_TOKEN;
-const SEGREDO = process.env.TELEGRAM_SEGREDO;
+const TOKEN = (process.env.TELEGRAM_TOKEN || "").trim();
+const SEGREDO = (process.env.TELEGRAM_SEGREDO || "").trim();
 const SB_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SB_KEY = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 const CODIGO_HORAS = 24;
@@ -41,9 +41,19 @@ async function sb(caminho, { method = "GET", body, prefer } = {}) {
 const q = encodeURIComponent;
 
 // ---------- Telegram ----------
-async function tg(metodo, corpo) {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${metodo}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
-  return r.json().catch(() => ({}));
+async function tg(metodo, corpo, tentativas = 3) {
+  for (let i = 1; ; i++) {
+    let j = {};
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${metodo}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+      j = await r.json().catch(() => ({ ok: false, error_code: r.status, description: r.statusText }));
+    } catch (e) {
+      j = { ok: false, error_code: 0, description: String(e?.message || e) };
+    }
+    // 5xx do Telegram costuma ser passageiro: tenta de novo
+    if (j.ok || i >= tentativas || !(j.error_code >= 500 || j.error_code === 0)) return j;
+    await new Promise((ok) => setTimeout(ok, 800 * i));
+  }
 }
 const enviar = (chat, texto, botoes) =>
   tg("sendMessage", { chat_id: chat, text: String(texto).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true, ...(botoes ? { reply_markup: { inline_keyboard: botoes } } : {}) });
@@ -219,7 +229,11 @@ export default async function handler(req, res) {
       const url = `https://${req.headers["x-forwarded-host"] || req.headers.host}/api/telegram`;
       const w = await tg("setWebhook", { url, secret_token: SEGREDO, allowed_updates: ["message", "callback_query"] });
       const c = await tg("setMyCommands", { commands: COMANDOS.map((x) => ({ command: x.c, description: x.d.slice(0, 250) })) });
-      return res.status(200).send(w.ok && c.ok ? "✓ Robô configurado. Agora mande /start CÓDIGO pra ele no Telegram." : `Não deu: ${w.description || c.description || "erro"}`);
+      const me = await tg("getMe", {});
+      const linha = (nome, x) => `${nome}: ${x.ok ? "ok" : `erro ${x.error_code || ""} ${x.description || ""}`}`;
+      res.setHeader("content-type", "text/plain; charset=utf-8");
+      if (w.ok && c.ok) return res.status(200).send(`✓ Robô configurado${me.ok ? ` (@${me.result.username})` : ""}. Agora mande /start CÓDIGO pra ele no Telegram.`);
+      return res.status(200).send(["Não deu. O que o Telegram respondeu:", linha("chave do robô (getMe)", me), linha("ligar ao app (setWebhook)", w), linha("atalhos (setMyCommands)", c), "", "Erro 401/404 na chave = o TELEGRAM_TOKEN está errado (copie de novo do BotFather e faça o Redeploy). Erro 5xx = o Telegram ficou instável: tente de novo em 1 minuto."].join("\n"));
     }
     if (req.method === "GET" && acao === "bomdia") {
       const cron = process.env.CRON_SECRET;
