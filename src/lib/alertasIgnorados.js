@@ -7,13 +7,9 @@
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { hojeSP } from "./datas.js";
 
-export const assinaturaAlerta = (titulo) =>
-  String(typeof titulo === "string" ? titulo : "")
-    .toLowerCase()
-    .replace(/r\$\s*[\d.,]+/g, "")
-    .replace(/[\d.,/:%×x]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+// a assinatura mora em telegram.js (sem import) — o robô do Telegram usa a MESMA
+import { assinaturaAlerta } from "./telegram.js";
+export { assinaturaAlerta };
 
 export function estaIgnorado(mapa, id, titulo) {
   const r = mapa?.[id];

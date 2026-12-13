@@ -25,7 +25,7 @@ export const TABELAS_BACKUP = [
   "pedidos_itens", "importacoes", "skus_ignorados", "avaliacoes_produto",
   "lives", "live_eventos", "acoes_comerciais", "consultor_registros", "sede_notas", "expedicao_etiquetas",
   "fornecedores", "fornecedor_itens", "compras_revenda", "compras_revenda_itens", "estoque_movimentos",
-  "extrato_carteira",
+  "extrato_carteira", "telegram_chats", "telegram_retrato",
 ];
 
 const PAGINA = 1000; // o Supabase devolve no máximo 1000 linhas por busca

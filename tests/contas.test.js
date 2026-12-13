@@ -2752,3 +2752,33 @@ describe("reforma tributária", () => {
     expect(r.melhor).toBe("dentro");
   });
 });
+
+import { textoBomDia, comandoDoTexto, respostaComando, barrinhas, chaveCurta } from "../src/lib/telegram.js";
+describe("robô do Telegram", () => {
+  const r = {
+    em: "2026-12-13T00:40:00Z", hoje: "2026-12-12", loja: { nome: "Ohra" }, pedidosAte: "2026-12-12",
+    dias: [{ data: "2026-12-11", vendas: 100, pedidos: 3, lucro: 30, ads: 10 }, { data: "2026-12-12", vendas: 200, pedidos: 6, lucro: 60, ads: 12 }],
+    adsLigado: true, adsOrcamento: 15, mes: { mes: "2026-12", faturado: 3000, pedidos: 90, lucroBruto: 900, ads: 300, fixas: 200, sobrou: 400, ritmo: 7000, antes: 2500 },
+    caixa: 1200, contas: [{ id: "a", descricao: "Luz", valor: 80, data: "2026-12-13" }], top3: [{ k: "x", id: "i1", titulo: "Kit: subir o preço", grupo: "oportunidade" }], urgentes: [],
+  };
+  it("monta o Bom dia com o dia anterior ao envio", () => {
+    const t = textoBomDia(r, "2026-12-13");
+    expect(t).toContain("Ontem (sáb 12/12)");
+    expect(t).toContain("6 pedidos");
+    expect(t).toContain("R$ 200,00");
+    expect(t).toContain("1 conta vence");
+    expect(t).toContain("Kit: subir o preço");
+  });
+  it("entende pergunta escrita e comandos", () => {
+    expect(comandoDoTexto("quanto vendi ontem?")).toBe("hoje");
+    expect(comandoDoTexto("tenho conta pra pagar?")).toBe("pagar");
+    expect(comandoDoTexto("/comandos")).toBe("ajuda");
+    expect(comandoDoTexto("/meta@margem_bot")).toBe("meta");
+    expect(comandoDoTexto("oi tudo bem")).toBe(null);
+    expect(respostaComando("pagar", r, "2026-12-13")[1].botoes[0][0].callback_data).toBe("pg|L|a");
+  });
+  it("barrinhas e chave curta", () => {
+    expect(barrinhas([0, 5, 10])).toBe("▁▅█");
+    expect(chaveCurta("abc")).toBe(chaveCurta("abc"));
+  });
+});

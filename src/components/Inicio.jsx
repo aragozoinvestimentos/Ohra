@@ -58,6 +58,8 @@ import { contarMarcas, publicarMarcas } from "../lib/marcas.js";
 import { adiarAviso } from "../lib/avisosAcoes.js";
 import { publicarSede } from "../lib/sedeDados.js";
 import { useMedalhas } from "../hooks/useMedalhas.js";
+import { montarRetrato } from "../lib/telegramRetrato.js";
+import { gravarRetrato } from "../lib/telegramAcoes.js";
 import { MedalhaSvg } from "./Medalhas.jsx";
 import { irParaAba } from "../lib/navegar.js";
 import { BRL } from "../lib/format.js";
@@ -631,6 +633,18 @@ export default function Inicio({ onIrPara, onToast }) {
   );
   useEffect(() => {
     if (!carregando) publicarSede({ pendencias, kpis: { ...kpisSede, bomDia: bom, top3: top3.map((p) => (typeof p.titulo === "string" ? p.titulo : "")).filter(Boolean) } });
+  });
+  // Robô do Telegram (13/12/2026, v78): o retrato com os MESMOS números daqui
+  // (grava só quando muda, ou a cada 15 min; sem a tabela, não faz nada).
+  useEffect(() => {
+    if (carregando || reais.carregando || !lojaId) return;
+    const t = setTimeout(() => {
+      gravarRetrato(
+        lojaId,
+        montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos })
+      );
+    }, 3000);
+    return () => clearTimeout(t);
   });
 
   // --- 4 · Seus produtos (últimos 7 dias) ---

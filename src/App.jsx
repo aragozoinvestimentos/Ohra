@@ -262,6 +262,7 @@ const MENU = [
           { tab: "config", s: "canais", label: "Canais" },
           { tab: "config", s: "taxas", label: "Taxas dos marketplaces" },
           { tab: "config", s: "regras", label: "Regras" },
+          { tab: "config", s: "telegram", label: "Telegram" },
         ],
       },
     ],
@@ -446,7 +447,7 @@ export default function App() {
   }
 
   function irPara(key) {
-    if (key === "lojas" || key === "canais" || key === "taxas" || key === "regras") {
+    if (key === "lojas" || key === "canais" || key === "taxas" || key === "regras" || key === "telegram") {
       setConfigSub(key);
       key = "config";
     }

@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/telegram?acao=bomdia", "schedule": "0 11 * * *" }]
+}
