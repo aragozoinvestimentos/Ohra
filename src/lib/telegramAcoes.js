@@ -14,14 +14,14 @@ export async function gravarRetrato(lojaId, retrato) {
   const sig = assinaturaRetrato(retrato);
   const ant = ultimo.get(lojaId);
   if (ant && ant.sig === sig && Date.now() - ant.em < QUINZE_MIN) return;
-  const urg = (retrato.urgentes || []).map((u) => u.k).sort().join(",");
+  const urg = [...(retrato.urgentes || []), ...(retrato.rotina || [])].map((u) => u.k).sort().join(",");
   ultimo.set(lojaId, { sig, em: Date.now(), urg });
   const r = await supabase.from("telegram_retrato").upsert({ loja_id: lojaId, dados: retrato, atualizado_em: retrato.em }, { onConflict: "loja_id" });
   if (r.error) {
     if (/telegram_retrato|does not exist|schema cache/i.test(r.error.message || "")) semTabela = true;
     return;
   }
-  // urgente novo → o robô manda agora (ele mesmo não repete o que já mandou)
+  // urgente ou rotina nova → o robô manda agora (ele mesmo não repete o que já mandou)
   if (urg && (!ant || ant.urg !== urg)) {
     try {
       await fetch("/api/telegram", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao: "avisar", loja_id: lojaId }) });

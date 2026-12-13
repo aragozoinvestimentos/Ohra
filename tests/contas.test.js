@@ -2782,3 +2782,20 @@ describe("robô do Telegram", () => {
     expect(chaveCurta("abc")).toBe(chaveCurta("abc"));
   });
 });
+
+import { botoesAviso, textoBomDia as bomDiaTg } from "../src/lib/telegram.js";
+describe("robô do Telegram — etapa 2", () => {
+  it("botão Voltei com os valores de antes e sem ignorar nos avisos do próprio robô", () => {
+    const b = botoesAviso({ k: "x", id: "ads|p|voltar-efeito|2026-12-01", ads: { periodoId: "1", orcamento: 30, meta: 5.5 } }, false);
+    expect(b[0][0].text).toBe("✓ Voltei: R$ 30,00/dia · meta 5,5");
+    expect(b[0][0].callback_data).toBe("va|x");
+    expect(botoesAviso({ k: "y", id: "arq|pedidos|2026-12-10" }, false)).toBe(undefined);
+  });
+  it("na segunda o Bom dia traz a semana que passou", () => {
+    const dias = [];
+    for (let i = 1; i <= 14; i++) dias.push({ data: `2026-12-${String(i).padStart(2, "0")}`, vendas: 100, pedidos: 2, lucro: 30, ads: 10 });
+    const t = bomDiaTg({ dias, loja: { nome: "Ohra" }, pedidosAte: "2026-12-13" }, "2026-12-14");
+    expect(t).toContain("Semana passada");
+    expect(t).toContain("14 pedidos");
+  });
+});

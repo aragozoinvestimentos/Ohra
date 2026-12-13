@@ -641,7 +641,7 @@ export default function Inicio({ onIrPara, onToast }) {
     const t = setTimeout(() => {
       gravarRetrato(
         lojaId,
-        montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos })
+        montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null })
       );
     }, 3000);
     return () => clearTimeout(t);

@@ -13,7 +13,7 @@
 //   POST { acao: "teste",  loja_id }            → mensagem de teste
 //   GET  ?acao=bomdia                           → Bom dia (agendado, 8h)
 //   GET  ?acao=configurar&segredo=…             → liga o robô a esta função (uma vez)
-import { agoraSP, assinaturaAlerta, botoesAviso, comandoDoTexto, esc, respostaComando, somarDiasIso, textoAjuda, textoBomDia, textoUrgente, COMANDOS } from "../src/lib/telegram.js";
+import { agoraSP, assinaturaAlerta, botoesAviso, comandoDoTexto, esc, respostaComando, somarDiasIso, textoAjuda, textoBomDia, textoRotina, textoUrgente, COMANDOS } from "../src/lib/telegram.js";
 
 const TOKEN = (process.env.TELEGRAM_TOKEN || "").trim();
 const SEGREDO = (process.env.TELEGRAM_SEGREDO || "").trim();
@@ -88,7 +88,7 @@ async function ligarChat(msg, codigo) {
 
 function acharAviso(retratos, k) {
   for (const r of retratos) {
-    const a = [...(r.dados?.urgentes || []), ...(r.dados?.top3 || [])].find((x) => x.k === k);
+    const a = [...(r.dados?.urgentes || []), ...(r.dados?.top3 || []), ...(r.dados?.rotina || [])].find((x) => x.k === k);
     if (a) return { loja: r.loja_id, aviso: a };
   }
   return null;
@@ -148,6 +148,21 @@ async function tratarBotao(cb) {
   else if (tipo === "pg") {
     const r = await marcarPago(lojas, b, a === "B" ? "bolso" : "loja", hoje);
     resposta = r.erro ? `Não deu: ${r.erro}` : `✓ ${r.texto}${a === "B" ? " (do seu bolso)" : " (caixa da loja)"}`;
+  } else if (tipo === "va") {
+    // "Voltei o Ads": grava o ajuste no período com os valores de antes (o mesmo botão da aba Ads)
+    const achou = acharAviso(retratos, a);
+    const v = achou?.aviso?.ads;
+    if (!v?.periodoId) resposta = "Esse aviso não está mais no app.";
+    else {
+      const p = await sb(`ads_periodos?id=eq.${q(v.periodoId)}&loja_id=eq.${q(achou.loja)}&select=id,ajustes`);
+      const per = p.dados?.[0];
+      if (!per) resposta = "Período de Ads não encontrado.";
+      else {
+        const ajustes = [...(Array.isArray(per.ajustes) ? per.ajustes : []), { data: hoje, orcamento: v.orcamento, meta: v.meta, motivo: v.motivo }];
+        const g = await sb(`ads_periodos?id=eq.${q(per.id)}`, { method: "PATCH", body: { ajustes } });
+        resposta = g.erro ? `Não deu: ${g.erro}` : "✓ Ajuste registrado no app (voltei ao que era)";
+      }
+    }
   } else if (tipo === "ig" || tipo === "l30") {
     const achou = acharAviso(retratos, a);
     if (!achou) resposta = "Esse aviso não está mais no app.";
@@ -192,17 +207,20 @@ async function avisar(lojaId) {
   const enviados = ret.enviados || {};
   const { data: hoje } = agoraSP();
   const novos = (ret.dados.urgentes || []).filter((u) => !enviados[u.k]);
-  if (chats.length && novos.length) {
+  const rotinas = (ret.dados.rotina || []).filter((u) => !enviados[u.k]);
+  if (chats.length && (novos.length || rotinas.length)) {
     for (const chat of chats) {
       for (const u of novos.slice(0, MAX_URGENTES)) await enviar(chat, textoUrgente(ret.dados, u), botoesAviso(u, true));
       if (novos.length > MAX_URGENTES) await enviar(chat, `… e mais ${novos.length - MAX_URGENTES} urgentes — /urgentes`);
+      for (const u of rotinas.slice(0, MAX_URGENTES)) await enviar(chat, textoRotina(ret.dados, u), botoesAviso(u, false));
+      if (rotinas.length > MAX_URGENTES) await enviar(chat, `… e mais ${rotinas.length - MAX_URGENTES} avisos — /avisos`);
     }
   }
   // guarda só os que ainda existem (o que sumiu e voltar é mandado de novo)
   const atual = {};
-  for (const u of ret.dados.urgentes || []) atual[u.k] = enviados[u.k] || hoje;
+  for (const u of [...(ret.dados.urgentes || []), ...(ret.dados.rotina || [])]) atual[u.k] = enviados[u.k] || hoje;
   await sb(`telegram_retrato?loja_id=eq.${q(lojaId)}`, { method: "PATCH", body: { enviados: atual } });
-  return { enviados: chats.length ? novos.length : 0 };
+  return { enviados: chats.length ? novos.length + rotinas.length : 0 };
 }
 
 async function bomDiaGeral() {

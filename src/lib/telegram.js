@@ -62,7 +62,7 @@ export const COMANDOS = [
   { c: "caixa", d: "Dinheiro hoje e o que vence em 7 dias" },
   { c: "pagar", d: "Contas atrasadas e da semana (com ✓ Paguei)" },
   { c: "urgentes", d: "Avisos vermelhos do Início" },
-  { c: "avisos", d: "As 3 que mais valem dinheiro hoje" },
+  { c: "avisos", d: "As 3 que mais valem dinheiro hoje e a rotina" },
   { c: "ads", d: "Ads ligados e o que fazer em cada um" },
   { c: "ajuda", d: "Todos os atalhos" },
 ];
@@ -130,7 +130,9 @@ export function textoBomDia(r, hoje) {
   }
   const vence = contasAte(r, hoje);
   if (vence.length) linhas.push(`💸 ${vence.length} ${vence.length > 1 ? "contas vencem" : "conta vence"} hoje ou atrasada${vence.length > 1 ? "s" : ""} — /pagar`);
+  if (r.etiquetas?.faturados > 0) linhas.push(`📦 ${r.etiquetas.faturados} pedido${r.etiquetas.faturados > 1 ? "s" : ""} esperando etiqueta${r.etiquetas.parados ? ` (${r.etiquetas.parados} há 2+ dias)` : ""}`);
   if (r.faltando?.length) linhas.push(`⚠ Falta subir: ${r.faltando.map(esc).join(" · ")}`);
+  linhas.push(...blocoSemana(r, hoje));
   if (r.top3?.length) {
     linhas.push("", "<b>Hoje, as 3 que mais valem dinheiro</b>:");
     r.top3.forEach((a, i) => linhas.push(`${i + 1}. ${esc(a.titulo)}`));
@@ -145,9 +147,32 @@ export function textoUrgente(r, u) {
 
 /** Botões de um aviso: ignorar e lembrar em 30 dias (a mesma gravação do Início). */
 export function botoesAviso(u, urgente) {
+  const linhas = [];
+  if (u.ads && (u.ads.orcamento || u.ads.meta))
+    linhas.push([{ text: `✓ Voltei: ${[u.ads.orcamento ? `${BRL(u.ads.orcamento)}/dia` : "", u.ads.meta ? `meta ${String(u.ads.meta).replace(".", ",")}` : ""].filter(Boolean).join(" · ")}`, callback_data: `va|${u.k}` }]);
+  // aviso que o próprio robô montou (arquivo, etiqueta, meta) não tem "ignorar" no app
+  if (/^(arq|etq|meta-batida)\|/.test(String(u.id || ""))) return linhas.length ? linhas : undefined;
   const b = [{ text: "Ignorar o aviso", callback_data: `ig|${u.k}` }];
   if (!urgente) b.push({ text: "Lembrar em 30 dias", callback_data: `l30|${u.k}` });
-  return [b];
+  linhas.push(b);
+  return linhas;
+}
+
+/** Aviso de rotina (etapa 2): o que pede ação mas não é urgente. */
+export function textoRotina(r, u) {
+  const icone = /^meta-batida\|/.test(u.id) ? "" : /^arq\|/.test(u.id) ? "📂 " : /^etq\|/.test(u.id) ? "📦 " : "🔔 ";
+  return `${icone}${cab(r)}\n<b>${esc(u.titulo)}</b>${u.texto ? `\n${esc(u.texto)}` : ""}`;
+}
+
+/** Resumo da semana que passou (seg–dom), na segunda de manhã. */
+function blocoSemana(r, hoje) {
+  if (new Date(`${hoje}T12:00:00Z`).getUTCDay() !== 1) return [];
+  const soma = (de, ate) => (r.dias || []).filter((x) => x.data >= de && x.data <= ate).reduce((t, x) => ({ v: t.v + num(x.vendas), p: t.p + num(x.pedidos), l: t.l + num(x.lucro), a: t.a + num(x.ads) }), { v: 0, p: 0, l: 0, a: 0 });
+  const s = soma(somarDiasIso(hoje, -7), somarDiasIso(hoje, -1));
+  const a = soma(somarDiasIso(hoje, -14), somarDiasIso(hoje, -8));
+  if (!(s.v > 0 || a.v > 0)) return [];
+  const pct = a.v > 0 ? Math.round(((s.v - a.v) / a.v) * 100) : null;
+  return ["", `<b>Semana passada</b>: ${s.p} pedidos · ${BRL0(s.v)}${pct != null ? ` (${pct >= 0 ? "+" : ""}${pct}% × a anterior)` : ""}`, `Lucro bruto ${BRL0(s.l)} · Ads ${BRL0(s.a)} · depois do Ads ${BRL0(s.l - s.a)}`];
 }
 
 export function botoesConta(c) {
@@ -210,8 +235,11 @@ export function respostaComando(cmd, r, hoje) {
       return r.urgentes.slice(0, 8).map((u) => ({ texto: textoUrgente(r, u), botoes: botoesAviso(u, true) }));
     }
     case "avisos": {
-      if (!r.top3?.length) return um(`${cab(r)}: nada pendente hoje ✓`);
-      return [{ texto: `🎯 ${cab(r)} — as 3 que mais valem dinheiro${rodape(r)}` }, ...r.top3.map((a, i) => ({ texto: `${i + 1}. <b>${esc(a.titulo)}</b>${a.texto ? `\n${esc(a.texto)}` : ""}`, botoes: botoesAviso(a, a.grupo === "resolver") }))];
+      if (!r.top3?.length && !r.rotina?.length) return um(`${cab(r)}: nada pendente hoje ✓`);
+      const out = [];
+      if (r.top3?.length) out.push({ texto: `🎯 ${cab(r)} — as 3 que mais valem dinheiro${rodape(r)}` }, ...r.top3.map((a, i) => ({ texto: `${i + 1}. <b>${esc(a.titulo)}</b>${a.texto ? `\n${esc(a.texto)}` : ""}`, botoes: botoesAviso(a, a.grupo === "resolver") })));
+      if (r.rotina?.length) out.push({ texto: `🔔 Rotina (${r.rotina.length})` }, ...r.rotina.slice(0, 8).map((a) => ({ texto: textoRotina(r, a), botoes: botoesAviso(a, false) })));
+      return out;
     }
     case "ads": {
       if (!r.ads?.length) return um(`${cab(r)}: nenhum Ads ligado.`);
