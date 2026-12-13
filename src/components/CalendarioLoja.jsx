@@ -50,14 +50,16 @@ export default function CalendarioLoja({ onToast }) {
         </span>
       </h3>
       <div className="pad-painel calendario-loja">
-        <div className="ads-rotulo">Datas comemorativas</div>
+        <div className="ads-rotulo">Datas comemorativas <span className="muted-cel">(a próxima primeiro — as que já passaram vão pro fim, com a data do ano que vem)</span></div>
         <div className="quando-datas">
-          {DATAS_COMEMORATIVAS.map((d) => {
+          {DATAS_COMEMORATIVAS.map((d) => ({ d, prox: ocorrencias(d.chave, cal, hoje).prox || "9999" }))
+            .sort((a, b) => a.prox.localeCompare(b.prox))
+            .map(({ d, prox }) => {
             const on = cal.datas[d.chave] !== false;
             return (
               <label key={d.chave} className={`chip-quando${on ? " on" : ""}`}>
                 <input type="checkbox" checked={on} onChange={(e) => set("datas", d.chave, e.target.checked)} />
-                {d.nome} <span className="muted-cel">{dm(ocorrencias(d.chave, cal, hoje).prox)}</span>
+                {d.nome} <span className="muted-cel">{dm(prox)}</span>
               </label>
             );
           })}

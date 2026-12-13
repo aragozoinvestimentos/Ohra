@@ -53,15 +53,28 @@ function ultimaSexta(a, mes) {
 
 // Datas comemorativas (ligadas por padrão).
 export const DATAS_COMEMORATIVAS = [
+  { chave: "voltaaulas", nome: "Volta às aulas", data: (a) => nesimo(a, 2, 1, 1) },
+  { chave: "carnaval", nome: "Carnaval", data: (a) => somar(pascoa(a), -47) },
+  { chave: "mulher", nome: "Dia da Mulher", data: (a) => iso(a, 3, 8) },
   { chave: "consumidor", nome: "Dia do Consumidor", data: (a) => iso(a, 3, 15) },
   { chave: "pascoa", nome: "Páscoa", data: pascoa },
   { chave: "maes", nome: "Dia das Mães", data: (a) => nesimo(a, 5, 0, 2) },
+  { chave: "nerd", nome: "Dia do Orgulho Nerd", data: (a) => iso(a, 5, 25) },
   { chave: "namorados", nome: "Dia dos Namorados", data: (a) => iso(a, 6, 12) },
+  { chave: "junina", nome: "Festa Junina (São João)", data: (a) => iso(a, 6, 24) },
+  { chave: "amigo", nome: "Dia do Amigo", data: (a) => iso(a, 7, 20) },
+  { chave: "avos", nome: "Dia dos Avós", data: (a) => iso(a, 7, 26) },
+  { chave: "estudante", nome: "Dia do Estudante", data: (a) => iso(a, 8, 11) },
   { chave: "pais", nome: "Dia dos Pais", data: (a) => nesimo(a, 8, 0, 2) },
+  { chave: "gamer", nome: "Dia do Gamer", data: (a) => iso(a, 8, 29) },
+  { chave: "cliente", nome: "Dia do Cliente", data: (a) => iso(a, 9, 15) },
+  { chave: "animais", nome: "Dia dos Animais (pets)", data: (a) => iso(a, 10, 4) },
   { chave: "criancas", nome: "Dia das Crianças", data: (a) => iso(a, 10, 12) },
+  { chave: "professor", nome: "Dia do Professor", data: (a) => iso(a, 10, 15) },
   { chave: "halloween", nome: "Halloween", data: (a) => iso(a, 10, 31) },
   { chave: "blackfriday", nome: "Black Friday", data: (a) => ultimaSexta(a, 11) },
   { chave: "natal", nome: "Natal", data: (a) => iso(a, 12, 25) },
+  { chave: "anonovo", nome: "Ano Novo", data: (a) => iso(a, 12, 31) },
 ];
 
 // Campanhas da plataforma (participa de todas por padrão). "grande" conta pra

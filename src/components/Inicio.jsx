@@ -549,7 +549,7 @@ export default function Inicio({ onIrPara, onToast }) {
       const n = (produtos || []).filter((p) => (quandoVendeDe(p)?.datas || []).includes(d.chave)).length;
       out.push({ chave: d.chave, nome: nomeDaData(d.chave, calendario), data: prox, dias, n });
     }
-    return out.sort((a, b) => a.data.localeCompare(b.data)).slice(0, 4);
+    return out.sort((a, b) => a.data.localeCompare(b.data)).slice(0, 6);
   }, [calendario, hoje, produtos]);
   const comprometido = useMemo(() => comprometidoProximos(gestao.lancamentos || [], hoje.slice(0, 7), 1)[0] || null, [gestao.lancamentos, hoje]);
   // As 3 coisas que mais valem dinheiro hoje (prévia aprovada em 24/10/2026):
