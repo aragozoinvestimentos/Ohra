@@ -29,7 +29,24 @@ export function fechamentoDoAno({ pedidos = [], linhasAds, lancamentos = [], ano
     for (let m = primeiro.slice(0, 7); m <= ate.slice(0, 7); ) {
       const fim = fimDoMes(m);
       const c = cascataDoPeriodo({ pedidos, linhasAds, lancamentos, de: `${m}-01`, ate: fim < ate ? fim : ate }).total;
-      meses.push({ mes: m, rotulo: rotuloMesCurto(m), parcial: fim > hoje, faturado: num(c.pago), sobrou: num(c.liquido), lucroBruto: num(c.lucroBruto), ads: num(c.ads) });
+      const parcial = fim > hoje;
+      const linha = { mes: m, rotulo: rotuloMesCurto(m), parcial, faturado: num(c.pago), sobrou: num(c.liquido), lucroBruto: num(c.lucroBruto), ads: num(c.ads) };
+      // Mês em aberto: projeção pelo ritmo até hoje (a mesma ideia do projecaoMes) — o que
+      // varia com as vendas (faturado, lucro bruto, Ads) escala pros dias do mês; as contas
+      // fixas já são as do mês inteiro, então só saem uma vez.
+      if (parcial && m === hoje.slice(0, 7)) {
+        const dia = Number(hoje.slice(8, 10));
+        const [ay, am] = m.split("-").map(Number);
+        const diasMes = new Date(ay, am, 0).getDate();
+        if (dia > 0) {
+          const f = diasMes / dia;
+          linha.projFaturado = Math.round(num(c.pago) * f * 100) / 100;
+          linha.projSobrou = Math.round((num(c.depoisAds) * f - num(c.fixas)) * 100) / 100;
+          linha.dia = dia;
+          linha.diasMes = diasMes;
+        }
+      }
+      meses.push(linha);
       const [a, mm] = m.split("-").map(Number);
       m = mm === 12 ? `${a + 1}-01` : `${a}-${String(mm + 1).padStart(2, "0")}`;
     }

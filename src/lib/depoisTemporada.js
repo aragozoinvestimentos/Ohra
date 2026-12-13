@@ -10,7 +10,9 @@ import { periodoLigado } from "./ads.js";
 const num = (v) => Number(v) || 0;
 export const JANELA_ANTES = 15;
 export const JANELA_DEPOIS = 30;
-export const PROXIMAS_DIAS = 150;
+// 75 dias (13/12/2026, Gustavo): lançar ~45 dias antes + ~15 pra bolar o produto = 60; o
+// aviso aparece um pouco antes disso, sem lotar a tela com data longe.
+export const PROXIMAS_DIAS = 75;
 const somarDias = (iso, n) => {
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + n);

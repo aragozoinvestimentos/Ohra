@@ -2683,6 +2683,13 @@ describe("fechamento do ano", () => {
     expect(f.melhor.mes).toBe("2026-11");
     expect(f.top[0].nome).toBe("A");
   });
+  it("projeta o mês em aberto pelo ritmo", () => {
+    const pedidos = [ped("2026-12-02", 100, 30, 80)];
+    const f = fechamentoDoAno({ pedidos, ano: "2026", hoje: "2026-12-10" });
+    const dez = f.meses[0];
+    expect(dez.projFaturado).toBeCloseTo(310);
+    expect(dez.projSobrou).toBeCloseTo(dez.sobrou * 3.1);
+  });
 });
 
 import { devolucoesPorProduto, avisosDevolucao } from "../src/lib/devolucoes.js";

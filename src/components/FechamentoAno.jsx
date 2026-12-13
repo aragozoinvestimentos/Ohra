@@ -35,7 +35,7 @@ export default function FechamentoAno() {
   }, [produtos]);
   const f = useMemo(() => fechamentoDoAno({ pedidos: cres.pedidosValidos || [], linhasAds: cres.linhasAds, lancamentos, ano: String(ano), hoje, epocaDe }), [cres.pedidosValidos, cres.linhasAds, lancamentos, ano, hoje, epocaDe]);
   const t = f.total;
-  const max = Math.max(1, ...f.meses.map((m) => Math.abs(m.sobrou)));
+  const max = Math.max(1, ...f.meses.map((m) => Math.max(Math.abs(m.sobrou), Math.abs(m.projSobrou ?? 0))));
   const medalhas = (med.historico || []).filter((h) => String(h.mes).startsWith(String(ano)) && h.medalha && h.valida);
   const contagem = medalhas.reduce((o, h) => ({ ...o, [h.medalha.n]: (o[h.medalha.n] || 0) + 1 }), {});
   const rel = () => relatorioDoAno({ fechamento: f, medalhas: contagem });
@@ -80,13 +80,28 @@ export default function FechamentoAno() {
                     {m.parcial ? "*" : ""}
                   </span>
                   <div className="ano-trilho">
+                    {m.projSobrou != null && (
+                      <div
+                        className={`ano-proj ${m.projSobrou < 0 ? "neg" : "pos"}`}
+                        style={{ width: `${Math.max(2, (Math.abs(m.projSobrou) / max) * 100)}%` }}
+                        title={`Projeção pelo ritmo até o dia ${m.dia}: fecha o mês em ${BRL(m.projSobrou)} (faturado ~${BRL(m.projFaturado)})`}
+                      />
+                    )}
                     <div className={`ano-fill ${m.sobrou < 0 ? "neg" : "pos"}`} style={{ width: `${Math.max(2, (Math.abs(m.sobrou) / max) * 100)}%` }} />
                   </div>
-                  <span className={`ano-val ${m.sobrou < 0 ? "neg" : "pos"}`}>{BRL(m.sobrou)}</span>
+                  <span className={`ano-val ${m.sobrou < 0 ? "neg" : "pos"}`}>
+                    {BRL(m.sobrou)}
+                    {m.projSobrou != null && <span className="muted-cel"> · projeção {BRL(m.projSobrou)}</span>}
+                  </span>
                 </div>
               ))}
             </div>
-            {f.meses.some((m) => m.parcial) && <p className="muted-cel">* mês ainda aberto</p>}
+            {f.meses.some((m) => m.parcial) && (
+              <p className="muted-cel">
+                * mês ainda aberto
+                {f.meses.some((m) => m.projSobrou != null) && " · tracejado = projeção pro mês inteiro pelo ritmo até hoje (vendas, lucro e Ads escalados pros dias que faltam; as contas fixas do mês já estão inteiras) — estimativa, não promessa"}
+              </p>
+            )}
           </div>
           <LucroMesAMes pedidos={cres.pedidosValidos || []} linhasAds={cres.linhasAds} lancamentos={lancamentos} hoje={hoje} ano={String(ano)} />
           <div className="grid-cards">

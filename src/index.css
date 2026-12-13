@@ -3305,7 +3305,11 @@ tr.med-atual td { background: color-mix(in srgb, var(--accent) 7%, transparent);
 /* Fechamento do ano (13/12/2026): mês positivo verde, mês no vermelho vermelho */
 .ano-barras { display: grid; gap: 6px; margin-top: 6px; }
 .ano-barra { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) 7.5em; gap: 8px; align-items: center; font-size: 13px; }
-.ano-trilho { height: 16px; background: var(--line, rgba(0,0,0,.06)); border-radius: 4px; overflow: hidden; }
+.ano-trilho { height: 16px; background: var(--line, rgba(0,0,0,.06)); border-radius: 4px; overflow: hidden; position: relative; }
+.ano-trilho .ano-fill { position: relative; }
+.ano-proj { position: absolute; left: 0; top: 0; bottom: 0; border: 1.5px dashed; border-radius: 4px; box-sizing: border-box; background: transparent; }
+.ano-proj.pos { border-color: var(--st-oportunidade); }
+.ano-proj.neg { border-color: var(--st-resolver); }
 .ano-fill { height: 100%; border-radius: 4px; }
 .ano-fill.pos { background: var(--st-oportunidade); }
 .ano-fill.neg { background: var(--st-resolver); }
