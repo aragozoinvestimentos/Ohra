@@ -2718,3 +2718,30 @@ describe("lucro por pedido e cliente que volta", () => {
     expect(r.diasVolta).toBe(40);
   });
 });
+
+import { depoisDaTemporada, avisoDepoisTemporada } from "../src/lib/depoisTemporada.js";
+describe("depois da temporada", () => {
+  const prod = { id: "n", nome: "Letreiro", escada_config: { quandoVende: { tipo: "epoca", datas: ["natal"] } } };
+  const outro = { id: "o", nome: "Chaveiro" };
+  const ped = (id, lucro) => ({ valido: true, data: "2026-12-10", pago: 30, recebe: 20, custo: 20 - lucro, imposto: 0, q: 1, item: { id: `p:${id}`, nome: id } });
+  it("perto do Natal mostra o peso da época", () => {
+    const dt = depoisDaTemporada({ produtos: [prod, outro], pedidos: [ped("n", 10), ped("o", 5)], cal: null, hoje: "2026-12-13" });
+    expect(dt.evento.chave).toBe("natal");
+    expect(dt.lucroEpoca30).toBe(10);
+    expect(Math.round(dt.pctEpoca * 100)).toBe(67);
+    expect(avisoDepoisTemporada(dt).id).toContain("temporada-fim|natal");
+  });
+  it("longe da data não aparece", () => {
+    expect(depoisDaTemporada({ produtos: [prod], pedidos: [], cal: null, hoje: "2026-08-01" })).toBe(null);
+  });
+});
+
+import { simularForaDoDas } from "../src/lib/reformaTributaria.js";
+describe("reforma tributária", () => {
+  it("fora do DAS = débito − crédito", () => {
+    const r = simularForaDoDas({ faturado: 4000, compras: 800, ano: "2027", cfgLoja: {} });
+    expect(r.aliquota).toBeCloseTo(0.089);
+    expect(r.fora).toBeCloseTo(3200 * 0.089);
+    expect(r.melhor).toBe("dentro");
+  });
+});

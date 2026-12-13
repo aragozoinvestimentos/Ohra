@@ -12,6 +12,8 @@ import { irParaAba } from "../lib/navegar.js";
 import { hojeSP } from "../lib/datas.js";
 import { BRL } from "../lib/format.js";
 import Kpis from "./Kpis.jsx";
+import { useLancamentosCaixa } from "../hooks/useLancamentosCaixa.js";
+import { LINHA_DO_TEMPO, simularForaDoDas } from "../lib/reformaTributaria.js";
 
 // Dinheiro → Fiscal (28/10/2026): acompanhamento, NÃO emite nota (quem emite é a Olist)
 // e não substitui o contador. MEI: limite do ano e DAS fixo. Simples: alíquota efetiva
@@ -44,6 +46,14 @@ export default function Fiscal({ onToast }) {
   const semNcm = temColunaNcm ? revenda.filter((p) => !p.ncm) : [];
   const notasMes = (rev.compras || []).filter((c) => String(c.emissao || "").slice(0, 7) === mes);
   const canais = cat.canaisTodos || cat.canais || [];
+  // Reforma tributária (13/12/2026): simula o mês escolhido no ano que vem (mín. 2027)
+  const { lancamentos } = useLancamentosCaixa();
+  const anoSim = String(Math.max(2027, Number(hoje.slice(0, 4)) + 1));
+  const reforma = useMemo(() => {
+    const faturado = pedidos.filter((p) => p.valido && String(p.data).slice(0, 7) === mes).reduce((t, p) => t + (Number(p.pago) || 0), 0);
+    const compras = (lancamentos || []).filter((l) => l.tipo === "saida" && l.recorrencia !== "mensal" && ["filamento", "embalagem", "mercadoria"].includes(l.categoria) && String(l.data_realizada || l.data_prevista).slice(0, 7) === mes).reduce((t, l) => t + (Number(l.valor) || 0), 0);
+    return { faturado, compras, sim: simularForaDoDas({ faturado, compras, ano: anoSim, cfgLoja }) };
+  }, [pedidos, lancamentos, mes, anoSim, cfgLoja]);
 
   const usarNosCanais = async (aliq) => {
     const ids = canais.filter((c) => c.ativo !== false && c.tipo !== "custom").map((c) => c.id);
@@ -226,6 +236,44 @@ export default function Fiscal({ onToast }) {
         ) : (
           <div className="hint">Nenhuma nota de compra importada neste mês (Operação → Estoque e compras).</div>
         )}
+      </div>
+      <div className="panel">
+        <h3>
+          Reforma tributária (IBS e CBS) <span className="dir">leitura geral pra conversar com o contador — o app só simula</span>
+        </h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ano</th>
+                <th>O que muda</th>
+                <th>Pra MEI e Simples</th>
+              </tr>
+            </thead>
+            <tbody>
+              {LINHA_DO_TEMPO.map((l) => (
+                <tr key={l.ano}>
+                  <td>{l.ano}</td>
+                  <td>{l.muda}</td>
+                  <td>{l.simples}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3>
+          Simulação: {NOMES_MES[Number(mes.slice(5, 7)) - 1]} se fosse em {anoSim}
+        </h3>
+        <Kpis
+          itens={[
+            { label: "Faturado no mês", valor: BRL(reforma.faturado), sub: `compras de material/mercadoria ${BRL(reforma.compras)}` },
+            { label: "Ficando no DAS", valor: "R$ 0 a mais", sub: reg.regime === "mei" ? "o DAS fixo do MEI continua" : "o DAS já inclui o imposto" },
+            { label: "Pagando IBS/CBS fora do DAS", valor: `+ ${BRL(reforma.sim.fora)}`, sub: `~${pct(reforma.sim.aliquota, 1)} − crédito das compras (${BRL(reforma.sim.credito)})`, tom: reforma.sim.fora > 0 ? "warn" : null },
+          ]}
+        />
+        <div className="alerta alerta-neutro">
+          Você vende pro consumidor final — ficar no DAS tende a ser o melhor. Pagar fora só compensa pra quem vende pra empresa (ela aproveita o crédito). O crédito das compras só vale de fornecedor que destaca IBS/CBS na nota (MEI e Simples no DAS não geram crédito cheio). Alíquota de referência aproximada; confirme com o contador.
+        </div>
       </div>
       <p className="hint">O app não emite nota fiscal (quem emite é a Olist) e não substitui o contador: aqui é só acompanhamento.</p>
     </>

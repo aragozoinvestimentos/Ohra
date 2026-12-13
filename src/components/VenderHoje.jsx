@@ -10,6 +10,7 @@ import { abrirAnuncio, abrirProduto } from "../lib/anuncios.js";
 import { hojeSP } from "../lib/datas.js";
 import { BRL } from "../lib/format.js";
 import Kpis from "./Kpis.jsx";
+import DepoisTemporada from "./DepoisTemporada.jsx";
 import Estado from "./Estado.jsx";
 import CanalTag from "./CanalTag.jsx";
 import AnuncioLimitado from "./AnuncioLimitado.jsx";
@@ -137,6 +138,7 @@ export default function VenderHoje({ dados, linhas, linhasAds, onToast }) {
           { label: "Ads no mês", valor: T ? BRL(T.gasto) : "—", sub: T ? `de ${BRL(T.teto)} do teto do mês${nAds ? ` · ${nAds} ligado${nAds > 1 ? "s" : ""}` : ""}` : "sem Ads" },
         ]}
       />
+      <DepoisTemporada />
       <div className="panel">
         <h3 className="section-title">
           <span>O que fazer hoje — um cartão por anúncio</span>

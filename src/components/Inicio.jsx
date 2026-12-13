@@ -69,6 +69,7 @@ import { LinhaTarefa, TarefaDialog } from "./Tarefas.jsx";
 import { useTarefas } from "../hooks/useTarefas.js";
 import { useAdsPeriodos } from "../hooks/useAdsPeriodos.js";
 import { useEstoque } from "../hooks/useEstoque.js";
+import { avisoDepoisTemporada, depoisDaTemporada } from "../lib/depoisTemporada.js";
 import { avisosDevolucao, devolucoesPorProduto, regrasDevolucao } from "../lib/devolucoes.js";
 import { limiteMei, precisaRevisarME, regimeDaLoja } from "../lib/revenda.js";
 import { saldoAds } from "../lib/saldoAds.js";
@@ -445,8 +446,10 @@ export default function Inicio({ onIrPara, onToast }) {
       ...avisosFalhaAlta(taxaPorProduto({ registros: cresTodo.registrosImpressao || [], pedidos: pedidosValidos || [], produtos: produtos || [] }), hoje.slice(0, 7)),
       // Devoluções por produto acima da régua (lib/devolucoes.js, 13/12/2026)
       ...avisosDevolucao(devolucoesPorProduto({ pedidos: pedidosValidos || [], hoje, regras: regrasDevolucao(dados.cfgLoja) }), hoje.slice(0, 7)),
+      // Depois da temporada (lib/depoisTemporada.js, 13/12/2026)
+      ...[avisoDepoisTemporada(depoisDaTemporada({ produtos: produtos || [], pedidos: pedidosValidos || [], linhasAds, cal: calendario, hoje }))].filter(Boolean),
     ],
-    [cresTodo.registrosImpressao, pedidosValidos, produtos, hoje, dados.cfgLoja]
+    [cresTodo.registrosImpressao, pedidosValidos, produtos, hoje, dados.cfgLoja, linhasAds, calendario]
   );
   const todasPendencias = useMemo(
     () => montarPendencias({ falhasAltas, vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, medalhas: med.andamento, hoje }),
