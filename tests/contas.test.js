@@ -2684,3 +2684,37 @@ describe("fechamento do ano", () => {
     expect(f.top[0].nome).toBe("A");
   });
 });
+
+import { devolucoesPorProduto, avisosDevolucao } from "../src/lib/devolucoes.js";
+describe("devoluções por produto", () => {
+  it("taxa e estado pela régua", () => {
+    const item = { id: "p:a", nome: "Kit" };
+    const canal = { id: "s", nome: "Shopee" };
+    const pedidos = [];
+    for (let i = 0; i < 18; i++) pedidos.push({ valido: true, data: "2026-12-01", q: 1, pago: 20, custo: 6, item, canal, pedido: `v${i}` });
+    pedidos.push({ valido: false, situacao: "Devolvido", data: "2026-12-02", q: 2, pago: 40, custo: 12, item, canal, pedido: "d1" });
+    const r = devolucoesPorProduto({ pedidos, hoje: "2026-12-13" });
+    expect(r.linhas[0].vendas).toBe(20);
+    expect(r.linhas[0].taxa).toBeCloseTo(0.1);
+    expect(r.linhas[0].estado).toBe("resolver");
+    expect(r.total.custo).toBe(12);
+    expect(avisosDevolucao(r, "2026-12")[0].grupo).toBe("resolver");
+  });
+});
+
+import { lucroPorPedido, clientesQueVoltam } from "../src/lib/pedidoCliente.js";
+describe("lucro por pedido e cliente que volta", () => {
+  const l = (pedido, data, pago, recebe, custo, cliente, nome = "Chaveiro") => ({ valido: true, pedido, data, pago, recebe, custo, imposto: 0, q: 1, cliente, item: { id: "p:x", nome }, canal_id: "s" });
+  it("pedido pequeno abaixo do mínimo de R$ 3", () => {
+    const r = lucroPorPedido({ linhas: [l("a", "2026-12-01", 10, 4.5, 2.7), l("b", "2026-12-01", 40, 30, 12)], de: "2026-11-01", ate: "2026-12-13", cfg: { margemMin: 0.15, lucroMinimo: 3 } });
+    expect(r.n).toBe(2);
+    expect(r.abaixo).toBe(1);
+    expect(r.faixas[0].itensComuns[0].nome).toBe("Chaveiro");
+  });
+  it("cliente que volta", () => {
+    const r = clientesQueVoltam({ linhas: [l("a", "2026-10-01", 20, 15, 5, "c1"), l("b", "2026-11-10", 20, 15, 5, "c1"), l("c", "2026-11-01", 20, 15, 5, "c2")], de: "2026-01-01", ate: "2026-12-13" });
+    expect(r.clientes).toBe(2);
+    expect(r.voltaram).toBe(1);
+    expect(r.diasVolta).toBe(40);
+  });
+});

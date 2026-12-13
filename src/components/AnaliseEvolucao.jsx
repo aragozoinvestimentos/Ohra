@@ -4,6 +4,7 @@ import { agruparPorItem, evolucaoSemanal, origemDaLinha, inicioSemana, metricas,
 import CanalTag from "./CanalTag.jsx";
 import Ajuda from "./Ajuda.jsx";
 import { useLembrado } from "../hooks/useLembrado.js";
+import { clientesQueVoltam } from "../lib/pedidoCliente.js";
 import { adsNaJanela } from "../lib/ads.js";
 
 // Análise → 3 · Evolução e métricas. Só leitura e só informativo: nenhuma
@@ -101,6 +102,8 @@ export default function AnaliseEvolucao({ esc, cres, linhas, hoje }) {
     });
   }, [evo, ordem]);
   const dias = useMemo(() => porDiaDaSemana(atual), [atual]);
+  // Cliente que volta (13/12/2026): 1 ano de pedidos, pelo ID do cliente do arquivo
+  const cv = useMemo(() => clientesQueVoltam({ linhas: linhas.filter(daPlat), de: somarDias(hoje, -364), ate: hoje }), [linhas, hoje, f.plat, f.origem]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxD = Math.max(1, ...dias.map((d) => d.n));
   const elas = useMemo(() => precoVsVendas(cres.linhas), [cres.linhas]);
 
@@ -192,6 +195,61 @@ export default function AnaliseEvolucao({ esc, cres, linhas, hoje }) {
           </div>
         </div>
       </div>
+
+      {cv.clientes > 0 && (
+        <div className="panel">
+          <h3>
+            Cliente que volta <span className="dir">pedidos dos últimos 12 meses · pelo ID do cliente do arquivo de pedidos</span>
+          </h3>
+          <div className="kpis">
+            <div className="kpi">
+              <div className="l">Clientes</div>
+              <div className="v">{cv.clientes}</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Voltaram</div>
+              <div className="v">{pct(cv.taxa, 0)}</div>
+              <div className="s">{cv.voltaram} compraram de novo</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Lucro de quem volta</div>
+              <div className="v">{cv.lucroVolta != null ? BRL(cv.lucroVolta) : "—"}</div>
+              <div className="s">por cliente · quem comprou 1× {cv.lucroUma != null ? BRL(cv.lucroUma) : "—"}</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Volta em</div>
+              <div className="v">{cv.diasVolta != null ? `~${cv.diasVolta} dias` : "—"}</div>
+              <div className="s">mediana entre a 1ª e a 2ª compra</div>
+            </div>
+          </div>
+          {cv.suspeito && <p className="hint">Poucos clientes repetidos para tantos clientes: o arquivo pode estar criando um ID por pedido — o número real pode ser maior.</p>}
+          {cv.porProduto.length > 0 && (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produto da 1ª compra</th>
+                    <th className="num">Clientes</th>
+                    <th className="num">Voltaram</th>
+                    <th className="num">Lucro nas compras seguintes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cv.porProduto.map((g) => (
+                    <tr key={g.nome}>
+                      <td>{g.nome}</td>
+                      <td className="num">{g.clientes}</td>
+                      <td className="num">{pct(g.taxa, 0)}</td>
+                      <td className="num">{BRL(g.lucroDepois)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="hint" style={{ margin: "6px 0 0" }}>Anúncio que traz quem volta pode deixar o Ads mais perto do zero a zero: parte do lucro vem na compra seguinte. Só informa.</p>
+        </div>
+      )}
 
       <div className="panel">
         <h3>

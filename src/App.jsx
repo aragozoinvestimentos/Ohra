@@ -74,6 +74,7 @@ const ResumoMes = lazyAba(() => import("./components/ResumoMes.jsx"));
 const Fiscal = lazyAba(() => import("./components/Fiscal.jsx"));
 const CompararPeriodos = lazyAba(() => import("./components/CompararPeriodos.jsx"));
 const CarrinhosAbandonados = lazyAba(() => import("./components/CarrinhosAbandonados.jsx"));
+const Devolucoes = lazyAba(() => import("./components/Devolucoes.jsx"));
 const AnaliseDiagnostico = lazyAba(() => import("./components/AnaliseDiagnostico.jsx"));
 const Insumos = lazyAba(() => import("./components/Insumos.jsx"));
 const EstoqueCompras = lazyAba(() => import("./components/EstoqueCompras.jsx"));
@@ -201,7 +202,7 @@ const MENU = [
         key: "m-analise",
         label: "Análise",
         icone: "analise",
-        sub: "Pedidos reais: diagnóstico, curva ABC, XYZ, evolução, comparar períodos e carrinhos abandonados",
+        sub: "Pedidos reais: diagnóstico, curva ABC, XYZ, evolução, comparar períodos e carrinhos abandonados e devoluções",
         abas: [
           { tab: "diagnostico", label: "Diagnóstico" },
           { tab: "analise", s: "abc", label: "Curva ABC" },
@@ -209,6 +210,7 @@ const MENU = [
           { tab: "analise", s: "evolucao", label: "Evolução e métricas" },
           { tab: "compararPeriodos", label: "Comparar períodos" },
           { tab: "carrinhos", label: "Carrinhos abandonados" },
+          { tab: "devolucoes", label: "Devoluções" },
         ],
       },
       {
@@ -874,6 +876,14 @@ export default function App() {
           {visitadas.has("carrinhos") && (
             <Suspense fallback={<div className="empty">Carregando…</div>}>
               <CarrinhosAbandonados key={lojaId || "sem-loja"} onToast={showToast} />
+            </Suspense>
+          )}
+        </section>
+
+        <section className={`view ${tab === "devolucoes" ? "active" : ""}`}>
+          {visitadas.has("devolucoes") && (
+            <Suspense fallback={<div className="empty">Carregando…</div>}>
+              <Devolucoes key={lojaId || "sem-loja"} />
             </Suspense>
           )}
         </section>

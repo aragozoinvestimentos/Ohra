@@ -6,6 +6,7 @@ import { useLembrado } from "../hooks/useLembrado.js";
 import { usePreferencia } from "../hooks/usePreferencia.js";
 import { historicoTicket, metaTicketDoMes, minimosDoTicket } from "../lib/metaTicket.js";
 import { abrirAnuncio, montarAnuncios } from "../lib/anuncios.js";
+import { lucroPorPedido } from "../lib/pedidoCliente.js";
 import { analiseCompraMinima, lucroLiquidoDoMes, mesAnterior, pedidosAgrupados, simularTicket, variacaoSegura } from "../lib/resumoLoja.js";
 import { irParaAba } from "../lib/navegar.js";
 import { hojeSP } from "../lib/datas.js";
@@ -56,6 +57,8 @@ export default function AnaliseDiagnostico() {
   const de90 = somarDias(hoje, -89);
   const peds = useMemo(() => pedidosAgrupados(pedidos, de90, hoje, canalCupom || null), [pedidos, de90, hoje, canalCupom]);
   const desconto = Math.max(0, Number(String(descTxt).replace(",", ".")) || 0);
+  const cfgDaLoja = esc.cfgDoProduto;
+  const lpp = useMemo(() => lucroPorPedido({ linhas: pedidos, de: de90, ate: hoje, cfg: cfgDaLoja(null), canalId: canalCupom || null }), [pedidos, de90, hoje, cfgDaLoja, canalCupom]);
   // Meta de ticket do mês (22/11/2026, lib/metaTicket.js): base = o mês que fechou,
   // degraus +10/+20/+35%; o retrato do mês é gravado a partir do dia 7 e fica parado.
   const [metasT, setMetasT] = usePreferencia("analise:meta-ticket", {});
@@ -292,6 +295,48 @@ export default function AnaliseDiagnostico() {
             </p>
           )}
           <p className="hint" style={{ margin: "6px 0 0" }}>Projeção com os pedidos dos últimos 90 dias e a margem de hoje — não é resultado garantido. Caminhos: kit 2/kit 3 (2º Por quantidade), comprados juntos (Curva ABC), cupom com compra mínima um pouco acima do ticket.</p>
+        </div>
+      )}
+
+      {/* Lucro por pedido (13/12/2026) — o mínimo vale pro pedido inteiro */}
+      {lpp.n > 0 && (
+        <div className="panel">
+          <h3>
+            Lucro por pedido{" "}
+            <span className="h3-contagem">
+              {lpp.abaixo} de {lpp.n} pedidos ({PCT(lpp.abaixo / lpp.n)}) abaixo do mínimo · 90 dias
+            </span>{" "}
+            <Ajuda texto={`Soma os itens de cada pedido. O mínimo é o mesmo das Metas de preço (o maior entre a margem mínima e o lucro mínimo em R$), aplicado no pedido inteiro — a taxa fixa da plataforma é cobrada por pedido, então o pedido pequeno é o que mais sofre.`} />
+          </h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tamanho do pedido</th>
+                  <th className="num">Pedidos</th>
+                  <th className="num">Lucro médio</th>
+                  <th className="num">Abaixo do mínimo</th>
+                  <th>O que mais aparece nos abaixo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lpp.faixas.map((f) => (
+                  <tr key={f.rot}>
+                    <td>{f.rot}</td>
+                    <td className="num">{f.n}</td>
+                    <td className={`num${f.lucroMedio != null && f.lucroMedio < 0 ? " neg" : ""}`}>{f.lucroMedio != null ? BRL(f.lucroMedio) : "—"}</td>
+                    <td className="num">{f.n ? `${f.abaixo} (${PCT(f.abaixo / f.n)})` : "—"}</td>
+                    <td className="muted-cel">{f.itensComuns.map((x) => `${x.nome} (${x.n})`).join(" · ") || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {lpp.abaixo > 0 && (
+            <p className="hint" style={{ margin: "6px 0 0" }}>
+              Saídas pro pedido pequeno: cupom com compra mínima um pouco acima (tabela da compra mínima acima), destacar o kit 2 no anúncio, ou subir o avulso com o Otimizar preço. Só informa — nenhum preço muda.
+            </p>
+          )}
         </div>
       )}
 

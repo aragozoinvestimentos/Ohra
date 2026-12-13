@@ -69,6 +69,7 @@ import { LinhaTarefa, TarefaDialog } from "./Tarefas.jsx";
 import { useTarefas } from "../hooks/useTarefas.js";
 import { useAdsPeriodos } from "../hooks/useAdsPeriodos.js";
 import { useEstoque } from "../hooks/useEstoque.js";
+import { avisosDevolucao, devolucoesPorProduto, regrasDevolucao } from "../lib/devolucoes.js";
 import { limiteMei, precisaRevisarME, regimeDaLoja } from "../lib/revenda.js";
 import { saldoAds } from "../lib/saldoAds.js";
 import { concluidasRecentes, repartirTarefas } from "../lib/tarefas.js";
@@ -440,8 +441,12 @@ export default function Inicio({ onIrPara, onToast }) {
   const limMei = useMemo(() => (regime.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: regime.limiteAnual, abertura: regime.abertura, hoje }) : null), [regime.regime, regime.limiteAnual, regime.abertura, pedidosValidos, hoje]);
   // Falha por produto acima da reserva do cadastro (lib/acertos.js, 08/12/2026)
   const falhasAltas = useMemo(
-    () => avisosFalhaAlta(taxaPorProduto({ registros: cresTodo.registrosImpressao || [], pedidos: pedidosValidos || [], produtos: produtos || [] }), hoje.slice(0, 7)),
-    [cresTodo.registrosImpressao, pedidosValidos, produtos, hoje]
+    () => [
+      ...avisosFalhaAlta(taxaPorProduto({ registros: cresTodo.registrosImpressao || [], pedidos: pedidosValidos || [], produtos: produtos || [] }), hoje.slice(0, 7)),
+      // Devoluções por produto acima da régua (lib/devolucoes.js, 13/12/2026)
+      ...avisosDevolucao(devolucoesPorProduto({ pedidos: pedidosValidos || [], hoje, regras: regrasDevolucao(dados.cfgLoja) }), hoje.slice(0, 7)),
+    ],
+    [cresTodo.registrosImpressao, pedidosValidos, produtos, hoje, dados.cfgLoja]
   );
   const todasPendencias = useMemo(
     () => montarPendencias({ falhasAltas, vendasSemana, precosAlerta, caixa, rampas: linhas, anunciosAtualizar, promosAcima, afSugestoes, afLoja, atracao, tarefas: tarefasH.tarefas, ads: linhasAds, farm, temporadas, campanha: campanhaProx, revisoes, adsSazonal: linhasAds?.sazonal || [], importacoes: erpDaLoja(dados.cfgLoja).id === "nenhum" && impCentral ? { ...impCentral, plataformas: [] } : impCentral, saldoDeAds, cupomRuins, campanhasAvisos, diagnosticos, estoque: estoqueRev.linhas, contagensEstoque, limiteMei: limMei, revisarME, medalhas: med.andamento, hoje }),

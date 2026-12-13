@@ -98,7 +98,7 @@ export function pessoaDoAviso(p) {
   if (sala === "live") return "ceo2";
   if (k.startsWith("crescimento:ads") || k.startsWith("crescimento:afiliados")) return "leo";
   if (k.startsWith("crescimento") || k === "canal:publicar" || k.startsWith("anuncio")) return "nina";
-  if (k.startsWith("analise") || k === "diagnostico" || k === "carrinhos" || k === "compararPeriodos") return "celia";
+  if (k.startsWith("analise") || k === "diagnostico" || k === "carrinhos" || k === "devolucoes" || k === "compararPeriodos") return "celia";
   return "rafa";
 }
 const PESO = { resolver: 3, rotina: 2, oportunidade: 1 };
