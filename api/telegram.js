@@ -233,7 +233,8 @@ export default async function handler(req, res) {
       const linha = (nome, x) => `${nome}: ${x.ok ? "ok" : `erro ${x.error_code || ""} ${x.description || ""}`}`;
       res.setHeader("content-type", "text/plain; charset=utf-8");
       if (w.ok && c.ok) return res.status(200).send(`✓ Robô configurado${me.ok ? ` (@${me.result.username})` : ""}. Agora mande /start CÓDIGO pra ele no Telegram.`);
-      return res.status(200).send(["Não deu. O que o Telegram respondeu:", linha("chave do robô (getMe)", me), linha("ligar ao app (setWebhook)", w), linha("atalhos (setMyCommands)", c), "", "Erro 401/404 na chave = o TELEGRAM_TOKEN está errado (copie de novo do BotFather e faça o Redeploy). Erro 5xx = o Telegram ficou instável: tente de novo em 1 minuto."].join("\n"));
+      const formato = /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(TOKEN) ? "ok (números:letras)" : `estranho — tem ${TOKEN.length} caracteres${/\s/.test(TOKEN) ? ", com espaço no meio" : ""}${/^bot/i.test(TOKEN) ? ', começa com "bot" (tire)' : ""}; o certo é 123456789:AAH…`;
+      return res.status(200).send([`Formato da chave (TELEGRAM_TOKEN): ${formato}`, "", "Não deu. O que o Telegram respondeu:", linha("chave do robô (getMe)", me), linha("ligar ao app (setWebhook)", w), linha("atalhos (setMyCommands)", c), "", "Erro 401/404 na chave = o TELEGRAM_TOKEN está errado (copie de novo do BotFather e faça o Redeploy). Erro 5xx = o Telegram ficou instável: tente de novo em 1 minuto."].join("\n"));
     }
     if (req.method === "GET" && acao === "bomdia") {
       const cron = process.env.CRON_SECRET;
