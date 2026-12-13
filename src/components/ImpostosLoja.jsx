@@ -35,15 +35,16 @@ export default function ImpostosLoja({ onToast }) {
     anexoRevenda: cs.anexoRevenda,
     anexoFabricado: cs.anexoFabricado,
     rbt12Manual: cs.rbt12Manual ? String(cs.rbt12Manual).replace(".", ",") : "",
+    aberturaMei: reg.abertura || "",
   };
   const hoje = hojeSP();
-  const lim = useMemo(() => (reg.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: reg.limiteAnual, hoje }) : null), [reg.regime, reg.limiteAnual, pedidosValidos, hoje]);
+  const lim = useMemo(() => (reg.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: reg.limiteAnual, abertura: reg.abertura, hoje }) : null), [reg.regime, reg.limiteAnual, reg.abertura, pedidosValidos, hoje]);
   const comImposto = (canais || []).filter((c) => Number(c.imposto_pct) > 0);
   const temDas = (lancamentos || []).some((l) => l.tipo === "saida" && l.recorrencia === "mensal" && /\bDAS\b/i.test(l.descricao || ""));
 
   const salvar = async () => {
     if (!loja) return;
-    const impostos = { regime: f.regime || null, limiteAnual: num(f.limiteAnual) || LIMITE_MEI_PADRAO, dasMensal: num(f.dasMensal) || null, anexoRevenda: f.anexoRevenda || "I", anexoFabricado: f.anexoFabricado || "II", rbt12Manual: num(f.rbt12Manual) || null };
+    const impostos = { regime: f.regime || null, limiteAnual: num(f.limiteAnual) || LIMITE_MEI_PADRAO, dasMensal: num(f.dasMensal) || null, anexoRevenda: f.anexoRevenda || "I", anexoFabricado: f.anexoFabricado || "II", rbt12Manual: num(f.rbt12Manual) || null, aberturaMei: f.aberturaMei || null };
     // Virou ME (MEI → Simples): o app pede uma revisão (Início + aba Fiscal) até "Pronto, revisei".
     if (reg.regime === "mei" && impostos.regime === "simples") impostos.revisarME = true;
     else if (impostos.regime === "simples" && cfg.impostos?.revisarME) impostos.revisarME = true;
@@ -93,7 +94,14 @@ export default function ImpostosLoja({ onToast }) {
               DAS por mês (R$)
               <input inputMode="decimal" placeholder="o valor do boleto" value={f.dasMensal} onChange={(e) => setForm({ ...f, dasMensal: e.target.value })} />
             </label>
+            <label>
+              Mês em que o MEI foi aberto
+              <input type="month" value={f.aberturaMei} onChange={(e) => setForm({ ...f, aberturaMei: e.target.value })} />
+            </label>
           </div>
+          <p className="hint" style={{ margin: 0 }}>
+            No ano da abertura o limite é proporcional: limite ÷ 12 × meses do mês de abertura até dezembro (aberto em setembro = 4 meses). Nos anos seguintes vale o limite cheio — referência de ~{BRL((num(f.limiteAnual) || LIMITE_MEI_PADRAO) / 12)} por mês.
+          </p>
         </>
       )}
       {f.regime === "simples" && (
@@ -135,6 +143,7 @@ export default function ImpostosLoja({ onToast }) {
           </b>
           Pelos pedidos importados (o que os clientes pagaram). No ritmo dos últimos 90 dias, o ano fecha em ~{BRL(lim.projecao)}
           {lim.passaEm ? ` — passa do limite por volta de ${dmy(lim.passaEm)}. Converse com o contador sobre virar ME.` : "."}
+          {lim.proporcional ? ` Limite proporcional deste ano: ${lim.meses} meses (aberto em ${dmy(reg.abertura + "-01").slice(3)}).` : ""} Este mês: {BRL(lim.noMes)} de ~{BRL(lim.porMes)} por mês{lim.mesAcima ? " — acima da média do limite" : ""}.
         </div>
       )}
       {reg.regime === "mei" && comImposto.length > 0 && (

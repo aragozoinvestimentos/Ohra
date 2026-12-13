@@ -2650,3 +2650,37 @@ describe("Voltar ao que era (estadoAntesDe)", () => {
     expect(estadoAntesDe(per, "2026-11-11")).toBe(null);
   });
 });
+
+import { limiteDoAno } from "../src/lib/revenda.js";
+describe("limite do MEI proporcional no ano da abertura", () => {
+  it("aberto em setembro = 4 meses", () => {
+    const l = limiteDoAno(81000, "2026-09", "2026");
+    expect(l.meses).toBe(4);
+    expect(l.limite).toBe(27000);
+    expect(l.porMes).toBe(6750);
+  });
+  it("ano seguinte = limite cheio", () => {
+    expect(limiteDoAno(81000, "2026-09", "2027").limite).toBe(81000);
+  });
+  it("limiteMei usa o proporcional e soma o mês", () => {
+    const pedidos = [{ valido: true, data: "2026-12-05", pago: 7000 }];
+    const r = limiteMei({ pedidos, limite: 81000, abertura: "2026-09", hoje: "2026-12-13" });
+    expect(r.limite).toBe(27000);
+    expect(r.noMes).toBe(7000);
+    expect(r.mesAcima).toBe(true);
+  });
+});
+
+import { fechamentoDoAno } from "../src/lib/fechamentoAno.js";
+describe("fechamento do ano", () => {
+  const ped = (data, pago, lucro, recebe) => ({ valido: true, data, pago, recebe, lucro, custo: pago - recebe - lucro, q: 1, pedido: data, item: { id: "p:a", nome: "A" }, canal: { id: "c" } });
+  it("soma o ano e separa os meses", () => {
+    const pedidos = [ped("2026-10-05", 100, 30, 80), ped("2026-11-05", 200, 70, 160), ped("2026-12-02", 50, -5, 40)];
+    const f = fechamentoDoAno({ pedidos, ano: "2026", hoje: "2026-12-13" });
+    expect(f.meses.map((m) => m.mes)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(f.total.pago).toBe(350);
+    expect(f.meses[2].parcial).toBe(true);
+    expect(f.melhor.mes).toBe("2026-11");
+    expect(f.top[0].nome).toBe("A");
+  });
+});

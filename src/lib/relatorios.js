@@ -480,6 +480,53 @@ export function relatorioSemana(ctx, segunda) {
   };
 }
 
+/** Fechamento do ano (13/12/2026): recebe o resultado de fechamentoDoAno (lib/fechamentoAno.js). */
+export function relatorioDoAno({ fechamento: f, medalhas = {} }) {
+  const t = f.total;
+  const r = (v) => BRL(v).replace("R$", "").trim();
+  const p = (v, b) => (b > 0 ? `${Math.round((v / b) * 100)}%` : "—");
+  const marcos = [];
+  if (f.melhor) marcos.push(`Melhor mês: ${f.melhor.rotulo} (${BRL(f.melhor.faturado)} faturados).`);
+  if (Object.keys(medalhas).length) marcos.push(`Medalhas: ${Object.entries(medalhas).map(([n, q]) => `${q} ${n}`).join(" · ")}.`);
+  if (f.epoca != null) marcos.push(`Produto de época: ${Math.round(f.epoca * 100)}% do lucro bruto do ano.`);
+  if (t.devolvido > 0) marcos.push(`Devoluções: ${BRL(t.devolvido)} (fora do faturado).`);
+  if (f.base) marcos.push(`Ritmo dos últimos 3 meses fechados: ${BRL(f.base)}/mês — num ano assim, ~${BRL(f.meta)}.`);
+  return {
+    titulo: `Fechamento de ${f.ano}`,
+    subtitulo: `${dm(f.de)} a ${dm(f.ate)}${f.aberto ? " (o ano ainda não fechou)" : ""} · ${t.nPedidos} pedidos · custo do dia de cada venda`,
+    blocos: [
+      {
+        tipo: "grandes",
+        itens: [
+          { rotulo: "Faturou", valor: BRL(t.pago), sub: `${t.nPedidos} pedidos` },
+          { rotulo: "Sobrou pra você", valor: BRL(t.liquido || 0), sub: "depois de tudo" },
+          { rotulo: "Margem final", valor: p(t.liquido || 0, t.pago), sub: "" },
+        ],
+      },
+      {
+        tipo: "tabela",
+        titulo: "1 · A conta do ano",
+        colunas: ["Conta", "Valor (R$)", "% do faturado"],
+        linhas: [
+          { c: ["Faturado", r(t.pago), "100%"], cls: "tot" },
+          ["− Plataformas", r(t.taxas), p(t.taxas, t.pago)],
+          ...(t.afiliados > 0 ? [["− Afiliados", r(t.afiliados), p(t.afiliados, t.pago)]] : []),
+          ["− Impostos", r(t.imposto), p(t.imposto, t.pago)],
+          ["− Custo dos produtos", r(t.custo), p(t.custo, t.pago)],
+          { c: ["= Lucro bruto", r(t.lucroBruto), p(t.lucroBruto, t.pago)], cls: "tot" },
+          ["− Ads", r(t.ads), p(t.ads, t.pago)],
+          ["− Contas fixas", r(t.fixas || 0), p(t.fixas || 0, t.pago)],
+          { c: ["= Sobrou pra você", r(t.liquido || 0), p(t.liquido || 0, t.pago)], cls: "forte" },
+        ],
+      },
+      { tipo: "tabela", titulo: "2 · Mês a mês", colunas: ["Mês", "Faturado", "Lucro bruto", "Ads", "Sobrou pra você"], linhas: f.meses.map((m) => [`${m.rotulo}${m.parcial ? " (aberto)" : ""}`, r(m.faturado), r(m.lucroBruto), r(m.ads), r(m.sobrou)]) },
+      { tipo: "lista", titulo: "3 · Marcos do ano", linhas: marcos.length ? marcos : ["—"] },
+      { tipo: "tabela", titulo: "4 · Os 5 que mais deram lucro", colunas: ["Produto", "Vendas (un.)", "Faturado", "Lucro bruto"], linhas: f.top.map((g) => [g.nome, String(g.unidades), r(g.faturado), r(g.lucro)]) },
+      { tipo: "texto", linhas: ["Mesma conta do \"Do faturamento ao lucro\" (Dinheiro → Estou ganhando?). O dinheiro que entrou de verdade está no Caixa."] },
+    ],
+  };
+}
+
 export function montarRelatorio(k, ctx, periodo) {
   if (k === "fechamento") return relatorioFechamento(ctx, periodo);
   if (k === "ads") return relatorioAds(ctx, periodo);

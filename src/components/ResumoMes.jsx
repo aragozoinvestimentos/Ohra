@@ -11,7 +11,8 @@ import LucroMesAMes from "./LucroMesAMes.jsx";
 import Kpis from "./Kpis.jsx";
 import { useLancamentosCaixa } from "../hooks/useLancamentosCaixa.js";
 import { payoff } from "../lib/payoff.js";
-import { trocarSubAba } from "../lib/subAbas.js";
+import { trocarSubAba, useSubAba } from "../lib/subAbas.js";
+import FechamentoAno from "./FechamentoAno.jsx";
 import { irParaAba } from "../lib/navegar.js";
 
 // Dinheiro → Resumo do mês (remap 21/10/2026, do vídeo "Consolidador
@@ -31,6 +32,18 @@ const mudarMes = (mes, n) => {
 };
 
 export default function ResumoMes() {
+  const [vista] = useSubAba("ohra:resumo-vista", "mes", ["mes", "ano"]);
+  if (vista === "ano")
+    return (
+      <div>
+        <VistasResultado atual="ano" />
+        <FechamentoAno />
+      </div>
+    );
+  return <ResumoDoMes />;
+}
+
+function ResumoDoMes() {
   const cres = useCrescimento();
   const hoje = hojeSP();
   const [mes, setMes] = useState(hoje.slice(0, 7));

@@ -38,7 +38,7 @@ export default function Fiscal({ onToast }) {
   const [mes, setMes] = useState(hoje.slice(0, 7));
   const pedidos = useMemo(() => pedidosValidos || [], [pedidosValidos]);
   const das = useMemo(() => (reg.regime === "simples" ? dasDoMes({ pedidos, mes, cfgLoja, produtos: cat.produtos || [] }) : null), [reg.regime, pedidos, mes, cfgLoja, cat.produtos]);
-  const lim = useMemo(() => (reg.regime === "mei" ? limiteMei({ pedidos, limite: reg.limiteAnual, hoje }) : null), [reg.regime, reg.limiteAnual, pedidos, hoje]);
+  const lim = useMemo(() => (reg.regime === "mei" ? limiteMei({ pedidos, limite: reg.limiteAnual, abertura: reg.abertura, hoje }) : null), [reg.regime, reg.limiteAnual, reg.abertura, pedidos, hoje]);
   const revenda = (cat.produtos || []).filter((p) => p.origem === "revenda");
   const temColunaNcm = revenda.some((p) => "ncm" in p);
   const semNcm = temColunaNcm ? revenda.filter((p) => !p.ncm) : [];
@@ -117,7 +117,8 @@ export default function Fiscal({ onToast }) {
         <Kpis
           itens={[
             { label: "Regime", valor: "MEI", sub: "sem imposto por venda — DAS fixo por mês" },
-            { label: `Faturado em ${hoje.slice(0, 4)}`, valor: BRL(lim.faturado), sub: `${Math.round(lim.pct * 100)}% do limite de ${BRL(lim.limite)}`, tom: lim.atencao ? "warn" : null },
+            { label: `Faturado em ${hoje.slice(0, 4)}`, valor: BRL(lim.faturado), sub: `${Math.round(lim.pct * 100)}% do limite de ${BRL(lim.limite)}${lim.proporcional ? ` (proporcional: ${lim.meses} meses)` : ""}`, tom: lim.atencao ? "warn" : null },
+            { label: "Este mês", valor: BRL(lim.noMes), sub: `referência ~${BRL(lim.porMes)} por mês${lim.mesAcima ? " — acima" : ""}`, tom: lim.mesAcima ? "warn" : null },
             { label: "Ritmo do ano", valor: BRL(lim.projecao), sub: lim.passaEm ? `passa do limite por volta de ${dm(lim.passaEm)}` : "dentro do limite" },
             { label: "DAS por mês", valor: reg.dasMensal ? BRL(reg.dasMensal) : "—", sub: "conta fixa no Caixa" },
           ]}

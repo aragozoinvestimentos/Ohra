@@ -437,7 +437,7 @@ export default function Inicio({ onIrPara, onToast }) {
   const [contagensEstoque] = usePreferencia(CHAVE_CONTAGENS, {});
   const regime = regimeDaLoja(dados.cfgLoja);
   const revisarME = precisaRevisarME(dados.cfgLoja);
-  const limMei = useMemo(() => (regime.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: regime.limiteAnual, hoje }) : null), [regime.regime, regime.limiteAnual, pedidosValidos, hoje]);
+  const limMei = useMemo(() => (regime.regime === "mei" ? limiteMei({ pedidos: pedidosValidos || [], limite: regime.limiteAnual, abertura: regime.abertura, hoje }) : null), [regime.regime, regime.limiteAnual, regime.abertura, pedidosValidos, hoje]);
   // Falha por produto acima da reserva do cadastro (lib/acertos.js, 08/12/2026)
   const falhasAltas = useMemo(
     () => avisosFalhaAlta(taxaPorProduto({ registros: cresTodo.registrosImpressao || [], pedidos: pedidosValidos || [], produtos: produtos || [] }), hoje.slice(0, 7)),

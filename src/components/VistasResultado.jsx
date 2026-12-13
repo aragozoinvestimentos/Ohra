@@ -7,6 +7,7 @@ import { irParaAba } from "../lib/navegar.js";
 // aqui só fica o seletor que leva de uma pra outra.
 const VISTAS = [
   { k: "mes", rot: "Do mês" },
+  { k: "ano", rot: "Do ano" },
   { k: "vendas", rot: "Por produto" },
   { k: "payoff", rot: "Seu dinheiro de volta" },
   { k: "fiscal", rot: "Impostos (Fiscal)", aba: "fiscal" },
@@ -14,7 +15,10 @@ const VISTAS = [
 export default function VistasResultado({ atual }) {
   const ir = (v) => {
     if (v.k === atual) return;
-    if (v.k === "mes") return irParaAba("resumoMes");
+    if (v.k === "mes" || v.k === "ano") {
+      trocarSubAba("ohra:resumo-vista", v.k);
+      return irParaAba("resumoMes");
+    }
     if (v.aba) return irParaAba(v.aba);
     trocarSubAba("ohra:caixa:sub", v.k);
     irParaAba("caixa");

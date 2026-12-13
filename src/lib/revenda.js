@@ -374,12 +374,31 @@ export function regimeDaLoja(cfgLoja) {
     regime: i.regime === "simples" ? "simples" : i.regime === "mei" ? "mei" : null,
     limiteAnual: num(i.limiteAnual) > 0 ? num(i.limiteAnual) : LIMITE_MEI_PADRAO,
     dasMensal: num(i.dasMensal) > 0 ? num(i.dasMensal) : null,
+    abertura: /^\d{4}-\d{2}$/.test(String(i.aberturaMei || "")) ? i.aberturaMei : null,
   };
 }
 
+/**
+ * Limite do MEI no ANO (13/12/2026, pedido do Gustavo): no ano em que o MEI foi aberto o limite é
+ * proporcional aos meses (R$ 81 mil ÷ 12 × meses do mês de abertura até dezembro, contando o mês
+ * da abertura). Nos anos seguintes vale o limite cheio. `porMes` = limite ÷ 12 (a referência do mês).
+ */
+export function limiteDoAno(limite, abertura, ano) {
+  const porMes = limite / 12;
+  if (abertura && abertura.slice(0, 4) === String(ano)) {
+    const meses = 12 - Number(abertura.slice(5, 7)) + 1;
+    return { limite: centavos(porMes * meses), meses, proporcional: true, porMes: centavos(porMes) };
+  }
+  return { limite, meses: 12, proporcional: false, porMes: centavos(porMes) };
+}
+
 /** Faturamento do ano (pedidos válidos: o que o cliente pagou) × limite do MEI, com o ritmo dos últimos 90 dias. */
-export function limiteMei({ pedidos = [], limite = LIMITE_MEI_PADRAO, hoje }) {
+export function limiteMei({ pedidos = [], limite: limiteCheio = LIMITE_MEI_PADRAO, abertura = null, hoje }) {
   const ano = hoje.slice(0, 4);
+  const doAno = limiteDoAno(limiteCheio, abertura, ano);
+  const limite = doAno.limite;
+  const mesAtual = hoje.slice(0, 7);
+  let noMes = 0;
   const ini = `${ano}-01-01`;
   const fim = `${ano}-12-31`;
   let faturado = 0;
@@ -390,6 +409,7 @@ export function limiteMei({ pedidos = [], limite = LIMITE_MEI_PADRAO, hoje }) {
     const d = String(l.data || "").slice(0, 10);
     const v = num(l.pago);
     if (d >= ini && d <= hoje) faturado += v;
+    if (d.slice(0, 7) === mesAtual) noMes += v;
     if (d >= de90 && d <= hoje) recente += v;
   }
   const porDia = recente / 90;
@@ -402,7 +422,21 @@ export function limiteMei({ pedidos = [], limite = LIMITE_MEI_PADRAO, hoje }) {
     const dt = somarDias(hoje, d);
     if (dt <= fim) passaEm = dt;
   }
-  return { faturado: centavos(faturado), limite, pct: limite > 0 ? faturado / limite : 0, porDia, projecao: centavos(projecao), passaEm, atencao: faturado >= limite * AVISO_LIMITE || !!passaEm };
+  return {
+    faturado: centavos(faturado),
+    limite,
+    limiteCheio,
+    proporcional: doAno.proporcional,
+    meses: doAno.meses,
+    porMes: doAno.porMes,
+    noMes: centavos(noMes),
+    mesAcima: noMes > doAno.porMes,
+    pct: limite > 0 ? faturado / limite : 0,
+    porDia,
+    projecao: centavos(projecao),
+    passaEm,
+    atencao: faturado >= limite * AVISO_LIMITE || !!passaEm,
+  };
 }
 
 
