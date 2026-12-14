@@ -58,9 +58,9 @@ import { contarMarcas, publicarMarcas } from "../lib/marcas.js";
 import { adiarAviso } from "../lib/avisosAcoes.js";
 import { publicarSede } from "../lib/sedeDados.js";
 import { useMedalhas } from "../hooks/useMedalhas.js";
-import { montarRetrato } from "../lib/telegramRetrato.js";
+import { ehRotina, montarRetrato } from "../lib/telegramRetrato.js";
 import { nomesDaLoja } from "../lib/sede.js";
-import { gravarRetrato } from "../lib/telegramAcoes.js";
+import { agendarRetrato } from "../lib/telegramAcoes.js";
 import { MedalhaSvg } from "./Medalhas.jsx";
 import { irParaAba } from "../lib/navegar.js";
 import { BRL } from "../lib/format.js";
@@ -636,17 +636,15 @@ export default function Inicio({ onIrPara, onToast }) {
   useEffect(() => {
     if (!carregando) publicarSede({ pendencias, kpis: { ...kpisSede, bomDia: bom, top3: top3.map((p) => (typeof p.titulo === "string" ? p.titulo : "")).filter(Boolean) } });
   });
-  // Robô do Telegram (13/12/2026, v78): o retrato com os MESMOS números daqui
-  // (grava só quando muda, ou a cada 15 min; sem a tabela, não faz nada).
+  // Robô do Telegram (13/12/2026, v78): o retrato com os MESMOS números daqui. Não pesa no app:
+  // agendado (urgente novo em ~2 s, o resto no máx. a cada 5 min), só com a aba visível e
+  // com o navegador ocioso (agendarRetrato).
+  const chaveUrgTelegram = pendencias.filter((p) => !p.tarefa && (p.grupo === "resolver" || ehRotina(p.id))).map((p) => p.id).sort().join(",");
   useEffect(() => {
     if (carregando || reais.carregando || !lojaId) return;
-    const t = setTimeout(() => {
-      gravarRetrato(
-        lojaId,
-        montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null, catalogo: dados.itens || [], nomesSede: nomesDaLoja(nomeLoja, sedeNomesSalvos), mesesMedalha: med.meses || [], historicoMedalhas: med.historico || [] })
-      );
-    }, 3000);
-    return () => clearTimeout(t);
+    agendarRetrato(lojaId, chaveUrgTelegram, () =>
+      montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null, catalogo: dados.itens || [], nomesSede: nomesDaLoja(nomeLoja, sedeNomesSalvos), mesesMedalha: med.meses || [], historicoMedalhas: med.historico || [] })
+    );
   });
 
   // --- 4 · Seus produtos (últimos 7 dias) ---

@@ -31,6 +31,43 @@ export async function gravarRetrato(lojaId, retrato) {
   }
 }
 
+// Prioridade do app (14/12/2026, "o app ficou lento"): o retrato NÃO é montado a cada
+// mudança do Início. Fica agendado: com urgente/rotina novo, em ~2 s; senão no máximo a cada
+// 5 min. Só com a aba visível e quando o navegador está ocioso (requestIdleCallback) —
+// clique e digitação sempre vêm antes. `montar` é sempre o mais recente (números de agora).
+const INTERVALO_RETRATO = 5 * 60 * 1000;
+const agenda = new Map(); // lojaId → { quando, timer, montar, urg, feito }
+const ocioso = (fn) => (typeof window !== "undefined" && window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 15000 }) : setTimeout(fn, 200));
+
+export function agendarRetrato(lojaId, chaveUrgente, montar) {
+  if (!lojaId || semTabela) return;
+  const a = agenda.get(lojaId) || { quando: 0, timer: null, montar: null, urg: null, feito: 0 };
+  a.montar = montar;
+  const mudou = a.urg !== chaveUrgente;
+  const quando = mudou ? Date.now() + 2000 : Math.max(Date.now() + 20000, a.feito + INTERVALO_RETRATO);
+  agenda.set(lojaId, a);
+  if (a.timer && a.quando <= quando) return; // já tem um marcado antes disso
+  if (a.timer) clearTimeout(a.timer);
+  a.quando = quando;
+  a.timer = setTimeout(() => {
+    a.timer = null;
+    if (typeof document !== "undefined" && document.hidden) {
+      a.feito = Date.now() - INTERVALO_RETRATO + 60000; // tenta de novo ~1 min depois de voltar
+      return;
+    }
+    ocioso(() => {
+      try {
+        const r = a.montar?.();
+        a.urg = chaveUrgente;
+        a.feito = Date.now();
+        if (r) gravarRetrato(lojaId, r);
+      } catch {
+        /* retrato é extra: nunca atrapalha o app */
+      }
+    });
+  }, Math.max(0, quando - Date.now()));
+}
+
 /** Código pra ligar o chat à loja (vale 24 horas). */
 export async function gerarCodigoTelegram(lojaId) {
   const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
