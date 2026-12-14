@@ -92,11 +92,18 @@ export default function Expedicao({ onToast }) {
   const [saida, setSaida] = useState("ambos");
   const [gerando, setGerando] = useState(false);
   const [mesmoAssim, setMesmoAssim] = useState(false);
+  const [incluirJa, setIncluirJa] = useState(false);
   const inPdf = useRef(null);
   const inShopee = useRef(null);
 
   const doApp = useMemo(() => itensDosPedidosDoApp(pedidos), [pedidos]);
   const montado = useMemo(() => (pdf ? montarEtiquetas(pdf.etiquetas, [shopee?.mapa, doApp], itens, { info: shopee?.info, vinculos, curtos, coresDe }) : null), [pdf, shopee, doApp, itens, vinculos, curtos, coresDe]);
+  // Já impressa = o pedido está nas guardadas (não foi enviado ainda: o que sai é apagado sozinho).
+  // Vai pra uma seção à parte e só entra no PDF se você marcar — pra não imprimir duas vezes.
+  const impressasEm = useMemo(() => new Map(exp.linhas.map((g) => [g.pedido, g.impresso_em || g.criado_em])), [exp.linhas]);
+  const novas = useMemo(() => (montado ? montado.etiquetas.filter((e) => !e.pedido || !impressasEm.has(e.pedido)) : []), [montado, impressasEm]);
+  const jaImpressas = useMemo(() => (montado ? montado.etiquetas.filter((e) => e.pedido && impressasEm.has(e.pedido)) : []), [montado, impressasEm]);
+  const aImprimir = useMemo(() => (incluirJa ? montado?.etiquetas || [] : novas), [incluirJa, montado, novas]);
   const naoCabem = useMemo(() => (montado ? nomesQueNaoCabem(montado.etiquetas, medirTexto) : []), [montado]);
   // Olist = a base: a situação de cada pedido vem do último arquivo importado em Atualizar dados
   const situacoes = useMemo(() => situacoesDoApp(pedidos), [pedidos]);
@@ -104,7 +111,7 @@ export default function Expedicao({ onToast }) {
   const olistDeHoje = ultimaOlist && dataSP(ultimaOlist) === hojeSP();
   const pend = useMemo(() => pendentesOlist(situacoes, hojeSP()), [situacoes]);
   const confOlist = useMemo(() => (montado ? conferenciaOlist(montado.etiquetas, situacoes, { shopeeInfo: shopee?.info }) : null), [montado, situacoes, shopee]);
-  const lista = useMemo(() => (montado ? listaSeparacao(montado.etiquetas) : null), [montado]);
+  const lista = useMemo(() => (montado ? listaSeparacao(aImprimir) : null), [montado, aImprimir]);
   const conf = (e) => conferidoDe(e, shopee?.mapa, doApp);
   const naShopeeSemEtiqueta = useMemo(() => {
     if (!shopee || !pdf) return [];
@@ -162,15 +169,16 @@ export default function Expedicao({ onToast }) {
 
   async function gerar() {
     if (!montado) return;
-    if (montado.bloqueios.length && !mesmoAssim) return;
+    if (bloqueado) return;
+    if (!aImprimir.length) return;
     setGerando(true);
     try {
-      await baixar(saida, pdf.bytes, montado.etiquetas);
+      await baixar(saida, pdf.bytes, aImprimir);
       // guarda 7 dias: itens no banco, desenho da etiqueta só neste aparelho
-      const g = await guardarEtiquetas(lojaId, montado.etiquetas, { conferido: conf, lote: `${hojeSP()}|${pdf.nome}` });
+      const g = await guardarEtiquetas(lojaId, aImprimir, { conferido: conf, lote: `${hojeSP()}|${pdf.nome}` });
       if (g.ok) {
         const { recortarEtiquetas } = await import("../lib/gerarEtiquetas.js");
-        await guardarNoAparelho(lojaId, await recortarEtiquetas(pdf.bytes, montado.etiquetas));
+        await guardarNoAparelho(lojaId, await recortarEtiquetas(pdf.bytes, aImprimir));
         onToast?.(`Pronto. As etiquetas ficam guardadas ${DIAS_GUARDA} dias pra reimprimir (ou até o pedido ser enviado).`);
       } else onToast?.(`Etiquetas geradas, mas não guardei pra reimprimir: ${g.erro}.`);
     } catch (e) {
@@ -183,13 +191,15 @@ export default function Expedicao({ onToast }) {
     setPdf(null);
     setShopee(null);
     setMesmoAssim(false);
+    setIncluirJa(false);
     if (inPdf.current) inPdf.current.value = "";
     if (inShopee.current) inShopee.current.value = "";
   }
 
   const achados = montado ? montado.etiquetas.filter((e) => e.achado).length : 0;
   const nVerificar = montado ? montado.etiquetas.filter((e) => e.verificar.length).length : 0;
-  const bloqueado = !!montado?.bloqueios.length && !mesmoAssim;
+  // trava só pelo que vai sair agora (uma já impressa e deixada de fora não trava)
+  const bloqueado = !!montado?.bloqueios.some((e) => aImprimir.includes(e)) && !mesmoAssim;
 
   return (
     <>
@@ -392,10 +402,22 @@ export default function Expedicao({ onToast }) {
             <h3>3 · Conferir e imprimir</h3>
             <div className="toolbar" style={{ flexWrap: "wrap", gap: 12 }}>
               <Saida valor={saida} onChange={setSaida} nome="saida-etq" />
-              <button className="btn primary" disabled={gerando || bloqueado} onClick={gerar} title={bloqueado ? "Confira os pedidos em vermelho acima" : undefined}>
-                {gerando ? "Gerando…" : "Gerar e imprimir"}
+              <button className="btn primary" disabled={gerando || bloqueado || !aImprimir.length} onClick={gerar} title={bloqueado ? "Confira os pedidos em vermelho acima" : undefined}>
+                {gerando ? "Gerando…" : `Gerar e imprimir (${aImprimir.length})`}
               </button>
             </div>
+            {jaImpressas.length > 0 && (
+              <div className={`alerta ${incluirJa ? "alerta-warn" : "alerta-info"}`}>
+                <b>
+                  {jaImpressas.length} {jaImpressas.length === 1 ? "etiqueta já foi impressa" : "etiquetas já foram impressas"}
+                </b>{" "}
+                e o pedido ainda não saiu — {incluirJa ? "vão sair de novo neste PDF." : "ficaram de fora pra não imprimir duas vezes (lista embaixo)."}{" "}
+                <label className="check-inline">
+                  <input type="checkbox" checked={incluirJa} onChange={(ev) => setIncluirJa(ev.target.checked)} /> imprimir de novo também
+                </label>
+              </div>
+            )}
+            {!novas.length && !incluirJa && <div className="alerta alerta-info">Todas as etiquetas deste PDF já foram impressas — nada novo pra imprimir.</div>}
             <small className="hint">Na impressora de etiqueta, imprima em 100% (tamanho real), papel 10×15. As etiquetas saem na ordem da data limite de despacho (a que vence primeiro em cima).</small>
             <div className="table-wrap">
               <table>
@@ -410,7 +432,7 @@ export default function Expedicao({ onToast }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...montado.etiquetas.map((e, i) => ({ e, i }))]
+                  {[...novas.map((e, i) => ({ e, i }))]
                     .sort((a, b) => Number(!a.e.verificar.length) - Number(!b.e.verificar.length) || a.i - b.i)
                     .map(({ e, i }) => {
                       const c = conferenciaDaLinha(e, conf(e));
@@ -443,6 +465,38 @@ export default function Expedicao({ onToast }) {
               </table>
             </div>
           </div>
+          {jaImpressas.length > 0 && (
+            <div className="panel">
+              <h3>
+                Já impressas — pedido ainda não saiu ({jaImpressas.length})
+                <Ajuda texto="Estes pedidos estão no PDF, mas a etiqueta já foi impressa antes e o pedido ainda não apareceu como Enviado. Ficam fora do PDF novo pra você não imprimir duas vezes. Perdeu a etiqueta? Marque “imprimir de novo também” acima ou use “reimprimir” em Guardadas." />
+              </h3>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Pedido</th>
+                      <th>Desp.</th>
+                      <th>Itens</th>
+                      <th className="num">Peças</th>
+                      <th>Impressa em</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {jaImpressas.map((e, i) => (
+                      <tr key={`ja-${e.pagina}-${i}`} className="muted">
+                        <td>{e.pedido}</td>
+                        <td>{ddmm(e.prazo)}</td>
+                        <td style={{ whiteSpace: "normal" }}>{e.achado ? e.linhas.map((l) => `${l.qtd}× ${l.sku}`).join(" · ") : "—"}</td>
+                        <td className="num">{e.achado ? e.pecas : "—"}</td>
+                        <td>{dhm(impressasEm.get(e.pedido))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </>
       )}
 
