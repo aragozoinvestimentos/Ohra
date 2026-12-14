@@ -59,6 +59,7 @@ import { adiarAviso } from "../lib/avisosAcoes.js";
 import { publicarSede } from "../lib/sedeDados.js";
 import { useMedalhas } from "../hooks/useMedalhas.js";
 import { montarRetrato } from "../lib/telegramRetrato.js";
+import { nomesDaLoja } from "../lib/sede.js";
 import { gravarRetrato } from "../lib/telegramAcoes.js";
 import { MedalhaSvg } from "./Medalhas.jsx";
 import { irParaAba } from "../lib/navegar.js";
@@ -195,6 +196,7 @@ export default function Inicio({ onIrPara, onToast }) {
   }, [dados]);
   // Campanhas da loja (31/10/2026): campanha ativa deixando produto sem espaço pro cupom da live.
   const [campPref] = usePreferencia("promocoes:campanhas", {});
+  const [sedeNomesSalvos] = usePreferencia("sede:personagens", {});
   const campanhasAvisos = useMemo(() => {
     const lista = Array.isArray(campPref?.campanhas) ? campPref.campanhas : [];
     const vig = lista.filter((c) => campanhaVigente(c, hoje));
@@ -641,7 +643,7 @@ export default function Inicio({ onIrPara, onToast }) {
     const t = setTimeout(() => {
       gravarRetrato(
         lojaId,
-        montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null })
+        montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null, catalogo: dados.itens || [], nomesSede: nomesDaLoja(nomeLoja, sedeNomesSalvos), mesesMedalha: med.meses || [], historicoMedalhas: med.historico || [] })
       );
     }, 3000);
     return () => clearTimeout(t);

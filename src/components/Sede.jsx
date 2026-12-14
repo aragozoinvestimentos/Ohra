@@ -1,3 +1,5 @@
+import { gravarPropostasTelegram } from "../lib/telegramAcoes.js";
+import { chaveCurta } from "../lib/telegram.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLoja } from "../lib/LojaContext.jsx";
 import { useCatalogo } from "../hooks/useCatalogo.js";
@@ -118,6 +120,27 @@ export default function Sede({ onIrPara, onToast, ativo = true, tela = null, onS
       gravarRegistro(registro.loja_id, "consultoria", registro.chave, dados, registro.status);
     }
   }, [maduro, cons.registros, cons.disponivel, cons.carregando, consultoriasTodas, propostasTodas, ideiasTodas, hoje, sede.pronto]);
+  // Robô do Telegram (14/12/2026): as propostas que a Sede mostra vão pro retrato, pra aprovar pelo botão
+  useEffect(() => {
+    if (!maduro || !cons.disponivel || cons.carregando || !lojaId) return;
+    const fun = Object.fromEntries(ELENCO.map((e) => [e.id, e.funcao]));
+    const quem = (id) => (id ? `${nomes[id] || id}${fun[id] ? ` · ${fun[id]}` : ""}` : null);
+    const curto = (t) => String(t || "").slice(0, 350);
+    const lista = [
+      ...consultorias.slice(0, 5).map((c) => ({ x: c, tipo: "c", texto: [c.viu, c.porque].filter(Boolean).join(" ") })),
+      ...propostas.slice(0, 6).map((c) => ({ x: c, tipo: "p", texto: [c.fala, c.proposta].filter(Boolean).join(" — ") })),
+      ...ideias.map((c) => ({ x: c, tipo: "i", texto: [c.ideia, c.porque].filter(Boolean).join(" ") })),
+    ].map(({ x, tipo, texto }) => ({
+      k: chaveCurta(x.chave),
+      chave: x.chave,
+      tipo,
+      titulo: String(x.titulo || x.fala || "Proposta"),
+      texto: curto(texto),
+      de: tipo === "c" ? null : quem(x.de),
+      dados: { titulo: x.titulo || null, viu: x.viu || x.porque || x.proposta || null, porque: x.porque || null, responderia: x.responderia || x.comoSaber || null, proposta: x.proposta || x.ideia || null, de: x.de || null, para: x.para || null, credito: tipo === "i" && x.de ? `ideia de ${quem(x.de)}` : null },
+    }));
+    gravarPropostasTelegram(lojaId, lista);
+  }, [maduro, cons.disponivel, cons.carregando, lojaId, consultorias, propostas, ideias, nomes]);
   const cheiasNovas = useMemo(() => Object.fromEntries(consultoriasTodas.filter((c) => c.cheia).map((c) => [salaNova(c.sala), true])), [consultoriasTodas]);
   // arquivos que o consultor entrega (backup de 15 em 15 dias) — gera só no clique
   const backup = useBackup(onToast);

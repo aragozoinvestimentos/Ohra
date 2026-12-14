@@ -65,3 +65,19 @@ export async function testarTelegram(lojaId) {
     return { erro: String(e?.message || e) };
   }
 }
+
+// Propostas da Sede (consultor, equipe e ideias) pro robô — 14/12/2026. Grava só quando muda.
+const ultimasPropostas = new Map();
+export async function gravarPropostasTelegram(lojaId, lista) {
+  if (!lojaId || semTabela) return;
+  const sig = JSON.stringify((lista || []).map((p) => [p.k, p.titulo]));
+  if (ultimasPropostas.get(lojaId) === sig) return;
+  ultimasPropostas.set(lojaId, sig);
+  const r = await supabase.from("telegram_retrato").upsert({ loja_id: lojaId, propostas: lista || [], propostas_em: new Date().toISOString() }, { onConflict: "loja_id" });
+  if (r.error) return;
+  try {
+    await fetch("/api/telegram", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao: "avisar", loja_id: lojaId }) });
+  } catch {
+    /* fora do Vercel */
+  }
+}

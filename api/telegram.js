@@ -1,26 +1,28 @@
-// Robô do Telegram (etapa 1, 13/12/2026) — função do Vercel.
-// Lê o RETRATO que o app grava (telegram_retrato, schema v78) e responde no
-// Telegram com os mesmos números do Início. Os botões gravam direto no banco
-// (o app atualiza na hora pelo realtime).
+// Robô do Telegram — função do Vercel (etapa 1 em 13/12/2026; etapa 3 em 14/12/2026:
+// avisos um de cada vez, "mais tarde", horário de silêncio, propostas da Sede, relógio).
+// Lê o RETRATO que o app grava (telegram_retrato) e responde com os mesmos números do
+// Início. Os botões gravam direto no banco (o app atualiza na hora pelo realtime).
 //
-// Variáveis no Vercel: TELEGRAM_TOKEN (do BotFather), TELEGRAM_SEGREDO (texto
-// inventado — só o Telegram e o agendador chamam), CRON_SECRET (opcional, o
-// agendador do Vercel manda ele sozinho) e as do Supabase que o app já usa.
+// Variáveis no Vercel: TELEGRAM_TOKEN, TELEGRAM_SEGREDO, CRON_SECRET e as do Supabase.
 //
 // Rotas (todas em /api/telegram):
 //   POST do Telegram (cabeçalho com o segredo)  → mensagens e botões
-//   POST { acao: "avisar", loja_id }            → urgentes novos dessa loja
+//   POST { acao: "avisar", loja_id }            → avisos e propostas novos dessa loja
 //   POST { acao: "teste",  loja_id }            → mensagem de teste
-//   GET  ?acao=bomdia                           → Bom dia (agendado, 8h)
+//   GET  ?acao=bomdia                           → Bom dia (agendado no Vercel, 8h)
+//   GET  ?acao=relogio&segredo=…                → a cada 15 min (agendador do Supabase, v79):
+//                                                 Bom dia na hora certa, "mais tarde" e o que
+//                                                 ficou guardado no silêncio
 //   GET  ?acao=configurar&segredo=…             → liga o robô a esta função (uma vez)
-import { agoraSP, assinaturaAlerta, botoesAviso, comandoDoTexto, esc, respostaComando, somarDiasIso, textoAjuda, textoBomDia, textoRotina, textoUrgente, COMANDOS } from "../src/lib/telegram.js";
+import { MENU_RELATORIOS, agoraSP, assinaturaAlerta, botoesAviso, botoesMaisTarde, botoesProposta, comandoDoTexto, emSilencio, esc, quandoMaisTarde, respostaComando, somarDiasIso, textoAjuda, textoAviso, textoBomDia, textoProposta, COMANDOS } from "../src/lib/telegram.js";
 
 const TOKEN = (process.env.TELEGRAM_TOKEN || "").trim();
 const SEGREDO = (process.env.TELEGRAM_SEGREDO || "").trim();
 const SB_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SB_KEY = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 const CODIGO_HORAS = 24;
-const MAX_URGENTES = 5;
+const HORA_BOM_DIA = 8;
+
 
 // ---------- Supabase (REST) ----------
 async function sb(caminho, { method = "GET", body, prefer } = {}) {
@@ -66,10 +68,30 @@ async function retratosDoChat(chatId) {
   const c = await sb(`telegram_chats?chat_id=eq.${q(chatId)}&ativo=eq.true&select=loja_id`);
   const lojas = (c.dados || []).map((x) => x.loja_id);
   if (!lojas.length) return [];
-  const r = await sb(`telegram_retrato?loja_id=in.(${lojas.map(q).join(",")})&select=loja_id,dados,enviados,bom_dia_em`);
-  const achados = r.dados || [];
+  const achados = await lerRetratos(`loja_id=in.(${lojas.map(q).join(",")})&`);
   // loja ligada que ainda não tem retrato: avisa
   return lojas.map((id) => achados.find((x) => x.loja_id === id) || { loja_id: id, dados: null });
+}
+const CAMPOS = "loja_id,dados,enviados,bom_dia_em,fila,adiados,propostas";
+const CAMPOS_V78 = "loja_id,dados,enviados,bom_dia_em";
+// sem o schema v79 (fila, adiados, propostas) lê só as colunas do v78
+async function lerRetratos(filtro) {
+  let r = await sb(`telegram_retrato?${filtro}select=${CAMPOS}`);
+  if (r.erro && /fila|adiados|propostas|column/i.test(r.erro)) r = await sb(`telegram_retrato?${filtro}select=${CAMPOS_V78}`);
+  return (r.dados || []).map(comPropostas);
+}
+// as propostas são gravadas pela Sede numa coluna à parte; o texto lê de dados.propostas
+const comPropostas = (row) => (row?.dados ? { ...row, dados: { ...row.dados, propostas: row.propostas || [] } } : row);
+async function retratoDaLoja(lojaId) {
+  return (await lerRetratos(`loja_id=eq.${q(lojaId)}&`))[0] || null;
+}
+async function salvarRetrato(lojaId, campos) {
+  let g = await sb(`telegram_retrato?loja_id=eq.${q(lojaId)}`, { method: "PATCH", body: campos });
+  if (g.erro && /fila|adiados|propostas|column/i.test(g.erro)) {
+    const { fila: _f, adiados: _a, propostas: _p, ...resto } = campos;
+    g = Object.keys(resto).length ? await sb(`telegram_retrato?loja_id=eq.${q(lojaId)}`, { method: "PATCH", body: resto }) : { erro: "Rode o schema_v79.sql no Supabase" };
+  }
+  return g;
 }
 
 // ---------- ações ----------
@@ -88,7 +110,7 @@ async function ligarChat(msg, codigo) {
 
 function acharAviso(retratos, k) {
   for (const r of retratos) {
-    const a = [...(r.dados?.urgentes || []), ...(r.dados?.top3 || []), ...(r.dados?.rotina || [])].find((x) => x.k === k);
+    const a = avisosDe(r.dados).find((x) => x.k === k);
     if (a) return { loja: r.loja_id, aviso: a };
   }
   return null;
@@ -137,17 +159,101 @@ async function marcarPago(lojas, id, pagoCom, hoje) {
   return { texto: `${g.dados[0].descricao || "conta"} — paga` };
 }
 
+
+// todos os avisos do retrato (urgentes primeiro), sem repetir
+function avisosDe(d) {
+  const vistos = new Set();
+  const out = [];
+  for (const [lista, urg] of [[d?.urgentes, true], [d?.top3, false], [d?.rotina, false]])
+    for (const u of lista || []) {
+      if (vistos.has(u.k)) continue;
+      vistos.add(u.k);
+      out.push({ ...u, urgente: urg || u.grupo === "resolver" });
+    }
+  return out;
+}
+
+// manda o 1º de uma fila e guarda o resto pro "➡ Próximo"
+async function mandarFila(chat, ret, ks, tipo = "avisos") {
+  if (!ks.length) return;
+  const fila = { ...(ret.fila || {}), [tipo]: ks };
+  await salvarRetrato(ret.loja_id, { fila });
+  ret.fila = fila;
+  await mandarDaFila(chat, ret, tipo, 0);
+}
+async function mandarDaFila(chat, ret, tipo, i) {
+  const ks = ret.fila?.[tipo] || [];
+  const n = ks.length;
+  if (tipo === "propostas") {
+    const p = (ret.dados?.propostas || []).find((x) => x.k === ks[i]);
+    if (!p) return i + 1 < n ? mandarDaFila(chat, ret, tipo, i + 1) : enviar(chat, "Não tem mais propostas ✓");
+    return enviar(chat, textoProposta(ret.dados, p, { i: i + 1, n }), botoesProposta(p, { i: i + 1, n }));
+  }
+  const u = avisosDe(ret.dados).find((x) => x.k === ks[i]);
+  if (!u) return i + 1 < n ? mandarDaFila(chat, ret, tipo, i + 1) : enviar(chat, "Não tem mais avisos ✓");
+  return enviar(chat, textoAviso(ret.dados, u, { urgente: u.urgente, i: i + 1, n }), botoesAviso(u, u.urgente, { i: i + 1, n }));
+}
+
+// decisão numa proposta da Sede (a mesma gravação do painel do consultor)
+const SIM = new Set(["quero", "aprovada", "levada", "resolvida"]);
+async function decidirProposta(lojaId, p, status, hoje) {
+  const r = await sb(`consultor_registros?loja_id=eq.${q(lojaId)}&tipo=eq.consultoria&chave=eq.${q(p.chave)}&select=dados`);
+  const antes = r.dados?.[0]?.dados || {};
+  const limpo = Object.fromEntries(Object.entries(p.dados || {}).filter(([, v]) => v != null));
+  const dados = { ...antes, ...limpo, historico: [...(Array.isArray(antes.historico) ? antes.historico : []), { status, data: hoje, por: "telegram" }].slice(-30) };
+  if (SIM.has(status)) dados.acompanhar = { desde: hoje };
+  return sb("consultor_registros?on_conflict=loja_id,tipo,chave", { method: "POST", body: { loja_id: lojaId, tipo: "consultoria", chave: p.chave, dados, status, atualizado_em: new Date().toISOString() }, prefer: "resolution=merge-duplicates" });
+}
+
 async function tratarBotao(cb) {
   const chat = cb.message?.chat?.id;
-  const { data: hoje } = agoraSP();
+  const agora = agoraSP();
+  const hoje = agora.data;
   const retratos = await retratosDoChat(chat);
   const lojas = retratos.map((r) => r.loja_id);
   const [tipo, a, b] = String(cb.data || "").split("|");
   let resposta = "";
-  if (!lojas.length) resposta = "Este chat não está ligado a nenhuma loja.";
-  else if (tipo === "pg") {
+  let tirarBotoes = false;
+  const responder = (t) => tg("answerCallbackQuery", { callback_query_id: cb.id, text: String(t || "").slice(0, 190) });
+  if (!lojas.length) return responder("Este chat não está ligado a nenhuma loja.");
+  const ret = retratos.find((r) => r.dados) || retratos[0];
+  if (tipo === "cmd") {
+    await responder("");
+    for (const r of retratos.filter((x) => x.dados)) for (const m of respostaComando(a, r.dados, hoje)) {
+      if (m.fila) await mandarFila(chat, r, m.fila, a === "propostas" ? "propostas" : "avisos");
+      else await enviar(chat, m.texto, m.botoes);
+    }
+    return;
+  }
+  if (tipo === "nx" || tipo === "np") {
+    await responder("");
+    await tg("editMessageReplyMarkup", { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: (cb.message.reply_markup?.inline_keyboard || []).filter((l) => !l.some((x) => /^(nx|np|pl)\|/.test(x.callback_data))) } });
+    return mandarDaFila(chat, ret, tipo === "np" ? "propostas" : "avisos", Number(a) || 0);
+  }
+  if (tipo === "pl") {
+    await responder("Ok — o resto fica em /avisos");
+    return tg("editMessageReplyMarkup", { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: (cb.message.reply_markup?.inline_keyboard || []).filter((l) => !l.some((x) => /^(nx|pl)\|/.test(x.callback_data))) } });
+  }
+  if (tipo === "mt") {
+    await responder("Quando eu te lembro?");
+    return tg("editMessageReplyMarkup", { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: botoesMaisTarde(a, agora.hora) } });
+  }
+  if (tipo === "mt2") {
+    const achou = acharAviso(retratos, a);
+    if (!achou) resposta = "Esse aviso não está mais no app.";
+    else {
+      const r0 = retratos.find((r) => r.loja_id === achou.loja);
+      const quando = quandoMaisTarde(b);
+      const adiados = { ...(r0.adiados || {}), [a]: quando };
+      const g = await salvarRetrato(achou.loja, { adiados });
+      const s = agoraSP(new Date(quando));
+      resposta = g.erro ? `Não deu: ${g.erro}` : `✓ Te lembro ${s.data === hoje ? "hoje" : "amanhã"} às ${s.hora} (se ainda valer)`;
+      tirarBotoes = true;
+    }
+  } else if (tipo === "pg") {
     const r = await marcarPago(lojas, b, a === "B" ? "bolso" : "loja", hoje);
     resposta = r.erro ? `Não deu: ${r.erro}` : `✓ ${r.texto}${a === "B" ? " (do seu bolso)" : " (caixa da loja)"}`;
+    tirarBotoes = !r.erro;
   } else if (tipo === "va") {
     // "Voltei o Ads": grava o ajuste no período com os valores de antes (o mesmo botão da aba Ads)
     const achou = acharAviso(retratos, a);
@@ -161,6 +267,7 @@ async function tratarBotao(cb) {
         const ajustes = [...(Array.isArray(per.ajustes) ? per.ajustes : []), { data: hoje, orcamento: v.orcamento, meta: v.meta, motivo: v.motivo }];
         const g = await sb(`ads_periodos?id=eq.${q(per.id)}`, { method: "PATCH", body: { ajustes } });
         resposta = g.erro ? `Não deu: ${g.erro}` : "✓ Ajuste registrado no app (voltei ao que era)";
+        tirarBotoes = !g.erro;
       }
     }
   } else if (tipo === "ig" || tipo === "l30") {
@@ -169,11 +276,25 @@ async function tratarBotao(cb) {
     else {
       const r = tipo === "ig" ? await ignorarAviso(achou.loja, achou.aviso, hoje) : await adiarAviso(achou.loja, achou.aviso, hoje);
       resposta = r.erro ? `Não deu: ${r.erro}` : tipo === "ig" ? "✓ Aviso ignorado (volta se a situação mudar)" : "✓ Volta em 30 dias";
+      tirarBotoes = !r.erro;
+    }
+  } else if (tipo === "pa" || tipo === "pq" || tipo === "pn") {
+    const r0 = retratos.find((r) => (r.dados?.propostas || []).some((p) => p.k === a));
+    const p = r0 && r0.dados.propostas.find((x) => x.k === a);
+    if (!p) resposta = "Essa proposta não está mais na Sede.";
+    else {
+      const status = tipo === "pa" ? "aprovada" : tipo === "pq" ? "quero" : "agora-nao";
+      const g = await decidirProposta(r0.loja_id, p, status, hoje);
+      if (!g.erro) await salvarRetrato(r0.loja_id, { propostas: (r0.propostas || []).filter((x) => x.k !== a) });
+      resposta = g.erro ? `Não deu: ${g.erro}` : status === "aprovada" ? "✓ Aprovado — fica registrado no consultor" : status === "quero" ? "✓ Vai no pacote “Levar pro Claude”" : "✓ Ok, fica pra depois";
+      tirarBotoes = !g.erro;
     }
   }
-  await tg("answerCallbackQuery", { callback_query_id: cb.id, text: resposta.slice(0, 190) });
-  if (resposta.startsWith("✓") && cb.message) {
-    await tg("editMessageReplyMarkup", { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } });
+  await responder(resposta);
+  if (tirarBotoes && cb.message) {
+    // tira os botões da ação, mas deixa o "➡ Próximo" da fila
+    const fica = (cb.message.reply_markup?.inline_keyboard || []).filter((l) => l.some((x) => /^(nx|np|pl)\|/.test(x.callback_data)));
+    await tg("editMessageReplyMarkup", { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: fica } });
     await enviar(chat, esc(resposta));
   }
 }
@@ -185,57 +306,99 @@ async function tratarMensagem(msg) {
   if (start) return ligarChat(msg, start[1]);
   const retratos = await retratosDoChat(chat);
   if (!retratos.length) return enviar(chat, "Oi! Pra me ligar à sua loja: no app, abra <b>Configuração → Telegram</b>, gere um código e mande aqui <code>/start CÓDIGO</code>.");
-  const cmd = comandoDoTexto(texto);
+  const { cmd, arg, tentativa } = comandoDoTexto(texto);
   if (cmd === "start" || cmd === "ajuda") return enviar(chat, textoAjuda());
-  if (!cmd) return enviar(chat, "Essa eu ainda não sei responder por aqui — pergunte pro consultor da Sede no app. /ajuda mostra o que eu sei.");
   const { data: hoje } = agoraSP();
   for (const r of retratos) {
     if (!r.dados) {
       await enviar(chat, "Ainda não recebi os números do app — abra o app uma vez (o Início) pra eu ter o retrato.");
       continue;
     }
-    for (const m of respostaComando(cmd, r.dados, hoje)) await enviar(chat, m.texto, m.botoes);
+    const resp = respostaComando(cmd, r.dados, hoje, arg);
+    // texto solto que não é produto: não finge que entendeu
+    if (tentativa && /não achei produto/.test(resp[0]?.texto || "")) {
+      await enviar(chat, "Essa eu ainda não sei responder por aqui — pergunte pro consultor da Sede no app. /ajuda mostra o que eu sei.");
+      continue;
+    }
+    for (const m of resp) {
+      if (m.fila) await mandarFila(chat, r, m.fila, cmd === "propostas" ? "propostas" : "avisos");
+      else await enviar(chat, m.texto, m.botoes);
+    }
   }
 }
 
-// urgentes novos de uma loja (cada um uma vez só)
+// avisos e propostas novos de uma loja (cada um uma vez), o "mais tarde" que venceu e o
+// que ficou guardado no horário de silêncio (23h–7h: nada é mandado, nada é marcado)
 async function avisar(lojaId) {
-  const r = await sb(`telegram_retrato?loja_id=eq.${q(lojaId)}&select=dados,enviados`);
-  const ret = r.dados?.[0];
+  const ret = await retratoDaLoja(lojaId);
   if (!ret?.dados) return { enviados: 0 };
+  const agora = agoraSP();
+  if (emSilencio(agora.hora)) return { enviados: 0, silencio: true };
   const chats = await chatsDaLoja(lojaId);
   const enviados = ret.enviados || {};
-  const { data: hoje } = agoraSP();
-  const novos = (ret.dados.urgentes || []).filter((u) => !enviados[u.k]);
-  const rotinas = (ret.dados.rotina || []).filter((u) => !enviados[u.k]);
-  if (chats.length && (novos.length || rotinas.length)) {
-    for (const chat of chats) {
-      for (const u of novos.slice(0, MAX_URGENTES)) await enviar(chat, textoUrgente(ret.dados, u), botoesAviso(u, true));
-      if (novos.length > MAX_URGENTES) await enviar(chat, `… e mais ${novos.length - MAX_URGENTES} urgentes — /urgentes`);
-      for (const u of rotinas.slice(0, MAX_URGENTES)) await enviar(chat, textoRotina(ret.dados, u), botoesAviso(u, false));
-      if (rotinas.length > MAX_URGENTES) await enviar(chat, `… e mais ${rotinas.length - MAX_URGENTES} avisos — /avisos`);
+  const avisos = avisosDe(ret.dados);
+  const novos = avisos.filter((u) => !enviados[u.k]);
+  const props = ret.dados.propostas || [];
+  const propsNovas = props.filter((p) => !enviados[`p:${p.k}`]);
+  // "mais tarde" que venceu (e ainda vale)
+  const adiados = { ...(ret.adiados || {}) };
+  const agoraIso = new Date().toISOString();
+  const voltam = [];
+  for (const [k, quando] of Object.entries(adiados)) {
+    const u = avisos.find((x) => x.k === k);
+    if (!u) delete adiados[k];
+    else if (quando <= agoraIso) {
+      voltam.push(u);
+      delete adiados[k];
     }
   }
-  // guarda só os que ainda existem (o que sumiu e voltar é mandado de novo)
+  if (chats.length) {
+    for (const chat of chats) {
+      if (novos.length) await mandarFila(chat, ret, novos.map((u) => u.k), "avisos");
+      for (const u of voltam) await enviar(chat, `⏰ <b>Lembrete</b>\n${textoAviso(ret.dados, u, { urgente: u.urgente })}`, botoesAviso(u, u.urgente));
+      if (propsNovas.length) await mandarFila(chat, ret, propsNovas.map((p) => p.k), "propostas");
+    }
+  }
+  // guarda só o que ainda existe (o que sumiu e voltar é mandado de novo)
   const atual = {};
-  for (const u of [...(ret.dados.urgentes || []), ...(ret.dados.rotina || [])]) atual[u.k] = enviados[u.k] || hoje;
-  await sb(`telegram_retrato?loja_id=eq.${q(lojaId)}`, { method: "PATCH", body: { enviados: atual } });
-  return { enviados: chats.length ? novos.length + rotinas.length : 0 };
+  for (const u of avisos) atual[u.k] = enviados[u.k] || (chats.length ? agora.data : undefined);
+  for (const p of props) atual[`p:${p.k}`] = enviados[`p:${p.k}`] || (chats.length ? agora.data : undefined);
+  for (const k of Object.keys(atual)) if (atual[k] === undefined) delete atual[k];
+  await salvarRetrato(lojaId, { enviados: atual, adiados });
+  return { enviados: chats.length ? novos.length + propsNovas.length + voltam.length : 0 };
+}
+
+async function bomDiaDaLoja(ret, hoje) {
+  const chats = await chatsDaLoja(ret.loja_id);
+  if (!chats.length) return false;
+  for (const chat of chats) await enviar(chat, textoBomDia(ret.dados, hoje), MENU_RELATORIOS);
+  await salvarRetrato(ret.loja_id, { bom_dia_em: hoje });
+  return true;
 }
 
 async function bomDiaGeral() {
   const { data: hoje } = agoraSP();
-  const r = await sb(`telegram_retrato?select=loja_id,dados,bom_dia_em`);
   let n = 0;
-  for (const ret of r.dados || []) {
+  for (const ret of await lerRetratos("")) {
     if (!ret.dados || ret.bom_dia_em === hoje) continue;
-    const chats = await chatsDaLoja(ret.loja_id);
-    if (!chats.length) continue;
-    for (const chat of chats) await enviar(chat, textoBomDia(ret.dados, hoje));
-    await sb(`telegram_retrato?loja_id=eq.${q(ret.loja_id)}`, { method: "PATCH", body: { bom_dia_em: hoje } });
-    n++;
+    if (await bomDiaDaLoja(ret, hoje)) n++;
   }
   return n;
+}
+
+// o relógio (agendador do Supabase, a cada 15 min): Bom dia a partir das 8h, lembretes e o
+// que ficou guardado no silêncio
+async function relogio() {
+  const agora = agoraSP();
+  let bom = 0;
+  let avisos = 0;
+  for (const ret of await lerRetratos("")) {
+    if (!ret.dados) continue;
+    if (!emSilencio(agora.hora) && Number(agora.hora.slice(0, 2)) >= HORA_BOM_DIA && ret.bom_dia_em !== agora.data && (await bomDiaDaLoja(ret, agora.data))) bom++;
+    const a = await avisar(ret.loja_id);
+    avisos += a.enviados || 0;
+  }
+  return { bom, avisos };
 }
 
 export default async function handler(req, res) {
@@ -253,6 +416,10 @@ export default async function handler(req, res) {
       if (w.ok && c.ok) return res.status(200).send(`✓ Robô configurado${me.ok ? ` (@${me.result.username})` : ""}. Agora mande /start CÓDIGO pra ele no Telegram.`);
       const formato = /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(TOKEN) ? "ok (números:letras)" : `estranho — tem ${TOKEN.length} caracteres${/\s/.test(TOKEN) ? ", com espaço no meio" : ""}${/^bot/i.test(TOKEN) ? ', começa com "bot" (tire)' : ""}; o certo é 123456789:AAH…`;
       return res.status(200).send([`Formato da chave (TELEGRAM_TOKEN): ${formato}`, "", "Não deu. O que o Telegram respondeu:", linha("chave do robô (getMe)", me), linha("ligar ao app (setWebhook)", w), linha("atalhos (setMyCommands)", c), "", "Erro 401/404 na chave = o TELEGRAM_TOKEN está errado (copie de novo do BotFather e faça o Redeploy). Erro 5xx = o Telegram ficou instável: tente de novo em 1 minuto."].join("\n"));
+    }
+    if (req.method === "GET" && acao === "relogio") {
+      if (!SEGREDO || req.query.segredo !== SEGREDO) return res.status(403).json({ erro: "sem permissão" });
+      return res.status(200).json(await relogio());
     }
     if (req.method === "GET" && acao === "bomdia") {
       const cron = process.env.CRON_SECRET;

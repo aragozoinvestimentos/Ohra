@@ -2770,11 +2770,12 @@ describe("robô do Telegram", () => {
     expect(t).toContain("Kit: subir o preço");
   });
   it("entende pergunta escrita e comandos", () => {
-    expect(comandoDoTexto("quanto vendi ontem?")).toBe("hoje");
-    expect(comandoDoTexto("tenho conta pra pagar?")).toBe("pagar");
-    expect(comandoDoTexto("/comandos")).toBe("ajuda");
-    expect(comandoDoTexto("/meta@margem_bot")).toBe("meta");
-    expect(comandoDoTexto("oi tudo bem")).toBe(null);
+    expect(comandoDoTexto("quanto vendi ontem?").cmd).toBe("hoje");
+    expect(comandoDoTexto("tenho conta pra pagar?").cmd).toBe("pagar");
+    expect(comandoDoTexto("/comandos").cmd).toBe("ajuda");
+    expect(comandoDoTexto("/meta@margem_bot").cmd).toBe("meta");
+    expect(comandoDoTexto("/produto leao").arg).toBe("leao");
+    expect(comandoDoTexto("leão de judá").tentativa).toBe(true);
     expect(respostaComando("pagar", r, "2026-12-13")[1].botoes[0][0].callback_data).toBe("pg|L|a");
   });
   it("barrinhas e chave curta", () => {
@@ -2823,5 +2824,31 @@ describe("etiqueta: cor do kit nunca troca", () => {
   it("reimpressão de etiqueta antiga não usa o texto curto sem cor", () => {
     const e = etiquetaDaGuardada({ pedido: "1", itens: [{ qtd: 1, sku: "KCN-VM", nome: "Kit · Vermelho", curto: "Kit Natal VERDE", pecas: 3 }] });
     expect(e.linhas[0].curto).toBe(undefined);
+  });
+});
+
+import { buscarProduto, emSilencio, quandoMaisTarde, botoesAviso as botoesTg, barra } from "../src/lib/telegram.js";
+describe("robô do Telegram — etapa 3", () => {
+  const lista = [{ nome: "Kit Leão de Judá", sku: "KIT-LEAO", v30: 5 }, { nome: "Chaveiro Ore e Confie", sku: "CH-OC", v30: 9 }, { nome: "Árvore de Natal LED", sku: "ARV", v30: 2 }];
+  it("acha o produto por pedaço do nome, sem acento, ou pelo SKU", () => {
+    expect(buscarProduto(lista, "leao")[0].nome).toBe("Kit Leão de Judá");
+    expect(buscarProduto(lista, "arvore")[0].sku).toBe("ARV");
+    expect(buscarProduto(lista, "ch-oc")[0].sku).toBe("CH-OC");
+    expect(buscarProduto(lista, "xyzw").length).toBe(0);
+  });
+  it("silêncio das 23h às 7h", () => {
+    expect(emSilencio("23:10")).toBe(true);
+    expect(emSilencio("06:59")).toBe(true);
+    expect(emSilencio("07:00")).toBe(false);
+  });
+  it("mais tarde: amanhã 8h de São Paulo = 11h UTC", () => {
+    expect(quandoMaisTarde("am", new Date("2026-12-14T15:00:00Z"))).toBe("2026-12-15T11:00:00.000Z");
+    expect(quandoMaisTarde("22", new Date("2026-12-14T15:00:00Z"))).toBe("2026-12-15T01:00:00.000Z");
+  });
+  it("fila: próximo e pular embaixo do aviso", () => {
+    const b = botoesTg({ k: "x", id: "ads|p|dia3" }, true, { i: 1, n: 3 });
+    expect(b.at(-1)[0].callback_data).toBe("nx|1");
+    expect(b[0][0].text).toBe("⏰ Mais tarde");
+    expect(barra(0.62)).toBe("▰▰▰▰▰▰▱▱▱▱");
   });
 });

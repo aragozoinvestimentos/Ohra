@@ -5,6 +5,8 @@ import { somaPedidos, adsNoPeriodo, produtosDaSemana } from "./resumoLoja.js";
 import { ateDoEnvioPedidos } from "./pedidos.js";
 import { chaveCurta, somarDiasIso } from "./telegram.js";
 import { pendentesOlist, situacoesDoApp } from "./etiquetas.js";
+import { ELENCO, pessoaDoAviso } from "./sede.js";
+import { gastoAdsNaJanela } from "./ads.js";
 
 const num = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(num(v) * 100) / 100;
@@ -26,7 +28,58 @@ const diasEntre = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.pars
 // arquivo sem subir: só avisa depois de 2 dias (pedido do Gustavo — ele sobe toda noite)
 export const DIAS_ARQUIVO = 2;
 
-export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja, kpis, bom, caixa, pedidos = [], linhasAds, importacoes = [], periodosAds = [], pedidosBrutos = [], medalha = null }) {
+// quem assina cada aviso no Telegram (a mesma pessoa da Sede): "Leo · Ads e Afiliados"
+function assinatura(p, nomes) {
+  try {
+    const id = pessoaDoAviso(p);
+    const e = ELENCO.find((x) => x.id === id);
+    if (!e) return null;
+    const nome = nomes?.[id] || e.nome || (id === "ceo1" || id === "ceo2" ? "Diretoria" : id);
+    return `${nome} · ${e.funcao}`;
+  } catch {
+    return null;
+  }
+}
+
+// produtos pra busca do /produto: vendas 7/30 dias, faturado, lucro e Ads de 30 dias (por produto pai ou kit)
+function produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }) {
+  const d7 = somarDiasIso(hoje, -6);
+  const d14 = somarDiasIso(hoje, -13);
+  const d30 = somarDiasIso(hoje, -29);
+  const m = new Map();
+  const base = (id, nome, sku) => m.get(id) || { id, nome, sku: sku || "", v7: 0, v7a: 0, v30: 0, f30: 0, l30: 0, ads30: 0, canais: new Set() };
+  for (const c of catalogo || []) {
+    const id = String(c.id || "");
+    if (!/^[pk]:/.test(id)) continue;
+    m.set(id, base(id, c.nome, c.sku));
+  }
+  for (const p of pedidos || []) {
+    if (!p.valido || !p.item) continue;
+    const d = String(p.data).slice(0, 10);
+    if (d < d30 || d > hoje) continue;
+    const id = p.item.produtoId ? `p:${p.item.produtoId}` : p.item.id;
+    const nome = p.item.produtoId ? String(p.item.nome).split(" — ")[0] : p.item.nome;
+    const x = base(id, nome, p.item.produtoId ? "" : p.item.sku);
+    const q = num(p.q);
+    x.v30 += q;
+    x.f30 += num(p.pago);
+    x.l30 += num(p.lucro);
+    if (d >= d7) x.v7 += q;
+    else if (d >= d14) x.v7a += q;
+    if (p.canal?.nome) x.canais.add(p.canal.nome);
+    m.set(id, x);
+  }
+  for (const l of linhasAds?.linhas || []) {
+    const x = m.get(String(l.item?.id || ""));
+    if (x) x.ads30 += gastoAdsNaJanela(l.periodos || [], l.semanas || [], d30, hoje);
+  }
+  return [...m.values()]
+    .map((x) => ({ ...x, f30: r2(x.f30), l30: r2(x.l30), ads30: r2(x.ads30), canais: [...x.canais], situacao: txt(pendencias.find((p) => typeof p.titulo === "string" && p.titulo.startsWith(`${x.nome}:`))?.titulo) || null }))
+    .sort((a, b) => b.v30 - a.v30)
+    .slice(0, 300);
+}
+
+export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja, kpis, bom, caixa, pedidos = [], linhasAds, importacoes = [], periodosAds = [], pedidosBrutos = [], medalha = null, catalogo = [], nomesSede = null, mesesMedalha = [], historicoMedalhas = [] }) {
   const dias = [];
   for (let k = 20; k >= 0; k--) {
     const d = somarDiasIso(hoje, -k);
@@ -44,7 +97,7 @@ export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja
     const m = String(id).match(/^ads\|(.+)\|voltar-(efeito|juntos)\|/);
     return m ? voltarDe.get(m[1]) || null : null;
   };
-  const aviso = (p) => ({ k: chaveCurta(p.id), id: String(p.id), grupo: p.grupo || null, titulo: txt(p.titulo), texto: txt(p.texto).slice(0, 400), ads: adsDoAviso(p.id) });
+  const aviso = (p) => ({ k: chaveCurta(p.id), id: String(p.id), grupo: p.grupo || null, titulo: txt(p.titulo), texto: txt(p.texto).slice(0, 400), ads: adsDoAviso(p.id), de: assinatura(p, nomesSede) });
   const rotina = pendencias.filter((p) => !p.tarefa && p.grupo !== "resolver" && ehRotina(p.id)).slice(0, 15).map(aviso);
   // arquivos atrasados
   const pedidosAte = ultimoAte(importacoes, (r) => r.startsWith("pedidos:"), ateDoEnvioPedidos);
@@ -54,7 +107,7 @@ export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja
     const d = ate ? diasEntre(ate, hoje) : null;
     if (d == null || d <= DIAS_ARQUIVO) return;
     const a = { id: `arq|${chave}|${ate}`, titulo: `${nome} sem subir há ${d} dias`, texto: `O último arquivo vai até ${ate.slice(8, 10)}/${ate.slice(5, 7)}. Suba em Atualizar dados pra os números ficarem certos.` };
-    rotina.push({ ...a, k: chaveCurta(a.id), grupo: "rotina", ads: null });
+    rotina.push({ ...a, k: chaveCurta(a.id), grupo: "rotina", ads: null, de: assinatura({ id: "analise|importar", ir: { aba: "importar" } }, nomesSede) });
   };
   arq("Pedidos", pedidosAte, "pedidos");
   if (adsLigado) arq("CSV do Shopee Ads", adsAte, "ads");
@@ -62,12 +115,12 @@ export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja
   const pend = pedidosBrutos.length ? pendentesOlist(situacoesDoApp(pedidosBrutos), hoje) : null;
   if (pend?.parados?.length) {
     const a = { id: `etq|${pend.parados.map((x) => x.pedido).join(",").slice(0, 200)}`, titulo: `${pend.parados.length} pedido${pend.parados.length > 1 ? "s" : ""} parado${pend.parados.length > 1 ? "s" : ""} há 2+ dias esperando envio`, texto: "Confira a etiqueta e a nota em Expedição." };
-    rotina.push({ ...a, k: chaveCurta(a.id), grupo: "rotina", ads: null });
+    rotina.push({ ...a, k: chaveCurta(a.id), grupo: "rotina", ads: null, de: assinatura({ id: "etq", ir: { aba: "expedicao" } }, nomesSede) });
   }
   // meta batida (a medalha só vale com lucro)
   if (medalha?.ant) {
     const a = { id: `meta-batida|${hoje.slice(0, 7)}|${medalha.ant}`, titulo: `🏅 Bateu o ${medalha.ant} do mês!`, texto: medalha.valida === false ? "Faturou a medalha, mas o mês ainda está no vermelho — ela só vale com lucro." : medalha.prox ? `Próxima: ${medalha.prox}.` : "Todas as medalhas do mês ✓" };
-    rotina.push({ ...a, k: chaveCurta(a.id), grupo: "oportunidade", ads: null });
+    rotina.push({ ...a, k: chaveCurta(a.id), grupo: "oportunidade", ads: null, de: "Diretoria" });
   }
   const contas = caixa
     ? [...(caixa.atrasados || []), ...(caixa.proximos || [])]
@@ -88,6 +141,14 @@ export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja
     adsLigado,
     etiquetas: pend ? { faturados: pend.faturados.length, preparando: pend.preparando.length, parados: pend.parados.length } : null,
     rotina,
+    mesAnterior: (() => {
+      const ant = somarDiasIso(`${hoje.slice(0, 7)}-01`, -1).slice(0, 7);
+      const mm = (mesesMedalha || []).find((x) => x.mes === ant);
+      if (!mm) return null;
+      const h = (historicoMedalhas || []).find((x) => x.mes === ant);
+      return { mes: ant, faturado: r2(mm.pago), sobrou: r2(mm.liquido ?? mm.depoisAds), medalha: h?.medalha?.n || null };
+    })(),
+    produtosBusca: produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }),
     adsOrcamento: bom?.ads?.orcamento || null,
     faltando: (bom?.faltando || []).map((f) => f.texto),
     mes: a && (a.pedidos > 0 || num(loja?.antes?.vendas) > 0)

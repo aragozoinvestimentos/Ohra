@@ -71,6 +71,9 @@ export default function TelegramConfig({ onToast }) {
       <div className="panel">
         <h3>Robô do Telegram — {nomeLoja}</h3>
         <p className="hint">
+          <b>Horário de silêncio: 23h às 7h</b> — nada chega nesse horário; o que aparecer espera até as 7h. Os avisos chegam um de cada vez (➡ Próximo / ⏭ Pular o resto), com ⏰ Mais tarde (2h, 22h ou amanhã 8h). As propostas da Sede (consultor, equipe e ideias) chegam com ✓ Aprovar. Pra o Bom dia sair às 8h em ponto e o “mais tarde” funcionar, rode o <code>supabase/schema_v79.sql</code> (o relógio de 15 em 15 minutos do próprio Supabase).
+        </p>
+        <p className="hint">
           Todo dia de manhã (~8h) chega o <b>Bom dia</b> (ontem, o mês, a meta, o caixa e as 3 que mais valem dinheiro). Os <b>urgentes</b> chegam na hora em que aparecem no app, uma vez só cada. Os botões (✓ Paguei, ignorar, lembrar em 30 dias) gravam direto no app. Os números vêm do app: ele manda um retrato sempre que o Início é aberto.
         </p>
         {semTabela && <div className="alerta alerta-warn">{SQL_TELEGRAM}</div>}
