@@ -668,6 +668,12 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 
 - Motivo: Kit Presépio mostrava "Manter" no cartão do Ads e "volte o Ads ao que era" no aviso (o "Surtiu efeito?" separado, sem valores). Agora o cartão do Ads decide sozinho: em `avaliarAds`, DEPOIS do "só pagos abaixo do mínimo" (pausar/revisar vem primeiro), efeito final de mudança NO ADS que piorou/prejuízo → `voltar-efeito` "Voltar ao que era: orçamento R$X/dia e meta Y" com os valores EXATOS de antes da mudança (`estadoAntesDe(periodo, data)` em ads.js, pelos ajustes — pra cima ou pra baixo, mesmo no mínimo de R$ 15); vale mais que a régua de 7 dias. Início: o aviso `efeito|…` de mudança no Ads que piorou saiu; entra `ads|<chave>|voltar-efeito|<data>` com os valores. O "Manter" no mínimo mostra orçamento e meta. Botão "Voltei: R$X/dia · meta Y" no Ads.
 
+## A meta travou a entrega + funil espera o Ads (15/12/2026, Kit Presépio, aprovado pelo Gustavo, sem SQL)
+
+- `avaliarAds` (antes da espera de 7 dias depois do ajuste): o último ajuste SUBIU a meta (ou saiu do automático — `estadoAntesDe` sem meta antes) e, em `travouDias` (3) dias INTEIROS depois (pelos envios do CSV, `usoDoOrcamento` desde o ajuste), a Shopee gastou < `travouUso` (30%) do orçamento/dia → situação `meta-travou` (atenção): meta nova = ROAS REAL (só pagos, `acumuladoAntesDe` dos 14 dias antes do ajuste) pra baixo, nunca acima da meta de antes nem abaixo do mínimo; sem média = volta à meta de antes / ao automático (`voltarAuto`). Botão "Baixei a meta pra X" (AdsCrescimento), Início `ads|<chave>|meta-travou|<data>`, Telegram (rotina + botão Voltei com a meta). Ideia do Gustavo: voltar pela média que batia de verdade.
+- Rampa: com o Ads mudado (início ou ajuste, menos pausa/revisei) há < `adsMexeuDias` (7) dias, o "Revisar anúncio" do FUNIL não vira sugestão — `est.anuncioEspera` e a linha "Funil do anúncio … em espera: pode ser efeito do Ads" no "O que o app está olhando". Teste/ROAS/lançamento continuam.
+- Pendente (Gustavo deixou pra depois): avisar quando a meta escolhida passa da média real/sobe de uma vez (subir aos poucos).
+
 ## Dinheiro → Resumo (06/11/2026, aprovado pela prévia "Dinheiro — Resumo", sem SQL) — vale sobre a "Caixinha Insumos"
 
 - Menu do Dinheiro: **Resumo** (`caixa` sub `resumo`, padrão) · **Lançamentos** (o antigo 1 · Caixa; gráfico/projeção/mês a mês recolhidos em "ver projeção", `ohra:caixa:ver-projecao`; mostra só a frase do menor saldo) · **Contas a pagar** (antes Contas fixas e parcelas) · Resultado · Fiscal | Metas · Ranking.

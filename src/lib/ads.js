@@ -882,6 +882,41 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
     // a partir do 3º dia.
     if (desde.vendas === 0 && desde.cliques >= regras.cliquesSemVenda && (diasDesdeVolta >= dia3 || (!rev && !primeiraSemana)))
       return sitA("pausar-revisar", "resolver", "Pausar e revisar o anúncio", `${desde.cliques} cliques pagos${quandoRev} e nenhuma venda: o Ads está trazendo gente, mas a página não convence. Pause e revise ${anuncio?.porOnde || "foto, descrição, medidas e preço"} antes de gastar mais.`, { numeros });
+    // A meta travou a entrega (15/12/2026, Kit Presépio: saiu do automático pra
+    // meta 6,7 e a Shopee passou a gastar ~R$ 2 de R$ 15/dia). Subiu a meta (ou
+    // saiu do automático) e, em 3 dias INTEIROS depois da mudança, a Shopee
+    // gastou menos de 30% do orçamento/dia (pelos envios do CSV) → não espera o
+    // 7º dia: volta pela média REAL (só pagos) que o Ads batia antes da mudança,
+    // nunca abaixo do mínimo nem acima da meta de antes.
+    if (depoisDeAjuste && !peloPreco && refAj === ultimoAjuste && orcamento > 0) {
+      const ea = estadoAntesDe(ativo, refAj);
+      const metaAntes = ea?.antes?.meta != null && ea.antes.meta !== "" ? num(ea.antes.meta) : null;
+      const metaDepois = ea?.depois?.meta != null && ea.depois.meta !== "" ? num(ea.depois.meta) : null;
+      const subiuMeta = !!ea && metaDepois > 0 && (metaAntes == null || metaDepois > metaAntes + 0.05);
+      const u = subiuMeta ? usoDoOrcamento(ativo, { desde: refAj, orcamento, hoje }) : null;
+      const fimInt = u?.pontos ? [...u.pontos].reverse().find((x) => x.ate < hoje)?.ate : null;
+      if (u && u.uso != null && u.uso < num(regras.travouUso ?? 0.3) && fimInt && diasEntre(refAj, fimInt) >= num(regras.travouDias ?? 3)) {
+        const a1 = acumuladoAntesDe(ativo, refAj);
+        const a0 = acumuladoAntesDe(ativo, somarDiasIso(refAj, -14));
+        const g = a1.gasto - a0.gasto;
+        const v = a1.vendas - a0.vendas;
+        const roasReal = g > 0 && v > 0 ? (v * preco) / g : null;
+        const piso = minimo ? Math.ceil(minimo * 10) / 10 : 0;
+        let alvo = roasReal != null ? Math.floor(roasReal * 10) / 10 : metaAntes;
+        if (metaAntes != null && alvo != null) alvo = Math.min(alvo, metaAntes);
+        if (alvo != null) alvo = Math.max(alvo, piso);
+        const deAuto = metaAntes == null;
+        const porque = roasReal != null ? `a média real que o Ads batia nos 14 dias antes (só pedidos pagos) era ${um(roasReal)}` : deAuto ? "não há média de antes pra usar" : `a meta de antes era ${um(metaAntes)}`;
+        const destino = alvo != null && alvo < metaDepois - 0.05 ? `Baixe a meta de ${um(metaDepois)} pra ${um(alvo)}` : deAuto ? "Volte pro lance automático" : `Volte a meta pra ${um(metaAntes)}`;
+        return sitA(
+          "meta-travou",
+          "atencao",
+          `A meta travou a entrega — ${destino.charAt(0).toLowerCase()}${destino.slice(1)}`,
+          `Em ${dm(refAj)} a meta ${deAuto ? "saiu do automático pra" : `subiu de ${um(metaAntes)} pra`} ${um(metaDepois)} e, nos dias inteiros depois, a Shopee gastou só ${Math.round(u.uso * 100)}% do orçamento de ${moeda(orcamento)}/dia: com a meta alta ela não acha leilão que dê esse retorno e quase não mostra o anúncio. Não precisa esperar o 7º dia — ${porque}. ${destino}${alvo != null && alvo >= piso && piso ? ` (nunca abaixo do mínimo ${um(minimo)})` : ""}, mantenha o orçamento e mude entre 22h e meia-noite.`,
+          { numeros, novaMeta: alvo != null && alvo < metaDepois - 0.05 ? alvo : null, voltarAuto: deAuto && !(alvo != null && alvo < metaDepois - 0.05), travou: { data: refAj, uso: u.uso, roasReal, metaAntes, metaDepois } }
+        );
+      }
+    }
     // Espera de 7 dias: o último dia já decide (à noite). A de 3 dias do
     // Alavancar continua inteira.
     if (gapDias >= 7 && diasDesde === gapDias - 1) noiteDecisao = true;
@@ -1122,7 +1157,7 @@ export function pecasPorDia(produto, impressoras, farmConfig) {
 export const HORARIO_ADS = "Melhor horário pra mudar na Shopee: entre 22h e meia-noite (o orçamento do dia zera à 0h — a mudança vale pro dia seguinte).";
 
 // Situações que pedem mexer na Shopee — no 7º dia ganham o "hoje à noite".
-const ACOES_NOITE = new Set(["aumentar", "reduzir", "subir-meta", "meta-alta", "virar-meta", "pausar", "queda-ads", "arrumar-anuncio", "amarelo", "teto-anuncio", "abaixo-minimo", "voltar-efeito"]);
+const ACOES_NOITE = new Set(["meta-travou", "aumentar", "reduzir", "subir-meta", "meta-alta", "virar-meta", "pausar", "queda-ads", "arrumar-anuncio", "amarelo", "teto-anuncio", "abaixo-minimo", "voltar-efeito"]);
 
 export function capacidadeDoItem(item, produtos, impressoras, farmConfig) {
   if (!item) return null;

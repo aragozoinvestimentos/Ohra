@@ -101,6 +101,7 @@ function acaoDoAds(av) {
       };
     if (av.chave === "abaixo-minimo") return { k: "pausar", botao: "Pausei pra revisar", depois: "Pause na Shopee e revise o anúncio, o preço e a oferta; quando religar, marque \"Despausei\"." };
     if (av.chave === "subir-meta") return { k: "ajuste", botao: `Subi a meta pra ${um(av.novaMeta)}`, ajuste: { orcamento: vals.orcamento, meta: av.novaMeta, motivo: "subi a meta: ROAS abaixo do equilíbrio no mínimo diário" }, depois: DEPOIS_AJ };
+    if (av.chave === "meta-travou" && av.novaMeta) return { k: "ajuste", botao: `Baixei a meta pra ${um(av.novaMeta)}`, ajuste: { orcamento: vals.orcamento, meta: av.novaMeta, motivo: "a meta travou a entrega: voltei pela média real de antes" }, depois: DEPOIS_AJ };
     if (av.chave === "meta-alta") return { k: "ajuste", botao: `Baixei a meta pra ${um(av.novaMeta)}`, ajuste: { orcamento: vals.orcamento, meta: av.novaMeta, motivo: "baixei a meta: a Shopee gastou pouco" }, depois: DEPOIS_AJ };
     if (av.avisoMeta) return { k: "ajuste", botao: `Registrar ajuste: meta ${um(av.avisoMeta.sugerida)}`, ajuste: { orcamento: vals.orcamento, meta: av.avisoMeta.sugerida, motivo: "meta alta pra começar (equilíbrio × 1,3)" }, depois: DEPOIS_AJ };
     if (PAUSAR.has(av.chave)) return { k: "encerrar", botao: "Pausei — encerrar período", depois: "Depois de pausar na Shopee: encerre o período aqui (o histórico fica guardado)." };

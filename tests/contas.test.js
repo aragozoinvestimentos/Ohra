@@ -2852,3 +2852,31 @@ describe("robô do Telegram — etapa 3", () => {
     expect(barra(0.62)).toBe("▰▰▰▰▰▰▱▱▱▱");
   });
 });
+
+describe("Ads: a meta travou a entrega (15/12/2026, Kit Presépio)", () => {
+  // Automático de 20/11 a 09/12 (R$ 15/dia, gastava tudo e vendia), meta 6,7 em 10/12;
+  // depois a Shopee gastou ~R$ 2/dia.
+  const hist = [];
+  for (let d = 0; d <= 18; d++) {
+    const ate = new Date(Date.UTC(2026, 10, 20 + d)).toISOString().slice(0, 10);
+    hist.push({ ate, gasto: 15 * (d + 1), cliques: 10 * (d + 1), vendas: 2 * (d + 1) });
+  }
+  const g9 = hist.at(-1);
+  for (let d = 1; d <= 4; d++) {
+    const ate = new Date(Date.UTC(2026, 11, 9 + d)).toISOString().slice(0, 10);
+    hist.push({ ate, gasto: g9.gasto + 2 * d, cliques: g9.cliques + d, vendas: g9.vendas });
+  }
+  const per = (ajustes) => ({ id: "p1", inicio: "2026-11-20", tipo: "auto", orcamento_diario: 15, meta_roas: null, ajustes, parcial: { ...hist.at(-1), historico: hist.slice(0, -1) } });
+  it("saiu do automático pra 6,7 e gastou 13% → volta pela média real de antes, sem esperar o 7º dia", () => {
+    const av = avaliarAds({ preco: 39.9, lucro: 12, periodos: [per([{ data: "2026-12-10", orcamento: 15, meta: 6.7 }])], hoje: "2026-12-14" });
+    expect(av.chave).toBe("meta-travou");
+    expect(av.travou.metaAntes).toBe(null);
+    // média real dos 14 dias antes (só pagos), ~2 vendas × 39,90 ÷ R$ 15/dia ≈ 5,2–5,3 (pra baixo)
+    expect(av.novaMeta).toBe(5.2);
+    expect(av.titulo).toMatch(/baixe a meta de 6,7 pra 5,2/);
+  });
+  it("só 2 dias inteiros depois da mudança → ainda espera", () => {
+    const av = avaliarAds({ preco: 39.9, lucro: 12, periodos: [per([{ data: "2026-12-11", orcamento: 15, meta: 6.7 }])], hoje: "2026-12-14" });
+    expect(av.chave).not.toBe("meta-travou");
+  });
+});

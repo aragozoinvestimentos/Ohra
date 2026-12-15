@@ -809,8 +809,26 @@ export function estadoRampa(rampa, registros, regras, ctx, hoje) {
   const revisarPorLancamento = !adsAprendendo && i === 0 && dias >= regras.revisarDias && vendasDesde < regras.vendas / 2;
   const vendasDepoisTeste = teste.ate ? semanas.filter((s) => s.data > teste.ate).reduce((t, s) => t + vendasParaDecisao(s), 0) : 0;
   const revisarPorTeste = teste.resultado?.chave === "revisar" && vendasDepoisTeste === 0;
+  // O "Revisar anúncio" pelo funil espera o Ads (15/12/2026, Kit Presépio:
+  // a meta nova travou a entrega e o app culpava a foto): mexeu no Ads (ligou,
+  // orçamento, meta, volta) há menos de 7 dias → o aviso do funil fica em
+  // espera ("pode ser efeito do Ads, confira depois").
+  let funilEspera = null;
+  if (ctx.adsAtivo) {
+    const a = ctx.adsAtivo;
+    const ds = [String(a.inicio || "").slice(0, 10), ...(Array.isArray(a.ajustes) ? a.ajustes.filter((x) => x && x.tipo !== "pausa" && x.tipo !== "revisei").map((x) => String(x.data || "").slice(0, 10)) : [])].filter((d) => d && d <= hoje).sort();
+    const ult = ds[ds.length - 1];
+    const espera = num(regras.adsMexeuDias ?? 7);
+    if (ult && diasEntre(ult, hoje) < espera) {
+      const ateD = new Date(`${ult}T12:00:00`);
+      ateD.setDate(ateD.getDate() + espera);
+      funilEspera = { data: ult, ate: ateD.toISOString().slice(0, 10) };
+    }
+  }
+  const anuncioFunil = funilEspera ? diagnosticoAnuncio({ funil }) : null;
+  const anuncioEspera = anuncioFunil ? { ...anuncioFunil, ...funilEspera } : null;
   const anuncio = diagnosticoAnuncio({
-    funil,
+    funil: funilEspera ? null : funil,
     teste: revisarPorTeste ? teste : null,
     roas: revisarPorAds ? { roas: roasDe(adsForaTeste[1]), roasMin } : null,
     lancamento: revisarPorLancamento ? { dias, vendas: vendasDesde } : null,
@@ -891,7 +909,7 @@ export function estadoRampa(rampa, registros, regras, ctx, hoje) {
   const alvoMudou = num(ctx.alvo) > 0 ? alvoMudouDaRampa(degraus, alvo, rampa.checklist) : null;
 
   return {
-    alvoMudou, adsMexeu,
+    alvoMudou, adsMexeu, anuncioEspera,
     degraus, i, preco, alvo, proximo, fase, acimaAtivo, noAlvo, teste, acima, diasRampa,
     lucroAtual, lucroAlvo: lucroEm(alvo), lucroProximo: lucroEm(proximo), lucroEm,
     zero: ctx.lucroEm ? precoComLucro(0, alvo) : ctx.canal ? zeroAZero(ctx.canal, ctx.custo, ctx.peso, ctx.cfg) : null,

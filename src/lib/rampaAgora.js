@@ -138,6 +138,8 @@ export function sinaisDaRampa(e) {
     if (f.status === "sem-dados") out.push({ chave: "funil", titulo: "Funil do anúncio", texto: "sem dados — importe o Desempenho na Análise", estado: "espera" });
     else if (f.status === "coletando")
       out.push({ chave: "funil", titulo: "Funil do anúncio", texto: `coletando — faltam ${[f.faltamDias ? `${f.faltamDias} dia${f.faltamDias > 1 ? "s" : ""}` : "", f.faltamSemanas ? `${f.faltamSemanas} semana${f.faltamSemanas > 1 ? "s" : ""} com impressões` : ""].filter(Boolean).join(" e ")}`, estado: "espera" });
+    else if (f.diagnostico && f.diagnostico.chave !== "ok" && e.anuncioEspera)
+      out.push({ chave: "funil", titulo: "Funil do anúncio", texto: `${f.diagnostico.titulo}${f.ctr != null ? ` · CTR ${pct(f.ctr)}` : ""} — em espera: o Ads mudou em ${dm(e.anuncioEspera.data)}, pode ser efeito do Ads; confira depois de ${dm(e.anuncioEspera.ate)}`, estado: "espera" });
     else if (f.diagnostico && f.diagnostico.chave !== "ok")
       out.push({ chave: "funil", titulo: "Funil do anúncio", texto: `${f.diagnostico.titulo}${f.ctr != null ? ` · CTR ${pct(f.ctr)}` : ""}`, estado: "ruim" });
     else out.push({ chave: "funil", titulo: "Funil do anúncio", texto: `ok${f.ctr != null ? ` · CTR ${pct(f.ctr)}` : ""}${f.conversao != null ? ` · conversão ${pct(f.conversao)}` : ""}`, estado: "ok" });

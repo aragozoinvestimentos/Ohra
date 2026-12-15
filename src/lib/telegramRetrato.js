@@ -23,7 +23,7 @@ const txt = (v) => (typeof v === "string" ? v : "");
 // Rotina que o robô manda sozinho (etapa 2, 13/12/2026): avisos do Início por prefixo do id.
 // Os de Ads com "voltar ao que era" ganham o botão "Voltei" (grava o ajuste no período).
 export const PREFIXOS_ROTINA = ["ads|recarregar", "farm-manut|", "estoque|contagem|", "meta|reta|", "ads7|", "ads-desativar|"];
-export const ehRotina = (id) => PREFIXOS_ROTINA.some((x) => String(id).startsWith(x)) || /^ads\|.+\|voltar-(efeito|juntos)\|/.test(String(id));
+export const ehRotina = (id) => PREFIXOS_ROTINA.some((x) => String(id).startsWith(x)) || /^ads\|.+\|(voltar-(efeito|juntos)|meta-travou)\|/.test(String(id));
 const diasEntre = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
 // arquivo sem subir: só avisa depois de 2 dias (pedido do Gustavo — ele sobe toda noite)
 export const DIAS_ARQUIVO = 2;
@@ -96,11 +96,13 @@ export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja
   const voltarDe = new Map();
   for (const l of [...(linhasAds?.linhas || []), ...(linhasAds?.lojaLinha ? [linhasAds.lojaLinha] : [])]) {
     const av = l.av;
+    if (av?.chave === "meta-travou" && av.ativo?.id && av.novaMeta)
+      voltarDe.set(l.chave, { periodoId: av.ativo.id, orcamento: null, meta: av.novaMeta, motivo: "a meta travou a entrega: voltei pela média real de antes" });
     if (av?.chave === "voltar-efeito" && av.ativo?.id && (av.novoOrcamento || av.novaMeta))
       voltarDe.set(l.chave, { periodoId: av.ativo.id, orcamento: av.novoOrcamento || null, meta: av.novaMeta || null, motivo: av.juntos ? "voltei o Ads: o suspeito da piora depois da subida junta" : "voltei ao que era: piorou depois do ajuste" });
   }
   const adsDoAviso = (id) => {
-    const m = String(id).match(/^ads\|(.+)\|voltar-(efeito|juntos)\|/);
+    const m = String(id).match(/^ads\|(.+)\|(?:voltar-(?:efeito|juntos)|meta-travou)\|/);
     return m ? voltarDe.get(m[1]) || null : null;
   };
   const aviso = (p) => ({ k: chaveCurta(p.id), id: String(p.id), grupo: p.grupo || null, titulo: txt(p.titulo), texto: txt(p.texto).slice(0, 400), ads: adsDoAviso(p.id), de: assinatura(p, nomesSede) });
