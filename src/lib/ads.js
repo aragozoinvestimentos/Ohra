@@ -862,8 +862,11 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
       const vShopee = Math.max(num(ativo.parcialShopee?.vendas), vendasTot);
       const roasS = (vShopee * preco) / gastoA;
       if (minimo && roasA >= minimo) {
-        const novaMeta = Math.max(Math.floor(roasS * 10) / 10, Math.ceil(minimo * 10) / 10);
-        return sitA("virar-meta", "oportunidade", `Hoje é o 7º dia: trocar pra meta de ROAS ${um(novaMeta)}`, `Fim dos ${regras.aprendizadoDias} dias no automático: a Shopee mostra ROAS ${um(roasS)}${Math.abs(roasS - roasA) >= 0.05 ? ` (só pagos: ${um(roasA)})` : ""} — ${textoRetorno(retornoAds(roasA, empate))}. Na Shopee: editar a campanha → GMV Max – Meta de ROAS → ${um(novaMeta)}, mantendo o orçamento. Ou encerre, se preferir seguir no orgânico.`, { numeros, novaMeta, roasAuto: roasA, roasShopee: roasS, seteDias: true });
+        // Meta = o ROAS REAL (só pagos) — 15/12/2026, Gustavo: o da Shopee conta
+        // não pagos/cancelados e sai mais alto; meta acima do que bate trava a
+        // entrega (Kit Presépio). Sem +20% de antecipação: sobe depois, com prova.
+        const novaMeta = Math.max(Math.floor(Math.min(roasS, roasA) * 10) / 10, Math.ceil(minimo * 10) / 10);
+        return sitA("virar-meta", "oportunidade", `Hoje é o 7º dia: trocar pra meta de ROAS ${um(novaMeta)}`, `Fim dos ${regras.aprendizadoDias} dias no automático: ROAS real (só pedidos pagos) ${um(roasA)}${Math.abs(roasS - roasA) >= 0.05 ? ` — a Shopee mostra ${um(roasS)}, porque conta também não pagos` : ""} — ${textoRetorno(retornoAds(roasA, empate))}. Na Shopee: editar a campanha → GMV Max – Meta de ROAS → ${um(novaMeta)} (o que bate de verdade, sem subir: meta acima disso trava a entrega), mantendo o orçamento. Se em 7 dias bater a meta e gastar o orçamento, o app manda subir 20%. Ou encerre, se preferir seguir no orgânico.`, { numeros, novaMeta, roasAuto: roasA, roasShopee: roasS, seteDias: true });
       }
       return sitA("abaixo-minimo", "atencao", "Hoje é o 7º dia: não se pagou — pause e revise", `No automático o ROAS ficou ${um(roasA)} (só pagos), abaixo do mínimo ${um(minimo)}: o Ads deu prejuízo. Pelo método do Luan, não continue investindo — pause e revise o anúncio, o preço e a oferta antes de ligar de novo.`, { numeros, roasAuto: roasA, roasShopee: roasS, seteDias: true });
     }

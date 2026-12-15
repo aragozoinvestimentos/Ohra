@@ -2880,3 +2880,12 @@ describe("Ads: a meta travou a entrega (15/12/2026, Kit Presépio)", () => {
     expect(av.chave).not.toBe("meta-travou");
   });
 });
+
+describe("Ads: meta do 7º dia pelo ROAS real (15/12/2026)", () => {
+  it("Shopee 6,7 × só pagos 5,2 → meta 5,2", () => {
+    const p = { id: "a", inicio: "2026-12-01", tipo: "auto", orcamento_diario: 15, meta_roas: null, ajustes: [], parcial: { ate: "2026-12-07", gasto: 105, cliques: 80, vendas: 13.7 }, parcialShopee: { ate: "2026-12-07", gasto: 105, cliques: 80, vendas: 17.6 } };
+    const av = avaliarAds({ preco: 39.9, lucro: 12, periodos: [p], hoje: "2026-12-08" });
+    expect(av.chave).toBe("virar-meta");
+    expect(av.novaMeta).toBe(5.2);
+  });
+});

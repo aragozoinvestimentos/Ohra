@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-15", texto: "Ads: no 7º dia do lance automático a meta sugerida é o ROAS REAL (só pedidos pagos), não o da Shopee (que conta não pagos e sai mais alto) — sem +20% de antecipação: subir só depois de 7 dias, se bater a meta e gastar o orçamento." },
   { data: "2026-12-15", texto: "Ads: \"a meta travou a entrega\" — subiu a meta (ou saiu do automático) e em 3 dias inteiros a Shopee gastou menos de 30% do orçamento: o app não espera o 7º dia e manda baixar a meta pra média REAL (só pagos) dos 14 dias antes (nunca abaixo do mínimo), com o botão \"Baixei a meta\" (Ads, Início e Telegram). E o \"Revisar anúncio\" do funil da Rampa fica em espera por 7 dias depois de mexer no Ads (pode ser efeito do Ads)." },
   { data: "2026-12-14", texto: "App mais leve: o retrato do robô do Telegram não é mais montado a cada mudança do Início — urgente/rotina novo vai em ~2 s, o resto no máximo a cada 5 min, só com a aba visível e quando o navegador está parado (o app sempre vem primeiro)." },
   { data: "2026-12-14", texto: "Expedição: ao subir um PDF novo, as etiquetas de pedidos que já foram impressos e ainda não saíram (estão nas Guardadas) ficam numa seção à parte, \"Já impressas — pedido ainda não saiu\", e não entram no PDF novo — só se marcar \"imprimir de novo também\". O botão mostra quantas vão sair." },

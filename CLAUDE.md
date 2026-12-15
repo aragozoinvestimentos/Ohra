@@ -672,7 +672,7 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 
 - `avaliarAds` (antes da espera de 7 dias depois do ajuste): o último ajuste SUBIU a meta (ou saiu do automático — `estadoAntesDe` sem meta antes) e, em `travouDias` (3) dias INTEIROS depois (pelos envios do CSV, `usoDoOrcamento` desde o ajuste), a Shopee gastou < `travouUso` (30%) do orçamento/dia → situação `meta-travou` (atenção): meta nova = ROAS REAL (só pagos, `acumuladoAntesDe` dos 14 dias antes do ajuste) pra baixo, nunca acima da meta de antes nem abaixo do mínimo; sem média = volta à meta de antes / ao automático (`voltarAuto`). Botão "Baixei a meta pra X" (AdsCrescimento), Início `ads|<chave>|meta-travou|<data>`, Telegram (rotina + botão Voltei com a meta). Ideia do Gustavo: voltar pela média que batia de verdade.
 - Rampa: com o Ads mudado (início ou ajuste, menos pausa/revisei) há < `adsMexeuDias` (7) dias, o "Revisar anúncio" do FUNIL não vira sugestão — `est.anuncioEspera` e a linha "Funil do anúncio … em espera: pode ser efeito do Ads" no "O que o app está olhando". Teste/ROAS/lançamento continuam.
-- Pendente (Gustavo deixou pra depois): avisar quando a meta escolhida passa da média real/sobe de uma vez (subir aos poucos).
+- **Meta do 7º dia = ROAS real** (mesmo dia, aprovado): `virar-meta` sugere o MENOR entre o ROAS da Shopee e o só pagos, pra baixo, ≥ mínimo — sem +20% de antecipação (Gustavo perguntou; decidido: entra no que bate e sobe pela régua dos 7 dias, uma mudança por vez). Aviso separado de "meta acima da média" NÃO feito (o meta-travou já pega).
 
 ## Dinheiro → Resumo (06/11/2026, aprovado pela prévia "Dinheiro — Resumo", sem SQL) — vale sobre a "Caixinha Insumos"
 
