@@ -42,7 +42,7 @@ export const REGRAS_PADRAO = {
   sazonalRitmoMin: 1, // pedidos por dia pra seguir o cronograma
   sazonalQuedaVolta: 0.5, // ritmo caiu mais que isso vs o degrau anterior = voltar
   sazonalAcimaDias: 7, // no alvo, vendendo muito: teste de +5% por 7 dias
-  sazonalCorteDias: 7, // corte da entrega: dias antes da data (Ads pausa; teste acima tem que acabar antes)
+  sazonalCorteDias: 9, // corte da entrega: dias antes da data (Ads pausa; teste acima tem que acabar antes)
   entressafraEspera: 3, // dias depois da data antes de começar a descer
   entressafraPasso: 0.08, // cada descida
   entressafraQueda: 0.5, // desce com lucro/semana < 50% do patamar da temporada por 2 semanas
@@ -767,7 +767,7 @@ export function estadoRampa(rampa, registros, regras, ctx, hoje) {
       // o teste de 7 dias termine antes do corte da entrega.
       if (sazonal && (sazonal.fase === "subindo" || sazonal.fase === "pico")) {
         const r = num(sazonal.ritmo);
-        const folga = num(sazonal.diasAteEvento) - num(regras.sazonalCorteDias || 7) - diasAcima;
+        const folga = num(sazonal.diasAteEvento) - num(regras.sazonalCorteDias || 9) - diasAcima;
         const vendendoMuito = r >= 2 * num(regras.sazonalRitmoMin) && dias >= num(regras.ritmoDiasSazonal) && ruins7 === 0;
         acima = {
           ...acima,

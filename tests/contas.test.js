@@ -2922,3 +2922,14 @@ describe("Atacado pela referência (17/12/2026)", () => {
     expect(c.faixas[1]).toMatchObject({ min: 50, pedida: 0.15, fecha: 0.3 });
   });
 });
+
+import { faseAdsSazonal as faseSaz, REGRAS_ADS as RA } from "../src/lib/ads.js";
+describe("Ads de época: corte 9 dias antes (17/12/2026)", () => {
+  const sz = { tipo: "epoca", fase: "pico", nome: "Natal", evento: "2026-12-25", limite: "2026-11-04" };
+  it("Natal pausa em 16/12", () => {
+    expect(RA.corteDias).toBe(9);
+    expect(faseSaz(sz, "2026-12-15").fase).toBe("alavancar");
+    expect(faseSaz(sz, "2026-12-16").fase).toBe("corte");
+    expect(faseSaz(sz, "2026-12-15").datas.corte).toBe("2026-12-16");
+  });
+});

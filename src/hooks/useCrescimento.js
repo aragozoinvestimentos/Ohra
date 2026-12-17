@@ -971,6 +971,19 @@ function useCalculoCrescimento() {
     const sazonal = [];
     for (const l of linhasA) {
       const z = l.sazonal;
+      // Aviso antes da pausa (17/12/2026): Ads ligado e o corte chega em até N dias.
+      if (z && ["ajustar", "alavancar"].includes(z.fase) && z.datas?.corte && l.av?.ativo) {
+        const faltam = Math.round((new Date(`${z.datas.corte}T12:00:00`) - new Date(`${hoje}T12:00:00`)) / 86400000);
+        if (faltam >= 0 && faltam <= num(regrasA.avisoCorteDias ?? 2)) {
+          const dmC = `${z.datas.corte.slice(8, 10)}/${z.datas.corte.slice(5, 7)}`;
+          sazonal.push({
+            chave: l.chave,
+            item: l.item,
+            canal: l.canal,
+            aviso: { id: `pre-corte|${z.datas.corte}`, grupo: "rotina", titulo: `pausar o Ads de ${z.nome} ${faltam === 0 ? "hoje" : `em ${faltam} ${faltam === 1 ? "dia" : "dias"}`} (${dmC})`, texto: `A partir de ${dmC} a entrega não chega mais a tempo de ${z.nome}: pause entre 22h e meia-noite.` },
+          });
+        }
+      }
       if (!z || !z.inicio || !["aquecer", "ajustar", "alavancar", "corte"].includes(z.fase)) continue;
       const d = (new Date(`${hoje}T12:00:00`) - new Date(`${z.inicio}T12:00:00`)) / 86400000;
       if (d < 0 || d > 6) continue;

@@ -22,7 +22,7 @@ const txt = (v) => (typeof v === "string" ? v : "");
 
 // Rotina que o robô manda sozinho (etapa 2, 13/12/2026): avisos do Início por prefixo do id.
 // Os de Ads com "voltar ao que era" ganham o botão "Voltei" (grava o ajuste no período).
-export const PREFIXOS_ROTINA = ["ads|recarregar", "farm-manut|", "estoque|contagem|", "meta|reta|", "ads7|", "ads-desativar|"];
+export const PREFIXOS_ROTINA = ["ads|recarregar", "farm-manut|", "estoque|contagem|", "meta|reta|", "ads7|", "ads-desativar|", "ads-saz|"];
 export const ehRotina = (id) => PREFIXOS_ROTINA.some((x) => String(id).startsWith(x)) || /^ads\|.+\|(voltar-(efeito|juntos)|meta-travou)\|/.test(String(id));
 const diasEntre = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
 // arquivo sem subir: só avisa depois de 2 dias (pedido do Gustavo — ele sobe toda noite)

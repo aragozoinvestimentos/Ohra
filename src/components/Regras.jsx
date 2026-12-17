@@ -65,7 +65,7 @@ function resumos(cfg) {
     cupons: cup.length ? `${cup.reduce((s, l) => s + l.length, 0)} faixa(s) em ${cup.length} canal(is)` : "nenhum cupom ativo",
     escada: `desconto máximo ${pc(cfg.descontoMax ?? ESCADA_PADRAO.descontoMax)}`,
     rampa: `passo ${pc(rr.passo)} · ${rr.semVendaDias} dias sem venda · lucro fica ≥ ${pc(rr.lucroFica)}`,
-    ads: `aumento ${pc(ra.aumento)} · máx. ${pc(ra.aumentoMax)}`,
+    ads: `aumento ${pc(ra.aumento)} · máx. ${pc(ra.aumentoMax)} · época: pausa ${ra.corteDias} dias antes`,
     estoque: `AX ${es.AX} · AY ${es.AY} · BX ${es.BX} dias + folga ${es.folgaFila}`,
     afiliados: `mínimo da Shopee ${pc(minimoAfiliado(cfg))} · afiliado leva no máx. metade do lucro`,
     rendimento: (() => {
@@ -121,7 +121,7 @@ export default function Regras({ onToast }) {
         {loja && <RegrasPortoes regras={regrasDaLoja(cfg)} loja={loja} atualizar={atualizar} onToast={onToast} />}
       </Secao>
       <Secao titulo="Ads" resumo={rs.ads} onde="Vender mais → Ads (o teto por faixas fica no KPI Teto de Ads → ver tabela)">
-        <RegraAds cfg={cfg} onSalvar={(aumento) => salvarChave({ ads: { ...(cfg.ads || {}), aumento } }, "Regras do Ads salvas pra loja")} />
+        <RegraAds cfg={cfg} onSalvar={(campos) => salvarChave({ ads: { ...(cfg.ads || {}), ...campos } }, "Regras do Ads salvas pra loja")} />
       </Secao>
       <Secao titulo="Afiliados" resumo={rs.afiliados} onde="Vender mais → Afiliados" ajuda="Comissão mínima que a plataforma aceita (a Shopee: 4% na maioria das categorias — confira no painel quando for configurar). Produto que não aguenta esse mínimo com metade do lucro aparece como “não compensa”.">
         <RegraAfiliados cfg={cfg} onSalvar={(afiliados) => salvarChave({ afiliados }, "Regra de afiliados salva")} />
@@ -162,6 +162,7 @@ function RegraEscada({ cfg, onSalvar }) {
 function RegraAds({ cfg, onSalvar }) {
   const ra = regrasAds(cfg);
   const [v, setV] = useState(String(Math.round(ra.aumento * 100)));
+  const [corte, setCorte] = useState(String(ra.corteDias));
   return (
     <div className="grid-auto">
       <div className="field">
@@ -169,8 +170,12 @@ function RegraAds({ cfg, onSalvar }) {
         <input type="number" min="1" max="100" value={v} onChange={(e) => setV(e.target.value)} />
       </div>
       <div className="field">
+        <label>Produto de época: pausar o Ads quantos dias antes da data</label>
+        <input type="number" min="1" max="30" value={corte} onChange={(e) => setCorte(e.target.value)} />
+      </div>
+      <div className="field">
         <label>&nbsp;</label>
-        <button type="button" className="btn primary" onClick={() => onSalvar(num(v) / 100)}>Salvar</button>
+        <button type="button" className="btn primary" onClick={() => onSalvar({ aumento: num(v) / 100, corteDias: Math.max(1, Math.round(num(corte)) || 9) })}>Salvar</button>
       </div>
       <p className="muted-cel">Retorno ≥ 2× sobe até {Math.round(ra.aumentoMax * 100)}%. Abaixo do equilíbrio volta 1 degrau no orçamento. Decisão 1× por semana.</p>
     </div>

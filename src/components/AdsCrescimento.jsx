@@ -460,7 +460,7 @@ export default function AdsCrescimento({ linhasAds, adsH, regrasA, regras, hoje,
                 <br />• <b>Loja inteira · GMV Max da Loja</b> (linha fixa no topo): produtos reserva, meta 30 e orçamento ilimitado — o app compara o ROAS com o equilíbrio da loja.
                 <br />• <b>Anúncio com vários itens</b> = uma linha só: equilíbrio pelo mix de vendas das opções (sem vendas, pela opção mais exigente).
                 <br />• Sem Ads: o app diz se vale impulsionar, se o anúncio precisa ser arrumado antes ou se o Ads não se paga neste preço.
-                <br />• <b>Produto “só na época de…”</b>: Aquecer (45 dias antes da data-limite, R$ 10/dia) → Ajustar (21 dias antes) → Alavancar (da data-limite em diante: a cada 3 dias pelo andamento, aumento até 30%, só com lucro) → Corte (7 dias antes da data: pausar). A régua do ROAS é o equilíbrio, como nos outros produtos.
+                <br />• <b>Produto “só na época de…”</b>: Aquecer (45 dias antes da data-limite, R$ 10/dia) → Ajustar (21 dias antes) → Alavancar (da data-limite em diante: a cada 3 dias pelo andamento, aumento até 30%, só com lucro) → Corte (9 dias antes da data — editável em Configuração → Regras → Ads: pausar; aviso 2 dias antes). A régua do ROAS é o equilíbrio, como nos outros produtos.
                 <br />• <b>Teto da loja</b>: por mês (do dia 1º ao último dia; virou o mês, zera) — tabela progressiva pelo faturamento (o maior entre o mês anterior e o ritmo deste mês; cada % vale só pro pedaço da faixa) e nunca mais que metade do lucro do período.
               </>
             }
