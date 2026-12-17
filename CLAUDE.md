@@ -672,6 +672,7 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 ## Corte do Ads de época = 9 dias antes (17/12/2026, combinado com o Gustavo, sem SQL)
 
 - `REGRAS_ADS.corteDias` 7 → **9** (Natal: pausa em 16/12 — comprou até o dia 16, chega até o 23; o cliente quer em mãos no 24); editável em Configuração → Regras → Ads ("Produto de época: pausar o Ads quantos dias antes da data", `config_escada.ads.corteDias`). Rampa sazonal: `sazonalCorteDias` 9 (o teste acima tem que acabar antes do corte).
+- **Lembrete de fase só com Ads próprio** (17/12/2026, a tela de Vender mais → Hoje enchia de "Ads Natal — Corte" em produtos que só vendem pela GMV Max da Loja): o loop de `linhasAds.sazonal` (useCrescimento) só lembra Ajustar/Alavancar com período LIGADO (`l.av.ativo`; anúncio com vários itens = um Ads só); Corte não vira lembrete (o cartão `pausar-corte` já diz); Aquecer só pro CAMPEÃO sem Ads ligado e sem "não usar Ads por enquanto". `avaliarAds`: `ligar-sazonal` não vale pra `reserva` (fica na GMV Max).
 - Aviso antes da pausa (`avisoCorteDias` 2): `useCrescimento` → `linhasAds.sazonal` ganha `pre-corte|<data>` quando o Ads está ligado e o corte chega em ≤ 2 dias ("pausar o Ads de Natal em N dias (dd/mm)" — pause entre 22h e meia-noite) → Início `ads-saz|…` (rotina) e Telegram (`ads-saz|` em `PREFIXOS_ROTINA`).
 
 ## A meta travou a entrega + funil espera o Ads (15/12/2026, Kit Presépio, aprovado pelo Gustavo, sem SQL)

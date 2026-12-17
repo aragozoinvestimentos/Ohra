@@ -984,7 +984,15 @@ function useCalculoCrescimento() {
           });
         }
       }
-      if (!z || !z.inicio || !["aquecer", "ajustar", "alavancar", "corte"].includes(z.fase)) continue;
+      // Lembrete de fase só pra anúncio com Ads PRÓPRIO (17/12/2026, Gustavo: o resto
+      // vende pela GMV Max da Loja, que não dá pra controlar por produto). Corte não
+      // repete — o cartão "Corte: pausar o Ads" já diz. Aquecer (= ligar o Ads) só
+      // pro campeão, sem Ads ligado e sem "não usar Ads por enquanto".
+      if (!z || !z.inicio || !["aquecer", "ajustar", "alavancar"].includes(z.fase)) continue;
+      if (z.fase === "aquecer") {
+        if (l.av?.ativo || l.classe?.classe !== "campeao") continue;
+        if ((lembretesH.lembretes || []).some((x) => x.chave === `ads-nao|${l.chave}`)) continue;
+      } else if (!l.av?.ativo) continue;
       const d = (new Date(`${hoje}T12:00:00`) - new Date(`${z.inicio}T12:00:00`)) / 86400000;
       if (d < 0 || d > 6) continue;
       const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");

@@ -1131,7 +1131,8 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
     if (r.resultado && r.resultado.chave !== "valeu")
       return sit("aguardar", "info", "Último período não se pagou", `${dm(ultimoFechado.inicio)}–${dm(ultimoFechado.fim)}: ROAS ${r.roas != null ? um(r.roas) : "—"} (${r.resultado.texto}). Tente de novo a partir de ${dm(somarDiasIso(ultimoFechado.fim, regras.diasTentarDeNovo))} ou antes, se mudar preço, fotos ou avaliações.`, { ultimo: r });
   }
-  if (naTemporada)
+  // Reserva fica na GMV Max da Loja também na temporada (17/12/2026): ligar Ads de época só pro campeão.
+  if (naTemporada && classe?.classe !== "reserva")
     return sit("ligar-sazonal", "oportunidade", `${sazonal.titulo}: ligar o Ads`, `${sazonal.nome}: ${sazonal.texto} Comece no lance automático com ${moeda(regras.minDiario)}/dia (ROAS mínimo ${um(minimo)}${reguas?.ideal ? ` · ideal ${um(reguas.ideal)}` : ""}).`);
   const ult2 = ss.slice(-2);
   const organicas = ult2.length ? ult2.reduce((t, s) => t + Math.max(0, vendasParaDecisao(s) - num(s.ads_vendas)), 0) / ult2.length : 0;
