@@ -72,7 +72,7 @@ function resumos(cfg) {
       const rf = regrasRendimento(cfg);
       return `bom a partir de ${reais(rf.faturado[1])}/impressora · ${reais(rf.lucroHora[1])}/hora`;
     })(),
-    atacado: at.faixas.map((f) => `${f.min}+ ${String(f.mult).replace(".", ",")}×`).join(" · "),
+    atacado: at.faixas.map((f) => `${f.min}+ pedida −${Math.round(f.pedida * 100)}%`).join(" · "),
   };
 }
 
@@ -225,7 +225,7 @@ function ResumoAtacado({ cfg }) {
   return (
     <div>
       <p>
-        Faixas: {a.faixas.map((f) => `${f.min}+ peças = ${String(f.mult).replace(".", ",")}× o custo`).join(" · ")}. Arte por pedido R$ {a.arte.toFixed(2).replace(".", ",")}, personalização R$ {a.porPeca.toFixed(2).replace(".", ",")} por peça
+        Faixas: {a.faixas.map((f) => `${f.min}+ peças: pedida −${Math.round(f.pedida * 100)}% · fecha até −${Math.round(f.fecha * 100)}%`).join(" · ")} sobre o seu melhor preço por peça anunciado. Trabalho {String(a.minPeca).replace(".", ",")} min/peça a R$ {a.horaValor.toFixed(2).replace(".", ",")}/h · lucro mínimo {Math.round(a.lucroMinPct * 100)}% do custo. Arte por pedido R$ {a.arte.toFixed(2).replace(".", ",")}, personalização R$ {a.porPeca.toFixed(2).replace(".", ",")} por peça
         {a.isentarArte ? `, arte isenta a partir de ${a.isentarArteMin} peças` : ""}.
       </p>
       <button type="button" className="btn btn-mini" onClick={() => irParaAba("orcamento")}>Editar em Orçamento e atacado →</button>

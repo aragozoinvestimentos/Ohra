@@ -2801,7 +2801,7 @@ describe("robô do Telegram — etapa 2", () => {
   });
 });
 
-import { linhasDoPedido, chaveCurto, etiquetaDaGuardada } from "../src/lib/etiquetas.js";
+import { chaveCurto } from "../src/lib/etiquetas.js";
 describe("etiqueta: cor do kit nunca troca", () => {
   const itens = [{ id: "k:1", nome: "Kit Completo de Natal", sku: "KCN", pecas: 3 }];
   const cores = () => [{ nome: "Verde", sufixo: "VD" }, { nome: "Vermelho", sufixo: "VM" }];
@@ -2887,5 +2887,38 @@ describe("Ads: meta do 7º dia pelo ROAS real (15/12/2026)", () => {
     const av = avaliarAds({ preco: 39.9, lucro: 12, periodos: [p], hoje: "2026-12-08" });
     expect(av.chave).toBe("virar-meta");
     expect(av.novaMeta).toBe(5.2);
+  });
+});
+
+import { configAtacado as cfgAt, orcarPedido as orcar, arredBaixo, arredCima, melhorOpcao } from "../src/lib/vendaDireta.js";
+describe("Atacado pela referência (17/12/2026)", () => {
+  it("arredondamento obrigatório", () => {
+    expect(arredBaixo(354)).toBe(350);
+    expect(arredCima(291)).toBe(300);
+    expect(arredBaixo(87)).toBe(85);
+    expect(arredCima(214)).toBe(220);
+  });
+  it("melhor opção = menor preço por peça", () => {
+    const m = melhorOpcao([{ nome: "1 un.", pecas: 1, preco: 11, lucro: 4 }, { nome: "3 un.", pecas: 3, preco: 25, lucro: 8.8 }]);
+    expect(m.nome).toBe("3 un.");
+    expect(m.porPeca).toBeCloseTo(8.333, 2);
+  });
+  it("50 chaveiros: pedida 350, fecha até 300, piso pelo custo + trabalho", () => {
+    const cfgA = cfgAt({});
+    const linhas = [{ id: "p:1", custo: 1.9, qtd: 50, pecasUn: 1, ref: (25 / 3) * 50, lucroAnuncio: (8.8 / 3) * 50 }];
+    const o = orcar({ linhas, cfgA, totalPct: 0 });
+    expect(o.atacado.referencia).toBeCloseTo(416.67, 1);
+    expect(o.atacado.pedida).toBe(350);
+    expect(o.atacado.fecha).toBe(300);
+    expect(o.trabalho).toBe(25);
+    expect(o.atacado.piso).toBe(220); // (95×2 + 25) = 215 → 220
+    expect(o.lucro).toBeCloseTo(350 - 95 - 25, 2);
+    expect(o.perdeProAnuncio).toBe(false);
+    const baixo = orcar({ linhas, cfgA, totalPct: 0, precoPecas: 200 });
+    expect(baixo.abaixoPiso).toBe(true);
+  });
+  it("faixa antiga (mult) ganha os descontos padrão", () => {
+    const c = cfgAt({ atacado: { faixas: [{ min: 10, mult: 2 }, { min: 50, mult: 1.8 }] } });
+    expect(c.faixas[1]).toMatchObject({ min: 50, pedida: 0.15, fecha: 0.3 });
   });
 });
