@@ -52,7 +52,7 @@ const ABAS = [
   { k: "custo", rot: "Custo" },
   { k: "acoes", rot: "Ações" },
 ];
-const ABAS_GRUPO = ["resumo", "vendas", "rampa", "ads", "anuncio", "acoes"];
+const ABAS_GRUPO = ["resumo", "vendas", "preco", "rampa", "ads", "anuncio", "custo", "acoes"];
 const PERIODOS = [
   { d: 7, rot: "7 dias" },
   { d: 30, rot: "30 dias" },
@@ -263,11 +263,11 @@ export default function PainelAnuncio({ onToast }) {
 
       {abaV === "resumo" && <AbaResumo l={l} v={v} vAnt={vAnt} adsJ={adsJ} pedP={pedP} de={de} hoje={hoje} dias={dias} irAba={setAba} cfgLoja={lojaCfg} onToast={onToast} />}
       {abaV === "vendas" && <AbaVendas l={l} v={v} vAnt={vAnt} pedP={pedP} de={de} hoje={hoje} dias={dias} esc={esc} />}
-      {abaV === "preco" && <AbaPreco l={l} esc={esc} />}
+      {abaV === "preco" && (l.tipo === "grupo" ? <AbaPrecoGrupo l={l} esc={esc} /> : <AbaPreco l={l} esc={esc} />)}
       {abaV === "rampa" && <AbaRampa l={l} cfgLoja={lojaCfg} onToast={onToast} />}
       {abaV === "ads" && <AbaAds l={l} hoje={hoje} ped={ped} />}
       {abaV === "anuncio" && <AbaAnuncio l={l} esc={esc} cres={cres} />}
-      {abaV === "custo" && <AbaCusto l={l} />}
+      {abaV === "custo" && (l.tipo === "grupo" ? <AbaCustoGrupo l={l} esc={esc} /> : <AbaCusto l={l} />)}
       {abaV === "acoes" && <HistoricoAcoes l={l} hoje={hoje} pedidos={cres.pedidosValidos} cres={cres} onToast={onToast} />}
     </div>
   );
@@ -291,6 +291,7 @@ function marcasDasAbas(l) {
     if (!m[k] || PESO[t] < PESO[m[k]]) m[k] = t;
   };
   pior("preco", estadoDoAlerta(l.alerta)?.tipo);
+  pior("preco", l.alertaOpcao?.tipo);
   if (l.rampa) {
     const a = acaoDaRampa(l.rampa.est, { grupo: l.tipo === "grupo" });
     pior("rampa", a.tipo);
@@ -315,6 +316,8 @@ function acoesDoAnuncio(l) {
       botao: "Ver o preço",
       ir: { aba: "preco" },
     });
+  if (l.tipo === "grupo" && l.alertaOpcao && (l.alertaOpcao.tipo === "resolver" || l.alertaOpcao.tipo === "atencao"))
+    out.push({ area: "Preço", tipo: l.alertaOpcao.tipo, titulo: l.alertaOpcao.tipo === "resolver" ? "Opção com prejuízo no preço" : "Opção abaixo do seu mínimo", porque: l.alertaOpcao.motivo, botao: "Ver o preço das opções", ir: { aba: "preco" } });
   const aOt = acaoOtimizar(l);
   if (aOt) out.push(aOt);
   else if (l.rampa) {
@@ -442,9 +445,8 @@ function LinhaCusto({ l, irAba }) {
   const [visto, setVisto] = usePreferencia(CHAVE_CUSTO_VISTO, {});
   const [log] = usePreferencia(CHAVE_ALTERACOES, {});
   const { produtos: produtosCad } = useCatalogo();
-  if (l.tipo === "grupo") return null;
   const tipoDe = (id) => ({ p: "produto", v: "variacao", k: "kit" })[id[0]];
-  const itens = [l.item, ...(l.variacoes || [])].filter(Boolean);
+  const itens = l.tipo === "grupo" ? (l.opcoesInfo || []).map((o) => o.item) : [l.item, ...(l.variacoes || [])].filter(Boolean);
   const c = custoMudouNoAnuncio({
     itens,
     canalId: l.canal.id,
@@ -1355,6 +1357,124 @@ function AbaAnuncio({ l, esc, cres }) {
         </div>
       </div>
     </>
+  );
+}
+
+// Anúncio com vários itens (20/12/2026): preço e custo de CADA opção.
+function AbaPrecoGrupo({ l, esc }) {
+  const ops = l.opcoesInfo || [];
+  const faixas = cuponsAtivos(esc.cfgLoja, l.canal.id);
+  if (!ops.length) return <div className="panel"><div className="empty">Nenhuma opção com item cadastrado.</div></div>;
+  return (
+    <>
+      {l.ads?.otimizar?.ot?.ligado && (
+        <div className="muted-cel" style={{ margin: "0 0 8px" }}>
+          Subir ou voltar o preço do anúncio (Otimizar preço) fica na aba{" "}
+          <button type="button" className="link-btn" onClick={() => abrirAnuncio(l.itemId, l.canal.id, "rampa")}>Rampa →</button>
+        </div>
+      )}
+      <div className="panel">
+        <h3>
+          Preço de cada opção <span className="dir">{l.canal.nome} · custo e taxas de hoje</span>
+        </h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Opção</th>
+                <th className="num">Preço salvo (alvo)</th>
+                <th className="num">Preço agora</th>
+                <th className="num">Lucro agora</th>
+                <th className="num">Margem</th>
+                <th className="num">Mínimo</th>
+                {faixas.length > 0 && <th className="num">Com o cupom da loja</th>}
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ops.map((o) => {
+                const cfg = esc.cfgDoProduto(o.item.produtoId || (o.item.id.startsWith("p:") ? o.item.id.slice(2) : null));
+                const c = faixas.length && o.agora?.preco ? comCupomAtivo({ canal: l.canal, preco: o.agora.preco, custo: Number(esc.itemNoCanal?.(o.item, l.canal)?.custoTotal ?? o.item.custoTotal) || 0, peso: Number(o.item.peso) || 0, cfg }, faixas) : null;
+                return (
+                  <tr key={o.item.id}>
+                    <td>
+                      <b>{o.rotulo}</b>
+                      {o.vitrine ? <small className="muted-cel"> · vitrine neste anúncio {BRL(o.vitrine)}</small> : null}
+                    </td>
+                    <td className="num">{o.alvo ? BRL(o.alvo.preco) : "—"}</td>
+                    <td className="num">{o.agora ? BRL(o.agora.preco) : "—"}</td>
+                    <td className="num">{o.agora ? BRL(o.agora.lucro) : "—"}</td>
+                    <td className="num">{o.agora?.margem != null ? PCT(o.agora.margem) : "—"}</td>
+                    <td className="num">{o.alerta?.minimo != null ? BRL(o.alerta.minimo) : "—"}</td>
+                    {faixas.length > 0 && (
+                      <td className="num">
+                        {c?.faixa ? (
+                          <>
+                            {BRL(c.lucro)}
+                            {c.estado === "prejuizo" ? " ! prejuízo" : c.estado === "abaixo" ? " ⚠ abaixo" : ""}
+                          </>
+                        ) : (
+                          <span className="muted-cel">não alcança</span>
+                        )}
+                      </td>
+                    )}
+                    <td>{o.estado ? <Estado tipo={o.estado.tipo}>{o.estado.motivo}</Estado> : <span className="muted-cel">✓ ok</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted-cel" style={{ margin: "8px 14px" }}>
+          O preço salvo de cada opção é o do item dela (1º Avulso / 2º Por quantidade). Lucro agora = pelo preço que o cliente paga hoje{faixas.length ? "; com o cupom = numa compra de 1 unidade (pior caso)" : ""}.
+        </p>
+      </div>
+    </>
+  );
+}
+function AbaCustoGrupo({ l, esc }) {
+  const ops = l.opcoesInfo || [];
+  return (
+    <div className="panel">
+      <h3>
+        Custo de cada opção <span className="dir">custo de hoje · por venda · {l.canal.nome}</span>
+      </h3>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Opção</th>
+              <th className="num">Fabricação</th>
+              <th className="num">Embalagem</th>
+              <th className="num">Frete (seu)</th>
+              <th className="num">Repor (total)</th>
+              <th className="num">Taxa {l.canal.nome}</th>
+              <th className="num">Sobra (lucro)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ops.map((o) => {
+              const it = esc.itemNoCanal?.(o.item, l.canal) || o.item;
+              const preco = o.agora?.preco || 0;
+              const tx = preco > 0 ? resolverTaxasNoPreco(l.canal.tipo, preco, null, "classico", it?.peso || null) : null;
+              const taxa = tx ? preco * num(tx.comissaoPct) + num(tx.taxaFixa) : null;
+              return (
+                <tr key={o.item.id}>
+                  <td><b>{o.rotulo}</b>{o.item.componentes?.length ? <small className="muted-cel"> · {o.item.componentes.length} peças</small> : null}</td>
+                  <td className="num">{BRL(it.custoProducao)}</td>
+                  <td className="num">{BRL(it.embalagem)}</td>
+                  <td className="num">{BRL(it.frete)}</td>
+                  <td className="num"><b>{BRL(it.custoTotal)}</b></td>
+                  <td className="num">{taxa != null ? BRL(taxa) : "—"}</td>
+                  <td className="num">{o.agora ? BRL(o.agora.lucro) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted-cel" style={{ margin: "8px 14px" }}>A composição de cada item (material, máquina, energia, falhas…) fica na Página do produto e no Simular custo.</p>
+    </div>
   );
 }
 

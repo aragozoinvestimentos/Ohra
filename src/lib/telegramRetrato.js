@@ -42,7 +42,7 @@ function assinatura(p, nomes) {
 }
 
 // produtos pra busca do /produto: vendas 7/30 dias, faturado, lucro e Ads de 30 dias (por produto pai ou kit)
-function produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }) {
+function produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias, grupos = [] }) {
   const d7 = somarDiasIso(hoje, -6);
   const d14 = somarDiasIso(hoje, -13);
   const d30 = somarDiasIso(hoje, -29);
@@ -53,10 +53,22 @@ function produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }) {
     if (!/^[pk]:/.test(id)) continue;
     m.set(id, base(id, c.nome, c.sku));
   }
+  // Anúncio com vários itens (20/12/2026): "/produto conjunto natal" acha o anúncio inteiro.
+  for (const g of grupos || []) m.set(`g:${g.id}`, base(`g:${g.id}`, `Anúncio: ${g.nome}`, ""));
   for (const p of pedidos || []) {
     if (!p.valido || !p.item) continue;
     const d = String(p.data).slice(0, 10);
     if (d < d30 || d > hoje) continue;
+    if (p.grupo?.id && m.has(`g:${p.grupo.id}`)) {
+      const g = m.get(`g:${p.grupo.id}`);
+      const q0 = num(p.q);
+      g.v30 += q0;
+      g.f30 += num(p.pago);
+      g.l30 += num(p.lucro);
+      if (d >= d7) g.v7 += q0;
+      else if (d >= d14) g.v7a += q0;
+      if (p.canal?.nome) g.canais.add(p.canal.nome);
+    }
     const id = p.item.produtoId ? `p:${p.item.produtoId}` : p.item.id;
     const nome = p.item.produtoId ? String(p.item.nome).split(" — ")[0] : p.item.nome;
     const x = base(id, nome, p.item.produtoId ? "" : p.item.sku);
@@ -70,7 +82,7 @@ function produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }) {
     m.set(id, x);
   }
   for (const l of linhasAds?.linhas || []) {
-    const x = m.get(String(l.item?.id || ""));
+    const x = m.get(l.tipo === "grupo" && l.grupo?.id ? `g:${l.grupo.id}` : String(l.item?.id || ""));
     if (x) x.ads30 += gastoAdsNaJanela(l.periodos || [], l.semanas || [], d30, hoje);
   }
   return [...m.values()]
@@ -79,7 +91,7 @@ function produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }) {
     .slice(0, 300);
 }
 
-export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja, kpis, bom, caixa, pedidos = [], linhasAds, importacoes = [], periodosAds = [], pedidosBrutos = [], medalha = null, catalogo = [], nomesSede = null, mesesMedalha = [], historicoMedalhas = [] }) {
+export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja, kpis, bom, caixa, pedidos = [], linhasAds, importacoes = [], periodosAds = [], pedidosBrutos = [], medalha = null, catalogo = [], nomesSede = null, mesesMedalha = [], historicoMedalhas = [], grupos = [] }) {
   const dias = [];
   // só os pedidos dos 21 dias (antes cada dia varria todos os pedidos da loja)
   const ini21 = somarDiasIso(hoje, -20);
@@ -156,7 +168,7 @@ export function montarRetrato({ lojaNome, hoje, pendencias = [], top3 = [], loja
       const h = (historicoMedalhas || []).find((x) => x.mes === ant);
       return { mes: ant, faturado: r2(mm.pago), sobrou: r2(mm.liquido ?? mm.depoisAds), medalha: h?.medalha?.n || null };
     })(),
-    produtosBusca: produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias }),
+    produtosBusca: produtosParaBusca({ pedidos, catalogo, linhasAds, hoje, pendencias, grupos }),
     adsOrcamento: bom?.ads?.orcamento || null,
     faltando: (bom?.faltando || []).map((f) => f.texto),
     mes: a && (a.pedidos > 0 || num(loja?.antes?.vendas) > 0)

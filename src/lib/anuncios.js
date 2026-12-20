@@ -8,6 +8,7 @@ import { irParaAba } from "./navegar.js";
 import { numerosDoPeriodo } from "./ads.js";
 import { diagnosticoDoAnuncio, referenciaDaLoja, taxasDoFunil } from "./diagnostico.js";
 import { infoSazonal, quandoVendeDe } from "./calendario.js";
+import { idDoItemOpcao } from "./anunciosGrupo.js";
 
 const num = (v) => Number(v) || 0;
 const somarDias = (iso, n) => {
@@ -106,7 +107,21 @@ export function montarAnuncios({ esc, cres, pedidos, hoje }) {
       const v = vendasDoAnuncio(pedidos, { canalId: canal.id, grupoId: g.id }, hoje);
       const estAds = ads?.av?.estado && ESTADO_ADS[ads.av.estado] ? { tipo: ads.av.estado, motivo: `Ads: ${ads.av.titulo}` } : null;
       const estRampa = rampa ? ((t) => (t ? { tipo: t, motivo: rampa.est.sugestao?.rotulo } : null))(estadoSugestaoRampa(rampa.est)) : null;
-      const pior = piorEstado([estAds, estRampa]);
+      // Cada opção com o preço dela (20/12/2026): alvo, agora, lucro, alerta e custo — a
+      // aba Preço/Custo do anúncio e o pior estado entre as opções.
+      const opcoesInfo = ops
+        .map((o) => {
+          const id = idDoItemOpcao(o);
+          const item = id ? esc.itens.find((i) => i.id === id) : null;
+          if (!item) return null;
+          const aa = esc.agoraDe(item, canal);
+          const al = esc.alertaDe(item, canal);
+          const pub = (esc.publicacoesCanal || []).find((x) => x.item_id === item.id.slice(2) && x.canal_id === canal.id) || null;
+          return { rotulo: o.rotulo || item.nome, item, alvo: aa?.alvo || null, agora: aa?.agora || null, alerta: al, estado: estadoDoAlerta(al), publicacao: pub, vitrine: o.vitrine?.canal_id === canal.id ? Number(o.vitrine.preco) || null : null };
+        })
+        .filter(Boolean);
+      const estPrecoOp = piorEstado(opcoesInfo.map((x) => (x.estado ? { ...x.estado, motivo: `${x.rotulo}: ${x.estado.motivo || (x.alerta?.tipo === "prejuizo" ? "prejuízo" : "abaixo do mínimo")}` } : null)));
+      const pior = piorEstado([estPrecoOp, estAds, estRampa]);
       const op = [estRampa, estAds].find((e) => e?.tipo === "oportunidade") || null;
       out.push({
         chave: `g:${g.id}|${canal.id}`,
@@ -117,6 +132,8 @@ export function montarAnuncios({ esc, cres, pedidos, hoje }) {
         canal,
         grupo: g,
         opcoes: ops.length,
+        opcoesInfo,
+        alertaOpcao: estPrecoOp || null,
         agora: ads ? { preco: ads.preco, lucro: ads.lucro } : null,
         alvo: null,
         emRampa: !!rampa,

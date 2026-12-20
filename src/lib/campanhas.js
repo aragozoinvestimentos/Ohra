@@ -1,5 +1,7 @@
 import { lucroNoPreco, lucroMinimoAceitavel } from "./escada.js";
 import { descontoNoPedido } from "./live.js";
+import { itensSoNoGrupo } from "./grupoRampa.js";
+import { gruposPorItem } from "./anunciosGrupo.js";
 
 // Campanhas do TikTok (31/10/2026, aprovado pela prévia "Campanhas TikTok"):
 // no TikTok o desconto é um % só pra todos os produtos que entram na campanha.
@@ -140,21 +142,26 @@ const PIOR = { prejuizo: 4, abaixo: 3, "come-live": 2, ok: 1, "sem-dado": 0 };
  */
 export function anunciosDaCampanha(dados, canal) {
   if (!canal) return [];
-  const { itens = [], precos = [], cobraNoCanal, itemNoCanal, cfgDoProduto, agoraDe } = dados;
+  const { itens = [], precos = [], cobraNoCanal, itemNoCanal, cfgDoProduto, agoraDe, gruposAnuncio = [] } = dados;
   const porAnuncio = new Map();
+  // Anúncio com vários itens (20/12/2026): as opções que só vendem nele viram UMA linha
+  // `g:<id>` (decide pela opção mais apertada, como as variações de um produto).
+  const soNoGrupo = gruposAnuncio.length ? itensSoNoGrupo({ grupos: gruposAnuncio, itens, precos }) : new Set();
+  const mapaG = gruposAnuncio.length ? gruposPorItem(gruposAnuncio) : new Map();
   for (const p of precos) {
     if (p.canal_id !== canal.id) continue;
     const pre = { produto: "p", variacao: "v", kit: "k" }[p.item_tipo];
     const it0 = itens.find((i) => i.id === `${pre}:${p.item_id}`);
     if (!it0 || (cobraNoCanal && !cobraNoCanal(it0, canal))) continue;
     const it = itemNoCanal ? itemNoCanal(it0, canal) : it0;
-    const anuncioId = pre === "v" ? `p:${it.produtoId}` : it.id;
-    const pai = itens.find((i) => i.id === anuncioId);
+    const g = soNoGrupo.has(it0.id) ? mapaG.get(it0.id)?.[0] : null;
+    const anuncioId = g ? `g:${g.grupo.id}` : pre === "v" ? `p:${it.produtoId}` : it.id;
+    const pai = g ? { nome: `Anúncio: ${g.grupo.nome}` } : itens.find((i) => i.id === anuncioId);
     const preco = Number(agoraDe?.(it0, canal)?.agora?.preco) || Number(p.preco);
     const cfg = cfgDoProduto ? cfgDoProduto(it.produtoId || (pre === "p" ? p.item_id : null)) : {};
     const x = { canal, preco, custo: Number(it.custoTotal) || 0, peso: Number(it.peso) || 0, cfg };
     if (!porAnuncio.has(anuncioId)) porAnuncio.set(anuncioId, { id: anuncioId, nome: pai?.nome || it.nome, itens: [] });
-    porAnuncio.get(anuncioId).itens.push({ item: it, rotulo: pre === "v" ? it.nome.replace(`${pai?.nome || ""} — `, "") : pre === "k" ? "kit" : "1 un.", x });
+    porAnuncio.get(anuncioId).itens.push({ item: it, rotulo: g ? g.rotulo || it.nome : pre === "v" ? it.nome.replace(`${pai?.nome || ""} — `, "") : pre === "k" ? "kit" : "1 un.", x });
   }
   return [...porAnuncio.values()].sort((a, b) => a.nome.localeCompare(b.nome));
 }

@@ -660,7 +660,7 @@ export default function Inicio({ onIrPara, onToast }) {
   useEffect(() => {
     if (carregando || reais.carregando || !lojaId) return;
     agendarRetrato(lojaId, chaveUrgTelegram, () =>
-      montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null, catalogo: dados.itens || [], nomesSede: nomesDaLoja(nomeLoja, sedeNomesSalvos), mesesMedalha: med.meses || [], historicoMedalhas: med.historico || [] })
+      montarRetrato({ lojaNome: nomeLoja, hoje, pendencias, top3, loja, kpis: kpisSede, bom, caixa, pedidos: pedidosValidos, linhasAds, importacoes: reais.importacoes, periodosAds: adsP.periodos, pedidosBrutos: pedImpAf.pedidos || [], medalha: ma ? { ant: ma.ant?.n || null, prox: ma.prox?.n || null, valida: ma.lucro?.valida } : null, catalogo: dados.itens || [], nomesSede: nomesDaLoja(nomeLoja, sedeNomesSalvos), mesesMedalha: med.meses || [], historicoMedalhas: med.historico || [], grupos: gruposAnuncio || [] })
     );
   });
 
