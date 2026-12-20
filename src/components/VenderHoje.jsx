@@ -32,7 +32,7 @@ const textoSemCanal = (p) => {
   const t = String(p.texto || "");
   return p._canal && t.startsWith(`${p._canal} · `) ? t.slice(p._canal.length + 3) : t;
 };
-const abaDoAviso = (p) => (String(p.id).startsWith("ads|") ? "ads" : /^(otimizar|juntos)\|/.test(String(p.id)) ? "preco" : p.ir?.aba === "crescimento" ? "rampa" : "resumo");
+const abaDoAviso = (p) => (String(p.id).startsWith("ads|") ? "ads" : /^(otimizar|juntos)\|/.test(String(p.id)) ? "rampa" : p.ir?.aba === "crescimento" ? "rampa" : "resumo");
 
 export default function VenderHoje({ dados, linhas, linhasAds, onToast }) {
   const { lojaId } = useLoja();

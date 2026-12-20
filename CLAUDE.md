@@ -689,6 +689,12 @@ Plano fechado com o Gustavo (vídeo "Ads não é milagre, é método", @luanalve
 
 - Início (`montarPendencias`, inicio.js): todo aviso de Ads com mudança (`av.novoOrcamento`/`av.novaMeta`, ou `av.caso`) ganha "· na Shopee: orçamento R$ A → R$ B/dia · meta X → Y" (`deParaAds` + `addA` no loop do Ads; valores atuais por `valoresAtuais`; só quando o texto ainda não tem "→"). Rampa: "voltar degrau" e "pronto pra subir" dizem "preço da promoção R$ A → R$ B (o preço cheio fica fixo)". Vale também pro Telegram (lê os mesmos textos). Os outros avisos de ação (alvo mudou, descer entressafra, meta da Shopee, Otimizar com a tabela no Painel) já traziam os valores.
 
+## Preço que sobe/volta num lugar só: aba Rampa do Painel (20/12/2026, pedido do Gustavo, sem SQL)
+
+- Motivo: o Kit Presépio (anúncio com vários itens) pedia "Voltar já pra 105%" no Início, o "Abrir anúncio" ia pra aba Preço — que o anúncio com vários itens NÃO tem (`ABAS_GRUPO`) — e a aba Rampa dizia "no alvo, acompanhe".
+- Painel do anúncio → **Rampa** (`AbaRampa`): com o Otimizar ligado, mostra `JuntosPrecoAds` + `OtimizarCartao` (com a `PreviaPasso` de → para de cada item) no lugar do cartão "o que fazer" da rampa; degraus e portões continuam embaixo. Sem Otimizar ligado, o cartão do Otimizar aparece no alvo (pra ligar). A aba Preço só tem o link "Subir ou voltar o preço fica na aba Rampa →".
+- `acaoOtimizar(l)` (PainelAnuncio.jsx): o estado do Otimizar vira a ação "Rampa" do Resumo e a bolinha da aba Rampa. Avisos `otimizar|`/`juntos|` do Início e de Vender mais → Hoje abrem a aba Rampa.
+
 ## A meta travou a entrega + funil espera o Ads (15/12/2026, Kit Presépio, aprovado pelo Gustavo, sem SQL)
 
 - `avaliarAds` (antes da espera de 7 dias depois do ajuste): o último ajuste SUBIU a meta (ou saiu do automático — `estadoAntesDe` sem meta antes) e, em `travouDias` (3) dias INTEIROS depois (pelos envios do CSV, `usoDoOrcamento` desde o ajuste), a Shopee gastou < `travouUso` (30%) do orçamento/dia → situação `meta-travou` (atenção): meta nova = ROAS REAL (só pagos, `acumuladoAntesDe` dos 14 dias antes do ajuste) pra baixo, nunca acima da meta de antes nem abaixo do mínimo; sem média = volta à meta de antes / ao automático (`voltarAuto`). Botão "Baixei a meta pra X" (AdsCrescimento), Início `ads|<chave>|meta-travou|<data>`, Telegram (rotina + botão Voltei com a meta). Ideia do Gustavo: voltar pela média que batia de verdade.

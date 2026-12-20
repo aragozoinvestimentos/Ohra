@@ -263,14 +263,24 @@ export default function PainelAnuncio({ onToast }) {
 
       {abaV === "resumo" && <AbaResumo l={l} v={v} vAnt={vAnt} adsJ={adsJ} pedP={pedP} de={de} hoje={hoje} dias={dias} irAba={setAba} cfgLoja={lojaCfg} onToast={onToast} />}
       {abaV === "vendas" && <AbaVendas l={l} v={v} vAnt={vAnt} pedP={pedP} de={de} hoje={hoje} dias={dias} esc={esc} />}
-      {abaV === "preco" && <AbaPreco l={l} esc={esc} onToast={onToast} />}
-      {abaV === "rampa" && <AbaRampa l={l} cfgLoja={lojaCfg} />}
+      {abaV === "preco" && <AbaPreco l={l} esc={esc} />}
+      {abaV === "rampa" && <AbaRampa l={l} cfgLoja={lojaCfg} onToast={onToast} />}
       {abaV === "ads" && <AbaAds l={l} hoje={hoje} ped={ped} />}
       {abaV === "anuncio" && <AbaAnuncio l={l} esc={esc} cres={cres} />}
       {abaV === "custo" && <AbaCusto l={l} />}
       {abaV === "acoes" && <HistoricoAcoes l={l} hoje={hoje} pedidos={cres.pedidosValidos} cres={cres} onToast={onToast} />}
     </div>
   );
+}
+
+// Otimizar preço ligado (20/12/2026): a decisão de subir/voltar o preço é DELE — a aba
+// Rampa mostra o cartão do Otimizar (com o de → para de cada item) e a ação vem daqui.
+function acaoOtimizar(l) {
+  const op = l.ads?.otimizar;
+  const e = op?.ot?.ligado ? op.estado : null;
+  if (!e) return null;
+  const tipo = e.tipo === "oportunidade" ? "oportunidade" : e.tipo === "resolver" ? "resolver" : e.tipo === "atencao" ? "atencao" : "info";
+  return { area: "Rampa", tipo, titulo: `Otimizar preço: ${e.titulo}`, porque: e.texto, botao: e.acao ? "Ver de quanto pra quanto" : "Abrir a Rampa", ir: { aba: "rampa" } };
 }
 
 // Bolinha na aba que pede ação (mesma regra única de cores).
@@ -285,6 +295,8 @@ function marcasDasAbas(l) {
     const a = acaoDaRampa(l.rampa.est, { grupo: l.tipo === "grupo" });
     pior("rampa", a.tipo);
   }
+  pior("rampa", acaoOtimizar(l)?.tipo);
+  if (l.ads?.juntos) pior("rampa", "oportunidade");
   pior("ads", l.ads?.av?.estado);
   for (const k of Object.keys(m)) pior("resumo", m[k]);
   return m;
@@ -303,7 +315,9 @@ function acoesDoAnuncio(l) {
       botao: "Ver o preço",
       ir: { aba: "preco" },
     });
-  if (l.rampa) {
+  const aOt = acaoOtimizar(l);
+  if (aOt) out.push(aOt);
+  else if (l.rampa) {
     const a = acaoDaRampa(l.rampa.est, { canal: l.canal.nome, grupo: l.tipo === "grupo", checklist: l.rampa.r?.checklist || {} });
     out.push({ area: "Rampa", tipo: a.tipo, titulo: a.titulo, porque: a.porque, botao: a.botao ? `${a.botao} (na Rampa)` : "Abrir na Rampa", ir: { fora: () => irParaAba("crescimento", { sub: "rampa", rampaId: l.rampa.r.id }) } });
   }
@@ -829,7 +843,7 @@ function ReguaConcorrencia({ l }) {
   );
 }
 
-function AbaPreco({ l, esc, onToast }) {
+function AbaPreco({ l, esc }) {
   const pid = l.tipo === "produto" ? l.itemId.slice(2) : null;
   const d = pid ? esc.escada(pid, l.canal) : null;
   const linhasE = (d?.escada?.linhas || []).filter((x) => x.cadastrada !== false || x.salvo);
@@ -840,8 +854,11 @@ function AbaPreco({ l, esc, onToast }) {
   };
   return (
     <>
-      {l.ads?.juntos && <JuntosPrecoAds b={l.ads} onToast={onToast} />}
-      {l.ads?.otimizar && <OtimizarCartao b={l.ads} onToast={onToast} />}
+      {l.ads?.otimizar?.ot?.ligado && (
+        <div className="muted-cel" style={{ margin: "0 0 8px" }}>
+          Subir ou voltar o preço (Otimizar preço) fica na aba <button type="button" className="link-btn" onClick={() => abrirAnuncio(l.itemId, l.canal.id, "rampa")}>Rampa →</button>
+        </div>
+      )}
       <div className="pa-grid2">
         <div className="panel">
           <h3>Preço alvo e preço agora</h3>
@@ -932,8 +949,16 @@ function AbaPreco({ l, esc, onToast }) {
   );
 }
 
-function AbaRampa({ l, cfgLoja }) {
+function AbaRampa({ l, cfgLoja, onToast }) {
   const rp = l.rampa;
+  const otLigado = !!l.ads?.otimizar?.ot?.ligado;
+  const cartoes = (
+    <>
+      {l.ads?.juntos && <JuntosPrecoAds b={l.ads} onToast={onToast} />}
+      {l.ads?.otimizar && (otLigado || !rp || rp.est?.noAlvo) && <OtimizarCartao b={l.ads} onToast={onToast} />}
+    </>
+  );
+  if (!rp && l.ads?.otimizar) return cartoes;
   if (!rp) {
     const semRampa = !rampaNoCanal(l.canal, cfgLoja);
     return (
@@ -960,7 +985,8 @@ function AbaRampa({ l, cfgLoja }) {
   const fmt = (x) => (grupo ? `${um(x)}` : BRL(x));
   return (
     <>
-      <div className={`pa-agora st-borda-${a.tipo}`}>
+      {cartoes}
+      {!otLigado && <div className={`pa-agora st-borda-${a.tipo}`}>
         <Estado tipo={a.tipo}>{a.rotulo}</Estado>
         <h4>{a.titulo}</h4>
         {a.porque && <p>{a.porque}</p>}
@@ -968,7 +994,7 @@ function AbaRampa({ l, cfgLoja }) {
           {a.botao ? `${a.botao} — abrir na Rampa` : "Abrir na Rampa"}
         </button>
         {prox?.texto && <span className="muted-cel"> · próxima conferência: {prox.texto}</span>}
-      </div>
+      </div>}
       {!grupo && (
         <div className="panel">
           <h3>Degraus</h3>
