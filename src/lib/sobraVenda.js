@@ -52,8 +52,16 @@ export const brlSobra = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style:
 export const ADS_EM_ESPERA = new Set(["aprendendo", "auto-aprendendo", "confirmando", "teste", "conferir-dia3", "dia3-noite", "pausado", "pausado-ciclo", "pausado-temporada", "despausar", "aguardar-pedidos", "voltando", "limitado"]);
 
 /** A sobra com o vermelho segurado enquanto o Ads espera (ou quando o próprio Ads já avisa). */
-export function sobraNaEspera(sobra, av, emEsperaAnuncio = false) {
+// Ads desligado (20/12/2026, pedido do Gustavo): sem período próprio ligado e sem a GMV Max
+// da Loja gastando no produto nos últimos 7 dias, o prejuízo dos 30 dias é PASSADO — vira
+// informação no Painel (`passado`), sem aviso. Só a GMV gastando = aviso, dizendo que é ela.
+export function sobraNaEspera(sobra, av, emEsperaAnuncio = false, { adsLigado = null, sazonal = null } = {}) {
   if (!sobra || sobra.estado !== "resolver") return sobra;
+  const ligado = adsLigado ?? !!av?.ativo;
+  const epocaPassou = !!sazonal && (sazonal.fase === "depois" || sazonal.fase === "corte");
+  if (adsLigado !== null && !ligado && !(sobra.gmv7 > 0)) return { ...sobra, estado: "ok", passado: true, epocaPassou };
+  if (!ligado && sobra.gmv7 > 0) sobra = { ...sobra, soGmv: true, epocaPassou };
+  else if (epocaPassou) sobra = { ...sobra, epocaPassou };
   const ch = av?.chave || null;
   if (emEsperaAnuncio || ADS_EM_ESPERA.has(ch)) return { ...sobra, estado: "ok", espera: ch || "anuncio" };
   if (av?.estado === "resolver") return { ...sobra, estado: "ok", espera: "ads-avisa" };

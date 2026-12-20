@@ -130,6 +130,7 @@ export function OtimizarCartao({ b, onToast }) {
           )}
           <button className="btn otim-desligar" onClick={() => setDesligarAberto(true)}>Desligar</button>
         </div>
+        {(e?.acao === "subir" || e?.acao === "voltar") && e?.novo > 0 && <PreviaPasso b={b} de={op.atual} para={e.novo} />}
         {(e?.acao === "subir" || e?.acao === "voltar" || e?.acao === "confirmar") && <div className="otim-txt otim-faint">Depois: troque só a promo na plataforma (o preço cheio fica fixo — Anunciar mostra o ↻) e não mexa no Ads até a próxima decisão. Melhor mudar à noite.</div>}
       </div>
 

@@ -341,7 +341,8 @@ function LinhaSobra({ sv, irAba }) {
         </span>{" "}
         <span className="muted-cel">
           {quem ? `${quem.nome}: ` : "anúncio inteiro: "}lucro {brlS(lucroV)} − Ads {brlS(sv.adsVenda)} (próprio {BRL(sv.adsProprio)} + GMV Max da Loja {BRL(sv.adsGmv)} em 30 dias) · {sv.vendas} venda{sv.vendas === 1 ? "" : "s"}
-          {sv.espera && sv.sobra <= 0 ? " · o app espera o Ads terminar de medir antes de avisar" : ""}
+          {sv.passado && sv.sobra <= 0 ? ` · o Ads já está desligado: nesses 30 dias ele comeu o lucro — lembre disso na próxima temporada${sv.epocaPassou ? "" : " antes de religar"}` : sv.espera && sv.sobra <= 0 ? " · o app espera o Ads terminar de medir antes de avisar" : ""}
+          {sv.soGmv ? ` · quem ainda gasta nele é a GMV Max da Loja (${BRL(sv.gmv7)} nos últimos 7 dias)` : ""}
         </span>
       </td>
     </tr>

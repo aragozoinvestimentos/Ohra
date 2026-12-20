@@ -465,9 +465,9 @@ export function montarPendencias({
       tom: res ? "bad" : "warn",
       valor: res ? Math.abs(sv.sobra) * sv.vendas : null,
       titulo: `${l.item.nome}: vendendo no prejuízo depois do Ads`,
-      texto: `${l.canal.nome} · ${quem}: lucro ${brlS(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)} − Ads ${brlS(sv.adsVenda)} por venda = sobra ${brlS(sv.sobra)}.${daGmv} Suba o preço pelo Otimizar${sv.adsGmv > 0 ? " ou tire o produto da GMV Max da Loja se ele não precisa dela pra vender" : ""}.`,
-      ir: { aba: "anuncio", pedido: { itemId: l.item.id, canalId: l.canal.id, aba: "preco" } },
-      rotulo: "Ver e subir o preço",
+      texto: `${l.canal.nome} · ${quem}: lucro ${brlS(sv.decide === "item" && sv.principal ? sv.principal.lucroVenda : sv.total.lucroVenda)} − Ads ${brlS(sv.adsVenda)} por venda = sobra ${brlS(sv.sobra)} (últimos 30 dias).${sv.soGmv ? ` O Ads do anúncio está desligado — quem ainda gasta nele é a GMV Max da Loja (${brlS(sv.gmv7)} nos últimos 7 dias).` : daGmv}${sv.epocaPassou ? " A data já passou: não suba o preço agora — veja se ele precisa continuar na campanha da loja." : ` Suba o preço pelo Otimizar${sv.adsGmv > 0 ? " ou tire o produto da GMV Max da Loja se ele não precisa dela pra vender" : ""}.`}`,
+      ir: { aba: "anuncio", pedido: { itemId: l.item.id, canalId: l.canal.id, aba: sv.epocaPassou ? "resumo" : "preco" } },
+      rotulo: sv.epocaPassou ? "Abrir o anúncio" : "Ver e subir o preço",
     });
   }
   // "Surtiu efeito?" (01/11/2026) — veredito de cada mudança no anúncio (lib/efeito.js decide).

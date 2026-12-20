@@ -667,7 +667,7 @@ export default function Inicio({ onIrPara, onToast }) {
     const t = String(p.id).split("|")[0];
     if (t === "ads") return "ads";
     if (["subir", "anuncio", "alvo", "acima", "acima-ok", "acima-volta", "nota", "teste-rec", "lucro-menos", "teste-acabando", "teste-acabou"].includes(t) || t.startsWith("rampa-")) return "rampa";
-    if (["prejuizo", "minimo", "atracao", "revisar"].includes(t)) return "preco";
+    if (["prejuizo", "minimo", "atracao", "revisar", "otimizar", "juntos"].includes(t)) return "preco";
     if (["anunciar", "promo-limite"].includes(t)) return "anuncio";
     return "resumo";
   };

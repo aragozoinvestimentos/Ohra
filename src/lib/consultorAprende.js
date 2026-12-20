@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-20", texto: "\"Vendendo no prejuízo depois do Ads\" só avisa com o Ads ainda gastando (período ligado ou GMV Max da Loja nos últimos 7 dias); desligado vira lição no Painel. A decisão do Otimizar mostra item por item o preço da promoção de → para, direto no cartão." },
   { data: "2026-12-20", texto: "Conferência do saldo de Ads compara na mesma data do saldo digitado (acumulado dos CSVs até o dia, folga de um dia); Ads pausado depois do corte da temporada vira \"Pausado — encerre o período\" em vez de \"Corte: pausar\"." },
   { data: "2026-12-17", texto: "Ads de época: o lembrete de fase (Ajustar/Alavancar) só aparece pra anúncio com Ads próprio ligado — o resto vende pela GMV Max da Loja, sem aviso por produto. Na fase Corte vale só o cartão \"Corte: pausar o Ads\" (sem repetir). \"Aquecer: ligar o Ads\" só pros campeões; reserva fica na GMV Max." },
   { data: "2026-12-17", texto: "Ads de produto “só na época de…”: o corte (pausar o Ads) passou pra 9 dias antes da data — no Natal, 16/12 (quem compra até o dia 16 recebe até o 23). Editável em Configuração → Regras → Ads. Aviso 2 dias antes da pausa no Início e no Telegram. A rampa de época usa o mesmo corte." },
