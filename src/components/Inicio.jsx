@@ -365,23 +365,23 @@ export default function Inicio({ onIrPara, onToast }) {
         .filter((a) => a.al && (a.al.tipo === "prejuizo" || a.al.tipo === "abaixo-minimo")),
     [anunciados, alertaDe]
   );
-  // Opções de um anúncio com vários itens = UM aviso por anúncio × canal (20/12/2026, pedido
-  // do Gustavo: o anúncio muda todo de uma vez), com "✓ Já digitei tudo".
+  // UM aviso por ANÚNCIO × canal (20/12/2026, pedido do Gustavo: o anúncio muda todo de
+  // uma vez): opções de um anúncio com vários itens juntas; produto + variações dele juntos;
+  // kit sozinho. Cada linha traz o preço da promoção de → para e o "✓ Já digitei tudo".
   const anunciosAtualizar = useMemo(() => {
-    const soltos = [];
-    const porGrupo = new Map();
+    const porAnuncio = new Map();
     for (const a of anunciados.filter((y) => y.x.mudou)) {
       const g = mapaGrupos.get(a.item.id)?.[0];
-      if (!g) {
-        soltos.push(a);
-        continue;
-      }
-      const k = `${g.grupo.id}|${a.canal.id}`;
-      if (!porGrupo.has(k)) porGrupo.set(k, { item: { id: `g:${g.grupo.id}`, nome: `Anúncio: ${g.grupo.nome}` }, canal: a.canal, grupo: g.grupo, opcoes: [] });
-      porGrupo.get(k).opcoes.push({ ...a, rotulo: g.rotulo || a.item.nome });
+      const paiId = a.item.produtoId ? `p:${a.item.produtoId}` : a.item.id;
+      const anuncioId = g ? `g:${g.grupo.id}` : paiId;
+      const nome = g ? `Anúncio: ${g.grupo.nome}` : a.item.produtoId ? (itens.find((i) => i.id === paiId)?.nome || a.item.nome) : a.item.nome;
+      const k = `${anuncioId}|${a.canal.id}`;
+      if (!porAnuncio.has(k)) porAnuncio.set(k, { item: { id: anuncioId, nome }, canal: a.canal, grupo: g?.grupo || null, opcoes: [] });
+      const rotulo = g ? g.rotulo || a.item.nome : a.item.produtoId ? a.item.nome.replace(`${nome} — `, "") : "1 un.";
+      porAnuncio.get(k).opcoes.push({ ...a, rotulo });
     }
-    return [...soltos, ...porGrupo.values()];
-  }, [anunciados, mapaGrupos]);
+    return [...porAnuncio.values()];
+  }, [anunciados, mapaGrupos, itens]);
   // Desconto acima do que a plataforma aceita (TikTok > 80%, lib/limitePromo.js).
   const promosAcima = useMemo(() => {
     const out = [];

@@ -248,6 +248,7 @@ export function placarIdeias(registros) {
 // REGRA (CLAUDE.md): toda tela, ajuste ou regra nova entra aqui e, quando der,
 // nas perguntas (responderPergunta), consultorias e conversas da equipe.
 export const NOVIDADES_CONSULTOR = [
+  { data: "2026-12-20", texto: "\"Atualizar o anúncio\" é um aviso por ANÚNCIO (produto + variações, kit, anúncio com vários itens) e abre o Painel do anúncio com a tabela do que digitar (preço cheio, preço da promoção de → para, desconto) e o \"Já digitei tudo\"." },
   { data: "2026-12-20", texto: "Anúncio com vários itens completo: abas Preço (cada opção: alvo, agora, lucro, mínimo, cupom) e Custo no Painel; prejuízo numa opção acende o anúncio; custo mudou por opção; entra em Campanhas da loja como uma linha; /produto do Telegram acha pelo nome. \"Atualizar o anúncio\" vem num aviso só por anúncio com \"Já digitei tudo\"." },
   { data: "2026-12-20", texto: "Subir/voltar o preço (Otimizar e preço × Ads juntos) fica num lugar só: a aba Rampa do Painel do anúncio, com o de → para de cada item; o aviso do Início abre lá." },
   { data: "2026-12-20", texto: "Todo aviso do Ads que pede mudança traz \"na Shopee: orçamento R$ A → R$ B/dia · meta X → Y\"; subir/voltar degrau da rampa traz o preço da promoção de → para." },

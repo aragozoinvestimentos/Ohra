@@ -815,32 +815,21 @@ export function montarPendencias({
   }
   // Um aviso por anúncio a atualizar (24/10/2026 — Início por produto: cada um
   // entra no cartão do produto dele).
-  for (const a of anunciosAtualizar)
-    add(
-      a.opcoes
-        ? {
-            id: `anunciar|${a.item.id}|${a.canal.id}`,
-            grupo: "rotina",
-            ordem: 4,
-            tom: "warn",
-            titulo: `${a.item.nome}: atualizar o anúncio (${a.opcoes.length} ${a.opcoes.length === 1 ? "opção" : "opções"})`,
-            texto: `${a.canal.nome} · ${a.opcoes.map((o) => `${o.rotulo}: preço da promoção ${o.x.salvo?.cliente_paga != null ? `${brl(o.x.salvo.cliente_paga)} → ` : ""}${brl(o.x.clientePaga)}`).join(" · ")}`,
-            ir: { aba: "publicar" },
-            rotulo: "Abrir Anunciar",
-            marcarAnuncio: { canal: a.canal, linhas: a.opcoes.map((o) => ({ tipo: o.tipo, id: o.id, original: o.x.original, promo: o.x.promo, clientePaga: o.x.clientePaga })) },
-          }
-        : {
-            id: `anunciar|${a.item.id}|${a.canal.id}`,
-            grupo: "rotina",
-            ordem: 4,
-            tom: "warn",
-            titulo: `${a.item.nome}: atualizar o anúncio`,
-            texto: `${a.canal.nome} · ${a.x?.oQueMudou || "o preço de agora mudou"}`,
-            ir: { aba: "publicar" },
-            rotulo: "Abrir Anunciar",
-            marcarAnuncio: { canal: a.canal, linhas: [{ tipo: a.tipo, id: a.id, original: a.x.original, promo: a.x.promo, clientePaga: a.x.clientePaga }] },
-          }
-    );
+  for (const a of anunciosAtualizar) {
+    const linhas = (a.opcoes || []).map((o) => ({ tipo: o.tipo, id: o.id, rotulo: o.rotulo, original: o.x.original, promo: o.x.promo, clientePaga: o.x.clientePaga, de: o.x.salvo?.cliente_paga ?? null, promoDe: o.x.salvo?.promo ?? null }));
+    const varias = linhas.length > 1;
+    add({
+      id: `anunciar|${a.item.id}|${a.canal.id}`,
+      grupo: "rotina",
+      ordem: 4,
+      tom: "warn",
+      titulo: `${a.item.nome}: atualizar o anúncio${varias ? ` (${linhas.length} ${a.grupo ? "opções" : "itens"})` : ""}`,
+      texto: `${a.canal.nome} · ${linhas.map((o) => `${varias || a.grupo ? `${o.rotulo}: ` : ""}preço da promoção ${o.de != null ? `${brl(o.de)} → ` : ""}${brl(o.clientePaga)}`).join(" · ")}`,
+      ir: { aba: "anuncio", pedido: { itemId: a.item.id, canalId: a.canal.id, aba: "anuncio" } },
+      rotulo: "Abrir o anúncio",
+      marcarAnuncio: { canal: { id: a.canal.id, nome: a.canal.nome }, linhas },
+    });
+  }
   for (const a of promosAcima)
     add({
       id: `promo-limite|${a.item.id}|${a.canal.id}`,

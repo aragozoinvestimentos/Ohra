@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { assinarSede, lerSede } from "../lib/sedeDados.js";
+import { marcarAnunciosFeitos } from "../lib/anunciarAcoes.js";
+import { useLoja } from "../lib/LojaContext.jsx";
 import { OtimizarCartao } from "./OtimizarPreco.jsx";
 import ComoMediuOrcamento from "./ComoMediuOrcamento.jsx";
 import ChaveTeto from "./ChaveTeto.jsx";
@@ -266,7 +269,12 @@ export default function PainelAnuncio({ onToast }) {
       {abaV === "preco" && (l.tipo === "grupo" ? <AbaPrecoGrupo l={l} esc={esc} /> : <AbaPreco l={l} esc={esc} />)}
       {abaV === "rampa" && <AbaRampa l={l} cfgLoja={lojaCfg} onToast={onToast} />}
       {abaV === "ads" && <AbaAds l={l} hoje={hoje} ped={ped} />}
-      {abaV === "anuncio" && <AbaAnuncio l={l} esc={esc} cres={cres} />}
+      {abaV === "anuncio" && (
+        <>
+          <AtualizarNaPlataforma l={l} onToast={onToast} />
+          <AbaAnuncio l={l} esc={esc} cres={cres} />
+        </>
+      )}
       {abaV === "custo" && (l.tipo === "grupo" ? <AbaCustoGrupo l={l} esc={esc} /> : <AbaCusto l={l} />)}
       {abaV === "acoes" && <HistoricoAcoes l={l} hoje={hoje} pedidos={cres.pedidosValidos} cres={cres} onToast={onToast} />}
     </div>
@@ -960,7 +968,7 @@ function AbaRampa({ l, cfgLoja, onToast }) {
       {l.ads?.otimizar && (otLigado || !rp || rp.est?.noAlvo) && <OtimizarCartao b={l.ads} onToast={onToast} />}
     </>
   );
-  if (!rp && l.ads?.otimizar) return cartoes;
+  if (!rp && l.ads?.otimizar) return <><AtualizarNaPlataforma l={l} onToast={onToast} />{cartoes}</>;
   if (!rp) {
     const semRampa = !rampaNoCanal(l.canal, cfgLoja);
     return (
@@ -987,6 +995,7 @@ function AbaRampa({ l, cfgLoja, onToast }) {
   const fmt = (x) => (grupo ? `${um(x)}` : BRL(x));
   return (
     <>
+      <AtualizarNaPlataforma l={l} onToast={onToast} />
       {cartoes}
       {!otLigado && <div className={`pa-agora st-borda-${a.tipo}`}>
         <Estado tipo={a.tipo}>{a.rotulo}</Estado>
@@ -1230,6 +1239,59 @@ function Metrica({ rot, v, e, cls = "" }) {
       <small>{rot}</small>
       <b className={cls}>{v}</b>
       {e && <span>{e}</span>}
+    </div>
+  );
+}
+
+// "Atualizar o anúncio" (20/12/2026): o mesmo aviso do Início, aqui com a tabela do que
+// digitar em cada item/opção e o "✓ Já digitei tudo" (marca a Anunciar).
+function AtualizarNaPlataforma({ l, onToast }) {
+  const sede = useSyncExternalStore(assinarSede, lerSede, lerSede);
+  const { lojaId } = useLoja();
+  const [salvando, setSalvando] = useState(false);
+  const av = (sede.pendencias || []).find((p) => p.id === `anunciar|${l.itemId}|${l.canal.id}`);
+  const m = av?.marcarAnuncio;
+  if (!m?.linhas?.length) return null;
+  const pctP = (v) => (v == null ? "—" : `${v}%`);
+  return (
+    <div className="pa-agora st-borda-atencao">
+      <Estado tipo="atencao">⚠ atualizar o anúncio</Estado>
+      <h4>Digite na {m.canal.nome} o preço da promoção de cada {l.tipo === "grupo" ? "opção" : "item"}</h4>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{l.tipo === "grupo" ? "Opção" : "Item"}</th>
+              <th className="num">Preço cheio<small> não mexe</small></th>
+              <th className="num">Preço da promoção<small> o que você digita</small></th>
+              <th className="num">Desconto<small> a plataforma mostra</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            {m.linhas.map((x) => (
+              <tr key={x.id}>
+                <td><b>{x.rotulo || "—"}</b></td>
+                <td className="num">{BRL(x.original)}</td>
+                <td className="num">{x.de != null ? `${BRL(x.de)} → ` : ""}<b>{BRL(x.clientePaga)}</b></td>
+                <td className="num">{x.promoDe != null && x.promoDe !== x.promo ? `${pctP(x.promoDe)} → ` : ""}{pctP(x.promo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button
+        type="button"
+        className="btn btn-mini primary"
+        disabled={salvando}
+        onClick={async () => {
+          setSalvando(true);
+          const r = await marcarAnunciosFeitos({ lojaId, canalId: m.canal.id, linhas: m.linhas });
+          setSalvando(false);
+          onToast?.(r.ok ? "Marcado como atualizado — o aviso some." : `Não foi possível marcar: ${r.msg}`);
+        }}
+      >
+        ✓ Já digitei {m.linhas.length > 1 ? "tudo " : ""}na {m.canal.nome}
+      </button>
     </div>
   );
 }
