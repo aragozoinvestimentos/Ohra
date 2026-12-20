@@ -6,7 +6,7 @@ import { contagemPendente, segundaDe } from "./revenda.js";
 
 import { pendenciasDeTarefas } from "./tarefas.js";
 import { estadoSugestaoAfiliado } from "./estados.js";
-import { andamentoAtrasado, periodoLigado } from "./ads.js";
+import { andamentoAtrasado, periodoLigado, valoresAtuais } from "./ads.js";
 import { efeitoVisivel } from "./efeito.js";
 import { precisaRecarregar } from "./saldoAds.js";
 
@@ -315,7 +315,7 @@ export function montarPendencias({
     // relatório Produtos parados; com Ads ligado é dinheiro saindo → continua aqui
     if (sg.chave === "sem-venda" && !l.ctx?.adsAtivo) continue;
     const textos = {
-      voltar: [`${l.produto.nome}: voltar degrau`, `${l.canal.nome} · o preço novo derrubou o lucro por 2 semanas`],
+      voltar: [`${l.produto.nome}: voltar degrau`, `${l.canal.nome} · o preço novo derrubou o lucro por 2 semanas — preço da promoção ${brl(l.est.preco)} → ${brl(l.est.degraus?.[Math.max(0, (l.est.i ?? 1) - (l.est.sugestao?.saltos || 1))])}`],
       "sem-venda": [`${l.produto.nome}: ${l.est.semVenda?.dias || 7} dias sem venda`, `${l.canal.nome} · confira se o anúncio aparece na busca, o preço e a foto de capa`],
       descer: [`${l.produto.nome}: descer o preço (entressafra)`, `${l.canal.nome} · ${brl(l.est.preco)} → ${brl(sg.preco)} — a temporada passou`],
       atrasado: [`${l.produto.nome}: atrasado no cronograma`, `${l.canal.nome} · ${l.est.sazonal?.nome || "temporada"}: no alvo até ${String(l.est.sazonal?.limite || "").slice(8, 10)}/${String(l.est.sazonal?.limite || "").slice(5, 7)}`],
@@ -528,57 +528,72 @@ export function montarPendencias({
       soInfo: !ef.acao, // só informação: o botão vira "✓ visto"
     });
   }
+  // "De → para" exato em todo aviso do Ads que pede mudança (20/12/2026, pedido do Gustavo:
+  // ler e já alterar na Shopee). Só acrescenta quando o texto ainda não traz o "→".
+  const umD = (v) => String(Math.round(Number(v) * 10) / 10).replace(".", ",");
+  const deParaAds = (av) => {
+    if (!av?.ativo) return "";
+    const va = valoresAtuais(av.ativo);
+    const orcN = av.novoOrcamento ?? av.caso?.novoOrcamento ?? null;
+    const metaN = av.novaMeta ?? av.caso?.novaMeta ?? null;
+    const partes = [];
+    if (orcN != null && Math.abs(Number(orcN) - Number(va.orcamento || 0)) > 0.004) partes.push(`orçamento ${brl(va.orcamento)} → ${brl(orcN)}/dia`);
+    if (metaN != null && (va.meta == null || Math.abs(Number(metaN) - Number(va.meta)) > 0.04)) partes.push(`meta ${va.meta != null ? umD(va.meta) : "automático"} → ${umD(metaN)}`);
+    return partes.join(" · ");
+  };
   for (const l of [...(ads?.lojaLinha ? [ads.lojaLinha] : []), ...(ads?.linhas || [])]) {
     const av = l.av;
     if (!av.ativo) continue;
     const irL = { aba: "crescimento", pedido: { sub: "ads", adsChave: l.chave } };
+    const mudeAds = deParaAds(av);
+    const addA = (x) => add(mudeAds && !String(x.texto || "").includes("→") ? { ...x, texto: `${x.texto} · na Shopee: ${mudeAds}` } : x);
     if (l.juntos && av.chave === "aumentar") continue; // já está no aviso "subir os dois juntos"
     if (av.chave === "voltar-efeito" && av.juntos) {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|voltar-juntos|${l.juntosEm || ""}`, grupo: av.estado === "resolver" ? "resolver" : "rotina", ordem: 2, tom: av.estado === "resolver" ? "bad" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.texto}`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|voltar-juntos|${l.juntosEm || ""}`, grupo: av.estado === "resolver" ? "resolver" : "rotina", ordem: 2, tom: av.estado === "resolver" ? "bad" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.texto}`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     // Crescer de propósito (01/11/2026): passou do limite = Resolver; 7º dia = conferir.
     if (av.chave === "crescer-limite") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|crescer-limite`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: crescer de propósito passou do limite`, texto: `${l.canal.nome} · ${av.titulo.split(" — ")[1] || ""} de prejuízo em 7 dias — volte 1 degrau, suba a meta ou pause`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|crescer-limite`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: crescer de propósito passou do limite`, texto: `${l.canal.nome} · ${av.titulo.split(" — ")[1] || ""} de prejuízo em 7 dias — volte 1 degrau, suba a meta ou pause`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     if (av.crescer?.conferir) {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|crescer-dia7|${av.crescer.desde}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: crescer de propósito — dia ${av.crescer.dia}, confira o resultado`, texto: `${l.canal.nome} · vence em ${av.crescer.ate.slice(8, 10)}/${av.crescer.ate.slice(5, 7)}; veja se as vendas e avaliações vieram`, ir: { aba: "anuncio", pedido: { itemId: l.item.id, canalId: l.canal.id, aba: "resumo" } }, rotulo: "Ver o resultado" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|crescer-dia7|${av.crescer.desde}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: crescer de propósito — dia ${av.crescer.dia}, confira o resultado`, texto: `${l.canal.nome} · vence em ${av.crescer.ate.slice(8, 10)}/${av.crescer.ate.slice(5, 7)}; veja se as vendas e avaliações vieram`, ir: { aba: "anuncio", pedido: { itemId: l.item.id, canalId: l.canal.id, aba: "resumo" } }, rotulo: "Ver o resultado" });
       if (av.chave === "crescer") continue;
     }
     if (av.chave === "crescer") continue;
     // Método do Luan (16/10/2026): dia 3 sem venda, pausado, conferir, virar meta, campanha da loja.
     if (av.chave === "sem-venda-dia3") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|dia3`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: ${av.semVenda?.dias || 3} dias pagando Ads sem venda`, texto: `${l.canal.nome} · pause e arrume o anúncio antes de gastar mais`, ir: irL, rotulo: "Ver o que fazer" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|dia3`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: ${av.semVenda?.dias || 3} dias pagando Ads sem venda`, texto: `${l.canal.nome} · pause e arrume o anúncio antes de gastar mais`, ir: irL, rotulo: "Ver o que fazer" });
       continue;
     }
     if (av.chave === "ads-prejuizo") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|prejuizo`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: Ads no prejuízo`, texto: `${l.canal.nome} · ${av.titulo.replace(/^Ads no prejuízo — /, "")} · pause e arrume o anúncio`, ir: irL, rotulo: "Ver o que fazer" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|prejuizo`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: Ads no prejuízo`, texto: `${l.canal.nome} · ${av.titulo.replace(/^Ads no prejuízo — /, "")} · pause e arrume o anúncio`, ir: irL, rotulo: "Ver o que fazer" });
       continue;
     }
     // Queda com o Ads ligado (17/10/2026).
     if (av.chave === "parou-ads" || av.chave === "queda-ads") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.chave === "parou-ads" ? "confira anúncio, estoque e preço — pause até descobrir" : "reduza o orçamento ou suba a meta"}`, ir: irL, rotulo: "Ver o que fazer" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.chave === "parou-ads" ? "confira anúncio, estoque e preço — pause até descobrir" : "reduza o orçamento ou suba a meta"}`, ir: irL, rotulo: "Ver o que fazer" });
       continue;
     }
     if (av.chave === "queda-ads-sinal") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|queda-sinal`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.split(" — ")[0]}`, texto: `${l.canal.nome} · avalie a causa, sem mexer ainda — o app pede pra agir se seguir assim até ${av.decideEm ? `${av.decideEm.slice(8, 10)}/${av.decideEm.slice(5, 7)}` : "o 7º dia"}`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|queda-sinal`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.split(" — ")[0]}`, texto: `${l.canal.nome} · avalie a causa, sem mexer ainda — o app pede pra agir se seguir assim até ${av.decideEm ? `${av.decideEm.slice(8, 10)}/${av.decideEm.slice(5, 7)}` : "o 7º dia"}`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     if (av.chave === "despausar") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|despausar`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: já revisou? Despause o Ads`, texto: `${l.canal.nome} · pausado desde ${av.pausado?.desde ? `${av.pausado.desde.slice(8, 10)}/${av.pausado.desde.slice(5, 7)}` : "—"}`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|despausar`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: já revisou? Despause o Ads`, texto: `${l.canal.nome} · pausado desde ${av.pausado?.desde ? `${av.pausado.desde.slice(8, 10)}/${av.pausado.desde.slice(5, 7)}` : "—"}`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     if (av.chave === "pausa-longa") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|pausa-longa`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: Ads pausado há ${av.pausado?.desde ? Math.round((new Date(`${hoje}T12:00:00`) - new Date(`${av.pausado.desde}T12:00:00`)) / 86400000) : 21} dias`, texto: `${l.canal.nome} · a Shopee começa a perder o aprendizado — despause ou encerre o período`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|pausa-longa`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: Ads pausado há ${av.pausado?.desde ? Math.round((new Date(`${hoje}T12:00:00`) - new Date(`${av.pausado.desde}T12:00:00`)) / 86400000) : 21} dias`, texto: `${l.canal.nome} · a Shopee começa a perder o aprendizado — despause ou encerre o período`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     if (av.chave === "dia3-noite") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|dia3-noite`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: dia 3 do Ads sem venda — confira hoje à noite`, texto: `${l.canal.nome} · se até umas 22h não vender, pause e revise o anúncio`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|dia3-noite`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: dia 3 do Ads sem venda — confira hoje à noite`, texto: `${l.canal.nome} · se até umas 22h não vender, pause e revise o anúncio`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     if (av.chave === "conferir-dia3") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|conferir`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.toLowerCase()} do Ads`, texto: `${l.canal.nome} · pra saber se já vendeu (sem venda em 3 dias = parar e arrumar o anúncio)`, ir: { aba: "importar" }, rotulo: "Abrir importação" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|conferir`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.toLowerCase()} do Ads`, texto: `${l.canal.nome} · pra saber se já vendeu (sem venda em 3 dias = parar e arrumar o anúncio)`, ir: { aba: "importar" }, rotulo: "Abrir importação" });
       continue;
     }
     // 7º dia (05/11/2026, pedido do Gustavo): lance automático ou teste de
@@ -589,44 +604,44 @@ export function montarPendencias({
       const n = av.numeros || {};
       const roas = n.roas != null ? n.roas.toFixed(1).replace(".", ",") : "—";
       const metaT = av.reguas ? Math.max(Math.ceil(av.reguas.minimo * 10 - 1e-9) / 10, n.roas ? Math.floor(n.roas * 10) / 10 : 0) : null;
-      add({ valor: valorAds(l, hoje), id: `ads7|${l.chave}|teste|${av.ativo.id}`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: hoje é o último dia do teste de lançamento`, texto: `${l.canal.nome} · ${Math.round(Number(n.vendas) || 0)} vendas via Ads · ROAS ${roas} — manter o Ads ou encerrar e seguir no orgânico?`, ir: irL, rotulo: "Abrir Ads", ads7: ads7({ tipo: "teste", novaMeta: metaT }) });
+      addA({ valor: valorAds(l, hoje), id: `ads7|${l.chave}|teste|${av.ativo.id}`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: hoje é o último dia do teste de lançamento`, texto: `${l.canal.nome} · ${Math.round(Number(n.vendas) || 0)} vendas via Ads · ROAS ${roas} — manter o Ads ou encerrar e seguir no orgânico?`, ir: irL, rotulo: "Abrir Ads", ads7: ads7({ tipo: "teste", novaMeta: metaT }) });
       continue;
     }
     if (av.seteDias && (av.chave === "virar-meta" || av.chave === "abaixo-minimo")) {
       const metaM = av.novaMeta || (av.reguas ? Math.ceil(av.reguas.minimo * 10 - 1e-9) / 10 : null);
-      add({ valor: valorAds(l, hoje), id: `ads7|${l.chave}|auto`, grupo: av.estado === "oportunidade" ? "oportunidade" : "rotina", ordem: 1, tom: av.estado === "oportunidade" ? "good" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · fim dos 7 dias no lance automático — manter o Ads ou encerrar?`, ir: irL, rotulo: "Ver", ads7: ads7({ tipo: "auto", novaMeta: metaM, abaixo: av.chave === "abaixo-minimo" }) });
+      addA({ valor: valorAds(l, hoje), id: `ads7|${l.chave}|auto`, grupo: av.estado === "oportunidade" ? "oportunidade" : "rotina", ordem: 1, tom: av.estado === "oportunidade" ? "good" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · fim dos 7 dias no lance automático — manter o Ads ou encerrar?`, ir: irL, rotulo: "Ver", ads7: ads7({ tipo: "auto", novaMeta: metaM, abaixo: av.chave === "abaixo-minimo" }) });
       continue;
     }
     if (av.chave === "virar-meta") {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|virar-meta`, grupo: av.estado === "oportunidade" ? "oportunidade" : "rotina", ordem: 1, tom: av.estado === "oportunidade" ? "good" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · fim dos 7 dias no lance automático`, ir: irL, rotulo: "Ver" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|virar-meta`, grupo: av.estado === "oportunidade" ? "oportunidade" : "rotina", ordem: 1, tom: av.estado === "oportunidade" ? "good" : "warn", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · fim dos 7 dias no lance automático`, ir: irL, rotulo: "Ver" });
       continue;
     }
     if (["loja-abaixo", "loja-nao-gasta"].includes(av.chave) || (av.loja && av.chave === "aguardando")) {
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `Campanha da loja: ${av.titulo.toLowerCase()}`, texto: `${l.canal.nome} · GMV Max da Loja`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `Campanha da loja: ${av.titulo.toLowerCase()}`, texto: `${l.canal.nome} · GMV Max da Loja`, ir: irL, rotulo: "Abrir Ads" });
       continue;
     }
     if (av.chave === "pausar-revisar")
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: Ads com cliques sem venda`, texto: `${l.canal.nome} · ${av.titulo}`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: Ads com cliques sem venda`, texto: `${l.canal.nome} · ${av.titulo}`, ir: irL, rotulo: "Abrir Ads" });
     else if (av.chave === "pausar")
-      add({ valor: valorAds(l, hoje), id: `ads-desativar|${l.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: desative o Ads`, texto: `${l.canal.nome} · 2 medições seguidas abaixo do ROAS mínimo (${(av.minimo ?? 0).toFixed(1).replace(".", ",")}) — o Ads está dando prejuízo`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads-desativar|${l.chave}`, grupo: "resolver", ordem: 4, tom: "bad", titulo: `${l.item.nome}: desative o Ads`, texto: `${l.canal.nome} · 2 medições seguidas abaixo do ROAS mínimo (${(av.minimo ?? 0).toFixed(1).replace(".", ",")}) — o Ads está dando prejuízo`, ir: irL, rotulo: "Abrir Ads" });
     else if (av.chave === "abaixo-minimo")
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|abaixo-minimo`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: Ads abaixo do mínimo — pause e revise`, texto: `${l.canal.nome} · só pagos abaixo do ROAS mínimo (${(av.minimo ?? 0).toFixed(1).replace(".", ",")}); pelo método do Luan, revise antes de continuar investindo`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|abaixo-minimo`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: Ads abaixo do mínimo — pause e revise`, texto: `${l.canal.nome} · só pagos abaixo do ROAS mínimo (${(av.minimo ?? 0).toFixed(1).replace(".", ",")}); pelo método do Luan, revise antes de continuar investindo`, ir: irL, rotulo: "Abrir Ads" });
     else if (av.chave === "voltar-efeito")
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|voltar-efeito|${av.efeito?.mudanca?.data || ""}`, grupo: av.estado === "resolver" ? "resolver" : "rotina", ordem: 2, tom: av.estado === "resolver" ? "bad" : "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · a mudança de ${av.efeito?.mudanca?.data ? `${av.efeito.mudanca.data.slice(8, 10)}/${av.efeito.mudanca.data.slice(5, 7)}` : "—"} piorou o que sobra por dia (R$ ${(av.efeito?.depois?.sobrouDia ?? 0).toFixed(2).replace(".", ",")} × R$ ${(av.efeito?.antes?.sobrouDia ?? 0).toFixed(2).replace(".", ",")} antes) · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|voltar-efeito|${av.efeito?.mudanca?.data || ""}`, grupo: av.estado === "resolver" ? "resolver" : "rotina", ordem: 2, tom: av.estado === "resolver" ? "bad" : "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · a mudança de ${av.efeito?.mudanca?.data ? `${av.efeito.mudanca.data.slice(8, 10)}/${av.efeito.mudanca.data.slice(5, 7)}` : "—"} piorou o que sobra por dia (R$ ${(av.efeito?.depois?.sobrouDia ?? 0).toFixed(2).replace(".", ",")} × R$ ${(av.efeito?.antes?.sobrouDia ?? 0).toFixed(2).replace(".", ",")} antes) · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
     else if (av.chave === "meta-travou")
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|meta-travou|${av.travou?.data || ""}`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · a Shopee gastou só ${Math.round((av.travou?.uso ?? 0) * 100)}% do orçamento/dia desde a mudança · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|meta-travou|${av.travou?.data || ""}`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · a Shopee gastou só ${Math.round((av.travou?.uso ?? 0) * 100)}% do orçamento/dia desde a mudança · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
     else if (["amarelo", "teto-anuncio"].includes(av.chave))
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · ${av.chave === "amarelo" ? "abaixo da meta da Shopee" : "achou o teto do anúncio"} · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.replace(/^Hoje à noite: /, "")}`, texto: `${l.canal.nome} · ${av.chave === "amarelo" ? "abaixo da meta da Shopee" : "achou o teto do anúncio"} · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
     else if (["reduzir", "inviavel-ativo", "subir-meta", "arrumar-anuncio"].includes(av.chave))
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.toLowerCase()}`, texto: `${l.canal.nome} · Ads abaixo ${av.sazonal && av.minimo !== av.empate ? "do mínimo da temporada" : "do ROAS de equilíbrio"} (${(av.minimo ?? av.empate) ? (av.minimo ?? av.empate).toFixed(1).replace(".", ",") : "—"})`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.toLowerCase()}`, texto: `${l.canal.nome} · Ads abaixo ${av.sazonal && av.minimo !== av.empate ? "do mínimo da temporada" : "do ROAS de equilíbrio"} (${(av.minimo ?? av.empate) ? (av.minimo ?? av.empate).toFixed(1).replace(".", ",") : "—"})`, ir: irL, rotulo: "Abrir Ads" });
     else if (av.chave === "segurar-producao")
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|producao`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: segurar o Ads`, texto: `${l.canal.nome} · as vendas subiram e a produção não acompanha`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|producao`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: segurar o Ads`, texto: `${l.canal.nome} · as vendas subiram e a produção não acompanha`, ir: irL, rotulo: "Abrir Ads" });
     else if (["pausar-corte", "atualizar-andamento"].includes(av.chave))
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.toLowerCase()}`, texto: `${l.canal.nome} · ${av.chave === "pausar-corte" ? "último dia de entrega passou" : "fase Alavancar decide a cada 3–4 dias"}`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|${av.chave}`, grupo: "rotina", ordem: 1, tom: "warn", titulo: `${l.item.nome}: ${av.titulo.toLowerCase()}`, texto: `${l.canal.nome} · ${av.chave === "pausar-corte" ? "último dia de entrega passou" : "fase Alavancar decide a cada 3–4 dias"}`, ir: irL, rotulo: "Abrir Ads" });
     else if (["aumentar", "meta-alta"].includes(av.chave))
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}`, grupo: "oportunidade", ordem: 1, tom: "good", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.chave === "aumentar" ? "bateu a meta e gastou o orçamento" : "bateu a meta, mas a Shopee gastou pouco do orçamento"} · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}`, grupo: "oportunidade", ordem: 1, tom: "good", titulo: `${l.item.nome}: ${av.titulo}`, texto: `${l.canal.nome} · ${av.chave === "aumentar" ? "bateu a meta e gastou o orçamento" : "bateu a meta, mas a Shopee gastou pouco do orçamento"} · mude entre 22h e meia-noite`, ir: irL, rotulo: "Abrir Ads" });
     if (av.avisoMeta)
-      add({ valor: valorAds(l, hoje), id: `ads|${l.chave}|meta-alta-inicio`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: meta de ROAS alta pra começar`, texto: `${l.canal.nome} · meta ${av.avisoMeta.meta.toFixed(1).replace(".", ",")} — comece com ${av.avisoMeta.sugerida.toFixed(1).replace(".", ",")}`, ir: irL, rotulo: "Abrir Ads" });
+      addA({ valor: valorAds(l, hoje), id: `ads|${l.chave}|meta-alta-inicio`, grupo: "rotina", ordem: 2, tom: "warn", titulo: `${l.item.nome}: meta de ROAS alta pra começar`, texto: `${l.canal.nome} · meta ${av.avisoMeta.meta.toFixed(1).replace(".", ",")} — comece com ${av.avisoMeta.sugerida.toFixed(1).replace(".", ",")}`, ir: irL, rotulo: "Abrir Ads" });
   }
   // Saldo de Ads na Shopee acabando (17/10/2026): menos de 5 dias no ritmo atual.
   if (precisaRecarregar(saldoDeAds))
@@ -843,7 +858,7 @@ export function montarPendencias({
       ordem: 1,
       tom: "good",
       titulo: `${l.produto.nome}: pronto pra ${l.est.sugestao.saltos === 2 ? "subir 2 degraus" : "subir degrau"}`,
-      texto: `${l.canal.nome} · ${brl(l.est.preco)} → ${brl(l.est.sugestao.saltos === 2 ? l.est.degraus[l.est.i + 2] : l.est.proximo)}`,
+      texto: `${l.canal.nome} · preço da promoção ${brl(l.est.preco)} → ${brl(l.est.sugestao.saltos === 2 ? l.est.degraus[l.est.i + 2] : l.est.proximo)} (o preço cheio fica fixo)`,
       ir: { aba: "crescimento", pedido: { sub: "rampa", rampaId: l.r.id } },
       rotulo: "Abrir no Crescimento",
     });
