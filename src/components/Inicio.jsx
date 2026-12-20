@@ -28,6 +28,7 @@ import { useCrescimento } from "../hooks/useCrescimento.js";
 import { hojeISO, loadEstimativas, resumoCaixa } from "../lib/fluxoCaixa.js";
 import { linhasAnunciar } from "../lib/anunciar.js";
 import { useAnunciosGrupo } from "../hooks/useAnunciosGrupo.js";
+import { marcarAnunciosFeitos } from "../lib/anunciarAcoes.js";
 import { gruposPorItem } from "../lib/anunciosGrupo.js";
 import { useCatalogo } from "../hooks/useCatalogo.js";
 import { useFarmAlteracoes } from "../hooks/useFarmAlteracoes.js";
@@ -353,7 +354,7 @@ export default function Inicio({ onIrPara, onToast }) {
     for (const l of anunciar)
       for (const c of canais) {
         const x = l.porCanal[c.id];
-        if (x && x.salvo) out.push({ item: l.item, canal: c, x });
+        if (x && x.salvo) out.push({ item: l.item, tipo: l.tipo, id: l.id, canal: c, x });
       }
     return out;
   }, [anunciar, canais]);
@@ -364,7 +365,23 @@ export default function Inicio({ onIrPara, onToast }) {
         .filter((a) => a.al && (a.al.tipo === "prejuizo" || a.al.tipo === "abaixo-minimo")),
     [anunciados, alertaDe]
   );
-  const anunciosAtualizar = useMemo(() => anunciados.filter((a) => a.x.mudou), [anunciados]);
+  // Opções de um anúncio com vários itens = UM aviso por anúncio × canal (20/12/2026, pedido
+  // do Gustavo: o anúncio muda todo de uma vez), com "✓ Já digitei tudo".
+  const anunciosAtualizar = useMemo(() => {
+    const soltos = [];
+    const porGrupo = new Map();
+    for (const a of anunciados.filter((y) => y.x.mudou)) {
+      const g = mapaGrupos.get(a.item.id)?.[0];
+      if (!g) {
+        soltos.push(a);
+        continue;
+      }
+      const k = `${g.grupo.id}|${a.canal.id}`;
+      if (!porGrupo.has(k)) porGrupo.set(k, { item: { id: `g:${g.grupo.id}`, nome: `Anúncio: ${g.grupo.nome}` }, canal: a.canal, grupo: g.grupo, opcoes: [] });
+      porGrupo.get(k).opcoes.push({ ...a, rotulo: g.rotulo || a.item.nome });
+    }
+    return [...soltos, ...porGrupo.values()];
+  }, [anunciados, mapaGrupos]);
   // Desconto acima do que a plataforma aceita (TikTok > 80%, lib/limitePromo.js).
   const promosAcima = useMemo(() => {
     const out = [];
@@ -723,6 +740,19 @@ export default function Inicio({ onIrPara, onToast }) {
               Encerrar
             </button>
           </>
+        )}
+        {p.marcarAnuncio && (
+          <button
+            type="button"
+            className="btn btn-mini primary"
+            onClick={async () => {
+              const r = await marcarAnunciosFeitos({ lojaId, canalId: p.marcarAnuncio.canal.id, linhas: p.marcarAnuncio.linhas });
+              onToast?.(r.ok ? "Marcado como atualizado na Anunciar." : `Não foi possível marcar: ${r.msg}`);
+            }}
+            title="Grava na Anunciar que você já digitou esses preços na plataforma — o aviso some"
+          >
+            ✓ Já digitei {p.marcarAnuncio.linhas.length > 1 ? "tudo" : ""} na {p.marcarAnuncio.canal.nome}
+          </button>
         )}
         {p.afTeste && <RespostaTesteAfiliado a={p.afTeste} onToast={onToast} />}
         {p.limitado && <AnuncioLimitado lim={p.limitado} nome={p.limitadoNome} compacto onToast={onToast} />}
