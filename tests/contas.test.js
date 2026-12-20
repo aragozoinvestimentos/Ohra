@@ -2933,3 +2933,19 @@ describe("Ads de época: corte 9 dias antes (17/12/2026)", () => {
     expect(faseSaz(sz, "2026-12-15").datas.corte).toBe("2026-12-16");
   });
 });
+
+describe("Conferência do saldo de Ads na mesma data (20/12/2026)", () => {
+  it("usa o acumulado até o dia da conferência, não o último envio", async () => {
+    const { conferenciaAds } = await import("../src/lib/saldoAds.js");
+    const periodos = [{ item_tipo: "loja", item_id: "L", canal_id: "c", inicio: "2026-12-01", parcial: { ate: "2026-12-19", gasto: 120, historico: [{ ate: "2026-12-14", gasto: 90 }, { ate: "2026-12-15", gasto: 100 }] } }];
+    const lanc = [{ tipo: "saida", categoria: "anuncios", valor: 150, data_realizada: "2026-12-02" }];
+    const r = conferenciaAds({ lancamentos: lanc, periodos, conf: { valor: 52, data: "2026-12-15" } });
+    expect(r.csv).toBe(100);
+    expect(r.csvVespera).toBe(90);
+    expect(r.real).toBe(98);
+    expect(r.diferenca).toBe(0);
+    expect(r.estimado).toBe(false);
+    const fora = conferenciaAds({ lancamentos: lanc, periodos, conf: { valor: 40, data: "2026-12-15" } });
+    expect(fora.diferenca).toBe(-10);
+  });
+});

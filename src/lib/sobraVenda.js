@@ -49,7 +49,7 @@ export const brlSobra = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style:
 // Situações do Ads em que o app ainda está esperando pra julgar (aprendizado, conferência,
 // pausa, anúncio limitado/voltando): o vermelho da sobra espera junto. As regras de 3 dias
 // do Ads (dia 3 sem venda, Ads no prejuízo) continuam no próprio Ads.
-export const ADS_EM_ESPERA = new Set(["aprendendo", "auto-aprendendo", "confirmando", "teste", "conferir-dia3", "dia3-noite", "pausado", "pausado-ciclo", "despausar", "aguardar-pedidos", "voltando", "limitado"]);
+export const ADS_EM_ESPERA = new Set(["aprendendo", "auto-aprendendo", "confirmando", "teste", "conferir-dia3", "dia3-noite", "pausado", "pausado-ciclo", "pausado-temporada", "despausar", "aguardar-pedidos", "voltando", "limitado"]);
 
 /** A sobra com o vermelho segurado enquanto o Ads espera (ou quando o próprio Ads já avisa). */
 export function sobraNaEspera(sobra, av, emEsperaAnuncio = false) {

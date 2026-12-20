@@ -1,4 +1,4 @@
-import { adsNaJanela, pausasDoPeriodo, periodoLigado, valoresAtuais } from "./ads.js";
+import { acumuladoAntesDe, adsNaJanela, pausasDoPeriodo, periodoLigado, valoresAtuais } from "./ads.js";
 
 // Saldo de Ads na Shopee (17/10/2026, combinado com o Gustavo): a Shopee pede
 // o dinheiro ANTES (recarga). No caixa a recarga é uma SAÍDA na data do
@@ -84,12 +84,43 @@ export function precisaRecarregar(s) {
 // Shopee (recargas lançadas até a data da conferência − saldo que a Shopee
 // mostrava) × o que os CSVs somam até essa data. Diferença = algum período
 // contado em dobro (ou CSV faltando).
+// Conferência (20/12/2026): o gasto dos CSVs na MESMA data do saldo digitado —
+// de cada período, o acumulado até o dia (pelos envios guardados; sem envio
+// exatamente nesse dia, estima entre os dois envios mais perto). Folga de um
+// dia: o saldo da Shopee vista NAQUELE dia ainda está consumindo o gasto dele,
+// então bate quando o real fica entre o gasto até a véspera e até o dia.
+const somarDia = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+};
 export function conferenciaAds({ lancamentos = [], periodos = [], conf = null }) {
   if (!conf || conf.valor == null || !conf.data) return null;
   const rec = lancamentos.filter((l) => ehRecargaAds(l) && l.data_realizada && l.data_realizada <= conf.data);
   if (!rec.length) return null;
-  const recargas = Math.round(rec.reduce((t, l) => t + num(l.valor), 0) * 100) / 100;
-  const real = Math.round((recargas - num(conf.valor)) * 100) / 100;
-  const csv = adsNaJanela(periodos, [], "2000-01-01", conf.data).gasto;
-  return { recargas, saldo: num(conf.valor), data: conf.data, real, csv, diferenca: Math.round((csv - real) * 100) / 100 };
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const recargas = r2(rec.reduce((t, l) => t + num(l.valor), 0));
+  const real = r2(recargas - num(conf.valor));
+  let ate = 0;
+  let vespera = 0;
+  let estimado = false;
+  let temCsv = false;
+  const vistos = new Set();
+  for (const p of periodos || []) {
+    const par = p?.parcial;
+    if (!par?.ate || !(num(par.gasto) > 0) || p.inicio > conf.data) continue;
+    const sig = `${p.item_tipo}|${p.item_id}|${p.canal_id}|${par.ate}|${num(par.gasto)}`;
+    if (vistos.has(sig)) continue;
+    vistos.add(sig);
+    temCsv = true;
+    ate += acumuladoAntesDe(p, somarDia(conf.data, 1)).gasto;
+    vespera += acumuladoAntesDe(p, conf.data).gasto;
+    const datas = [...(Array.isArray(par.historico) ? par.historico : []), par].map((h) => String(h?.ate || "").slice(0, 10));
+    if (String(par.ate).slice(0, 10) > conf.data && !datas.includes(conf.data)) estimado = true;
+  }
+  const csv = temCsv ? r2(ate) : adsNaJanela(periodos, [], "2000-01-01", conf.data).gasto;
+  const csvVespera = temCsv ? r2(vespera) : csv;
+  // Diferença: zero dentro da folga (véspera ≤ real ≤ dia); fora dela, a distância até a ponta mais perto.
+  const diferenca = real >= csvVespera - 0.01 && real <= csv + 0.01 ? 0 : r2(real > csv ? csv - real : csvVespera - real);
+  return { recargas, saldo: num(conf.valor), data: conf.data, real, csv, csvVespera, estimado, diferenca };
 }

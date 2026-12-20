@@ -774,6 +774,8 @@ export function avaliarAds({ tetoAuto = null, efeito = null, preco, lucro, lucro
       const total = ativo.fim ? diasEntre(ativo.inicio, ativo.fim) + 1 : regras.aprendizadoDias;
       return sit("teste", "decisao", `Teste de lançamento · dia ${Math.min(dias + 1, total)} de ${total}`, `Orçamento fechado${ativo.fim ? ` até ${dm(ativo.fim)}` : ""}: a régua do ROAS não vale durante o teste. Acompanhe e conclua na Rampa; o resultado entra no histórico daqui.`, { numeros });
     }
+    if (sazonal && (sazonal.fase === "corte" || sazonal.fase === "depois") && pausasDoPeriodo(ativo, hoje).pausado)
+      return sitA("pausado-temporada", "info", `Pausado — ${sazonal.nome} acabou: encerre o período`, `O Ads está pausado desde ${dm(pausasDoPeriodo(ativo, hoje).pausado.desde)}. A temporada acabou: marque "Pausei — encerrar período" pra fechar as contas. Na próxima temporada, abra um período novo.`, { numeros, pausado: pausasDoPeriodo(ativo, hoje).pausado });
     if (sazonal && (sazonal.fase === "corte" || sazonal.fase === "depois"))
       return sitA("pausar-corte", "atencao", sazonal.fase === "corte" ? "Corte: pausar o Ads" : "Depois da data: desligar o Ads", sazonal.fase === "corte" ? `A partir de ${dm(sazonal.inicio)} a entrega não chega mais a tempo de ${sazonal.nome}: pause o Ads (Encerrar período).` : `${sazonal.nome} já passou: desligue o Ads até a próxima temporada.`, { numeros });
     // ---- Método do Luan (16/10/2026): pausa, dia 3 sem venda, lance automático ----

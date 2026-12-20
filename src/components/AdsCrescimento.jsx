@@ -411,12 +411,14 @@ export default function AdsCrescimento({ linhasAds, adsH, regrasA, regras, hoje,
       {confAds && Math.abs(confAds.diferenca) >= 2 ? (
         <div className="alerta alerta-warn">
           <b>O gasto dos CSVs não bate com o Dinheiro</b>
-          Até {dm(confAds.data)} saiu de verdade do saldo da Shopee {BRL(confAds.real)} (recargas {BRL(confAds.recargas)} − saldo {BRL(confAds.saldo)}), mas os CSVs somam {BRL(confAds.csv)} —{" "}
-          {confAds.diferenca > 0 ? `${BRL(confAds.diferenca)} a mais. Provável: uma campanha antiga contada no período antigo e no novo. Reenvie o CSV de Ads dos produtos em Atualizar dados — a conta nova põe cada campanha no período em que ela começou.` : `${BRL(-confAds.diferenca)} a menos. Falta enviar algum CSV (ou a GMV Max da Loja) desse período.`}{" "}
+          Até {dm(confAds.data)} saiu de verdade do saldo da Shopee {BRL(confAds.real)} (recargas {BRL(confAds.recargas)} − saldo {BRL(confAds.saldo)}), mas os CSVs somam {BRL(confAds.csvVespera)} até a véspera e {BRL(confAds.csv)} até {dm(confAds.data)}{confAds.estimado ? " (estimado entre dois envios)" : ""} —{" "}
+          {confAds.diferenca > 0
+            ? `${BRL(confAds.diferenca)} a mais nos CSVs. Confira se algum gasto foi lançado à mão a mais (✎ corrigir o gasto no período) ou se a GMV Max da Loja entrou também pelo CSV dos produtos.`
+            : `${BRL(-confAds.diferenca)} a menos nos CSVs. Falta enviar algum CSV (dos produtos ou da GMV Max da Loja) até ${dm(confAds.data)}, ou uma recarga foi lançada com valor errado.`}{" "}
           <button type="button" className="link-btn" onClick={() => irParaAba("importar")}>Abrir a importação →</button>
         </div>
       ) : confAds ? (
-        <div className="faint" style={{ margin: "0 0 8px" }}>✓ O gasto dos CSVs bate com o Dinheiro (saiu {BRL(confAds.real)} do saldo da Shopee até {dm(confAds.data)}).</div>
+        <div className="faint" style={{ margin: "0 0 8px" }}>✓ O gasto dos CSVs bate com o Dinheiro (saiu {BRL(confAds.real)} do saldo da Shopee até {dm(confAds.data)}; CSVs {BRL(confAds.csvVespera)} a {BRL(confAds.csv)}{confAds.estimado ? ", estimado entre dois envios" : ""}).</div>
       ) : null}
       {T?.acimaTeto && (
         <div className="alerta alerta-warn">
